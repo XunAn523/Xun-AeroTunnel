@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.sh text eol=lf
+.githooks/* text eol=lf
+*.png binary
+*.pdf binary
+*.jpg binary
+*.zip binary
+*.stl binary

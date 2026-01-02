@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+/local-data/
+/runs/
+/results/
+/private-models/
+.env
+node_modules/
+/aero-mvp-start.zip
