@@ -1,0 +1,38 @@
+{
+  "schema": "axle-pair/1",
+  "source": "synthetic",
+  "a": {
+    "id": "baseline",
+    "reference": {
+      "speed_mps": 30.0,
+      "density_kg_m3": 1.2,
+      "area_m2": 2.2,
+      "wheelbase_m": 2.7,
+      "axes": "x_downstream_z_up",
+      "moment_origin": "mid_wheelbase_on_ground",
+      "domain": "full_car",
+      "yaw_deg": 0,
+      "setup_id": "demo-01"
+    },
+    "fx_n": 356.4,
+    "fz_n": 118.8,
+    "my_nm": 0.0
+  },
+  "b": {
+    "id": "modified",
+    "reference": {
+      "speed_mps": 30.0,
+      "density_kg_m3": 1.2,
+      "area_m2": 2.2,
+      "wheelbase_m": 2.7,
+      "axes": "x_downstream_z_up",
+      "moment_origin": "mid_wheelbase_on_ground",
+      "domain": "full_car",
+      "yaw_deg": 0,
+      "setup_id": "demo-01"
+    },
+    "fx_n": 368.28,
+    "fz_n": -181.2,
+    "my_nm": 540.0
+  }
+}
