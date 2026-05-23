@@ -1,0 +1,8 @@
+{
+ "name":"xunaero-local-viewer",
+ "private":true,
+ "type":"module",
+ "scripts":{"build":"esbuild main.js --bundle --minify --outfile=build/app.js --legal-comments=inline"},
+ "dependencies":{"three":"0.174.0"},
+ "devDependencies":{"esbuild":"0.25.12","playwright-core":"1.56.1"}
+}

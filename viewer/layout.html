@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cayman S · XunAeroTunnel</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f3efe9;--paper:#fffdfa;--border:#e5e0d9;--ink:#2b2926;--muted:#78746e;--blue:#39558d;--weak:#edf0f6;--green:#148055;--red:#c54b3a;--mono:"Cascadia Mono",Consolas,"Liberation Mono",monospace}
+body{background:var(--bg);color:var(--ink);margin:0;font:14px/1.45 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}button,a,select,summary,label{cursor:pointer}button,a{transition:background .16s,color .16s}button{background:none;border:0;border-radius:7px;padding:6px 10px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+button:hover,button:focus-visible,select:hover{background:#eeebe6;color:#20201d}
+button.active{color:var(--blue);background:var(--weak);font-weight:600}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid #6281b8;outline-offset:2px}svg{display:block}svg.ico{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;flex-shrink:0}
+.rail{position:fixed;inset:0 auto 0 0;width:64px;background:#fdfcfb;border-right:1px solid var(--border);z-index:6;display:flex;flex-direction:column;align-items:center;gap:13px;padding:13px 0 18px}
+.logo{width:35px;height:35px;margin-bottom:12px;color:#232835}.rail .ico{width:21px;height:21px}.rail button{width:40px;height:40px;color:#857f78;border-radius:11px}.rail button.active{background:#ededef;color:#38538b}.rail button:hover{color:#38538b}.spacer{flex:1}
+.frame{margin-left:64px}header,.row,.bar,.group,.switch,.heading,.pair,.subrow,.control{display:flex;align-items:center;gap:10px}
+header,.row,.bar,.pair,.subrow,.control{justify-content:space-between}header{padding:0 22px;height:58px;border-bottom:1px solid #e0dcd5}
+h1,h2,h3,p{margin:0}h1{font-size:17px;font-weight:650;letter-spacing:-.55px}h2{font-size:16px;font-weight:620}h3{font-size:14px;font-weight:620}small,.muted,.subrow{color:var(--muted);font-size:12px}
+b{font-weight:600}.sep{color:#b6b0a7}.mono,output,.val{font-family:var(--mono)}.pill,.tag{border-radius:6px;font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:4px 8px}
+.pill{color:#925518;background:#faeddc}.dot{width:6px;height:6px;display:inline-block;border-radius:50%;background:currentColor}
+.tag{background:#eeefe9;color:#746e66}.tag.blue{background:var(--weak);color:var(--blue)}.download{font-size:13px;background:#2d2b28;color:#fffaf5;padding:7px 13px}
+.download:hover{background:#43403e;color:white}.download .ico{width:16px}
+main{padding:17px 20px 0}.stats{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}
+.card,#viewport{background:var(--paper);border:1px solid var(--border);border-radius:15px;overflow:hidden}
+.metric{padding:13px 16px 9px}.metric .val{font-size:clamp(19px,1.65vw,25px);line-height:1.1;font-weight:600;letter-spacing:-.9px}
+.metric h3{font-size:14px}.subrow{margin-top:5px}.delta{font:13px var(--mono)}.delta.up{color:var(--green)}.delta.down{color:var(--red)}
+.spark{width:100%;height:34px;overflow:visible;margin-top:9px}.metric small{font-weight:400;margin-left:3px}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,24vw,367px);gap:14px;height:calc(100svh - 236px);min-height:584px}
+#viewport{position:relative;isolation:isolate;background:radial-gradient(ellipse at 50% 48%,#f1eee7,#fffdfa 77%);border-color:#dedad3}
+#viewport:fullscreen{width:100vw;height:100vh;border:0;border-radius:0}
+#stage{position:absolute;inset:0;outline:0;cursor:grab;touch-action:none}#stage:active{cursor:grabbing}canvas{display:block}
+.head,.bottom{position:absolute;z-index:3;left:19px;right:19px;pointer-events:none}.head{top:18px;display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.head .tag{font:600 11px "Segoe UI",sans-serif;letter-spacing:1.15px}.head h2{font-size:clamp(21px,2vw,30px);margin:4px 0 1px;letter-spacing:-.65px;line-height:1.25}
+#caption{font-size:12px;color:#6a6661}.switch,.tools,.views,.scaleBox{pointer-events:auto;display:flex;align-items:center;gap:3px}
+.switch,.views,.tools{background:#f5f2edec;border:1px solid var(--border);padding:3px;border-radius:10px;font-size:13px}
+.switch button,.views button,.tools button{color:#736f6a}.switch .active,.views .active,.tools .active{color:var(--ink);background:#fffefd;box-shadow:0 1px 4px #574d3e20}
+.bottom{bottom:15px}.views{gap:1px}.views button{padding:6px 10px}.views [data-view="base"]{color:var(--blue);font-weight:600}.tools button{padding:7px}
+.scaleBox{position:absolute;left:0;bottom:58px;display:block;font:11px var(--mono);padding:7px 10px;color:#534f49;background:#fffdf9e3;border:1px solid #e9e4dd;border-radius:8px;width:188px}
+.ramp{height:5px;border-radius:5px;margin:6px 0 4px}.scaleBox b{font:600 12px "Segoe UI","Microsoft YaHei",sans-serif}.scaleBox .row{gap:0}
+#tip{background:#282a2eef;position:absolute;pointer-events:none;padding:8px 12px;color:white;border-radius:8px;font:13px var(--mono);z-index:4;display:none}
+#status{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);color:var(--blue);pointer-events:none}
+aside{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#d4cdc3 transparent}
+aside>.card{flex:none;padding:15px 16px}.card .heading{color:#6b6862}.card h2{font-size:15px;color:var(--ink)}.heading .ico{color:#817d76}.no{font-size:12px;color:#868179}
+.control{margin:13px 0 0}.control label,.control output{font-size:13px}.control label{display:flex;align-items:center;gap:7px}
+input{accent-color:var(--blue);cursor:pointer}input[type=checkbox]{appearance:none;position:relative;width:29px;height:17px;border-radius:14px;margin:0;background:#cbc7c2;transition:background .18s}
+input[type=checkbox]:checked{background:var(--blue)}input[type=checkbox]:before{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;background:white;box-shadow:0 1px 2px #0002;border-radius:50%;transition:transform .18s}
+input[type=checkbox]:checked:before{transform:translateX(12px)}input[type=range]{min-width:0;height:4px;flex:1;margin:0 6px}input:disabled{opacity:.45}
+#count{text-align:right;color:var(--blue);min-width:24px}
+.rule{border-top:1px solid var(--border);margin-top:14px;padding-top:13px}
+#stations{display:flex;gap:4px;align-items:end;margin:12px 0 8px}#stations button{display:flex;align-items:center;padding:3px 0;flex-direction:column;gap:3px;flex:1;min-width:0;font:11px var(--mono);color:var(--muted);border-radius:5px}
+#stations button span{display:block;width:70%;background:#c0cde3;border-radius:3px 3px 1px 1px}#stations .active span{background:var(--blue)}#stations .active{color:var(--blue)}
+#readout{font:600 23px var(--mono);letter-spacing:-.6px}.inspect{font-size:12px;color:var(--blue);padding:5px 8px;background:#eef1f7}.inspect:hover{color:#2f4675;background:#e1e6f1}
+.note{font-size:12px;color:#746f69;line-height:1.6}.kv{display:flex;justify-content:space-between;font-size:13px;padding:4px 0}.kv span{color:#706a63}
+details{font-size:13px}summary{color:var(--blue);padding-top:6px}#quality{margin:9px 0 1px;font-size:13px;line-height:1.6;color:#85551e}
+footer{font-size:11px;color:#77726a;padding:10px 22px;display:flex;gap:14px;justify-content:space-between;flex-wrap:wrap}
+dialog{width:min(460px,94vw);padding:21px;border:1px solid var(--border);border-radius:16px;color:var(--ink);background:var(--paper);box-shadow:0 12px 70px #302e272a}
+dialog::backdrop{background:#221e1838;backdrop-filter:blur(3px)}dialog article{line-height:1.85;margin-top:13px;font-size:14px}
+dialog a{display:flex;justify-content:space-between;border-top:1px solid var(--border);padding:10px 0}dialog p+p{margin-top:12px}
+@media(min-width:861px) and (max-height:820px){header{height:50px}main{padding-top:10px}.workspace{height:calc(100svh - 190px);min-height:502px}.metric{padding:10px 14px 8px}.spark{height:23px;margin-top:6px}.stats{margin-bottom:10px}aside>.card{padding:12px 14px}.control{margin-top:10px}.head{top:14px}}
+@media(max-width:1150px){.rail{width:51px}.frame{margin-left:51px}.stats,.workspace{gap:9px}main{padding-left:12px;padding-right:12px}.head,.bottom{left:13px;right:13px}.views button{padding:6px 7px}.metric{padding:12px 10px 9px}.metric small{display:none}.tools{gap:0}.tools button{padding:6px}.metric h3{font-size:13px}.subrow{font-size:11px}.delta{font-size:11px}}
+@media(max-width:1000px){.head{flex-wrap:wrap}.switch button{padding:6px}.switch .ico{display:none}.views button{padding:6px 5px}.tools button{padding:6px 4px}.workspace{grid-template-columns:minmax(0,1fr) 282px}}
+@media(max-width:860px){.rail{display:none}.frame{margin:0}header{padding:0 12px}header .muted,header .sep{display:none}main{padding:10px}.workspace{display:block;height:auto;min-height:0}#viewport{height:68svh;min-height:496px}aside{margin-top:10px;overflow:visible;display:grid;grid-template-columns:1fr 1fr;align-items:start}.metric .val{font-size:17px}.metric .row{gap:6px}.metric .subrow{font-size:10px}.metric h3{font-size:12px}.spark{height:22px}.stats{margin-bottom:10px}.heading{gap:7px}}
+@media(max-width:700px){.stats{grid-template-columns:1fr 1fr}.metric{padding:9px 10px 7px}.spark{height:19px;margin-top:5px}.views{gap:0}.views button{font-size:12px;padding:5px 7px}.header-case{display:none}.head h2{font-size:21px}.scaleBox{bottom:92px}.bottom .bar{gap:7px;flex-wrap:wrap}.tools{margin-left:auto}.bottom{bottom:10px}aside{display:flex;align-items:stretch}.download{padding:7px 9px}header{height:52px}.pill{padding:4px 6px}h1{font-size:15px}.head .switch{font-size:12px}#viewport{height:60svh;min-height:465px}.head{top:12px}.head .tag{font-size:10px}#caption{max-width:205px}.head{gap:6px}.head h2{margin-top:3px}}
+@media(max-width:440px){.head{display:block}.switch{width:fit-content;margin-top:6px}.switch button{padding:5px 9px}.scaleBox{width:157px;bottom:80px;padding:5px}.scaleBox b{font-size:11px}#caption{display:none}#viewport{height:62svh;min-height:460px}.views{width:100%;justify-content:space-around}.views button{padding:6px 4px}.row{gap:4px}.metric .val{font-size:16px}.subrow{margin-top:3px}.metric .delta{font-size:10px}}
+header .pill{white-space:nowrap}
+@media(max-width:730px){header:has(#historic a) .pill,header:has(#historic a) [data-dialog=help]{display:none}#historic a{white-space:nowrap;font-size:11px;padding:4px}.group{gap:5px}}
+@media(max-width:395px){header:has(#historic a) .download{display:inline-flex;font-size:0;gap:0;padding:6px}header{padding:0 10px}.group{gap:6px}}
+#stationGuide{position:absolute;z-index:2;pointer-events:none;color:#324d83}#stationGuide i{display:block;height:100%;border-left:1px dashed #1b326cd4}#stationGuide span,#stationGuide b:after{display:block;position:absolute;background:#365384;box-shadow:0 0 0 2px #fffdfb;width:6px;height:6px;border-radius:50%;left:0;top:0;transform:translate(-50%,-50%)}#stationGuide b{position:absolute;left:0;top:100%;white-space:nowrap;font:600 12px var(--mono);transform:translate(-50%,12px);padding:5px 8px;border-radius:6px;background:#fffef8f5;border:1px solid #d7dce6}#stationGuide b:after{content:"";top:-13px;left:50%}#stations button:hover{color:var(--blue)}#stations button:hover span{background:#738dbd}
+</style></head><body>
+<nav class="rail" aria-label="工具栏"><svg class="logo" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M3 20C8 20 11 11 17 11H32M3 25C10 25 13 16 20 16H31M5 30C13 30 17 21 22 21H28M7 12C10 8 12 6 18 6H26"/></svg>
+<button title="整车视角" class="active" data-view="home" data-icon="overview"></button>
+<button title="车底气流" data-view="base" data-icon="wind"></button>
+<button title="工况与收敛检查" data-dialog="details" data-icon="graph"></button>
+<button title="导出与下载" data-dialog="files" data-icon="download"></button>
+<div class="spacer"></div><button title="操作说明" data-dialog="help" data-icon="help"></button></nav>
+<div class="frame">
+<header><div class="group"><h1>XunAeroTunnel</h1><span class="sep">/</span><span class="muted">三维风洞</span><span class="sep">/</span><b class="header-case">Cayman S</b></div>
+<div class="group"><span id="historic"></span><span class="pill"><i class="dot"></i>工程试算</span><button data-dialog="help" data-icon="help" title="操作说明"></button><button class="download" data-dialog="files" data-icon="download">导出</button></div></header>
+<main><div class="stats" id="stats"></div><div class="workspace">
+<div id="viewport">
+<div id="stage" tabindex="0" aria-label="三维数值风洞，鼠标拖动旋转，滚轮缩放，双击复位"></div>
+<div class="head"><div><span class="tag blue">PORSCHE &nbsp; / &nbsp;987.2 &nbsp;·&nbsp; 2011</span><h2>Cayman S</h2><div id="caption">108 km/h　·　0° 偏航</div></div><div class="switch"><button data-mode="cp" class="active" data-icon="surface">压力 Cp</button><button data-mode="mesh" data-icon="mesh">表面网格</button></div></div>
+<div id="stationGuide" hidden><span></span><i></i><b></b></div><div id="status">载入计算表面…</div><div id="tip"></div>
+<div class="bottom"><div id="scale" class="scaleBox"></div>
+<div class="bar"><div class="views"><button data-view="home" class="active" title="恢复初始视角">复位</button><button data-view="front">车头</button><button data-view="side">侧视</button><button data-view="rear">车尾</button><button data-view="top">俯视</button><button data-view="base">底盘气流</button></div>
+<div class="tools"><button id="spin" title="自动旋转" data-icon="spin"></button><button id="save" title="保存当前视图" data-icon="camera"></button><button id="full" title="全屏" data-icon="full"></button></div></div></div></div>
+
+<aside>
+<section class="card" id="flowCard"><div class="row"><div class="heading"><i data-icon="wind"></i><h2>三维流线</h2></div><small id="visibleCount"></small></div>
+<div class="control"><label for="flow">车身周围</label><input type="checkbox" id="flow" checked><label for="lowFlow">车底通道</label><input type="checkbox" id="lowFlow" checked></div>
+<div class="control"><label for="density">可见数量</label><input id="density" type="range" min="4" max="200" value="36"><output id="count"></output></div>
+<div class="control"><label for="motion">流动标记</label><input type="checkbox" id="motion" checked><label for="floor">地面网格</label><input type="checkbox" id="floor" checked></div>
+<div class="control"><label for="measure">尺寸标注</label><input type="checkbox" id="measure"><button class="inspect" data-view="base" data-icon="arrow">查看车底</button></div>
+<div class="rule"><div class="row"><small>流线速度</small><small class="mono">m/s</small></div><div class="ramp" id="velocityScale"></div><div class="row mono muted"><span>0</span><span>15</span><span>30</span><span>45</span></div></div>
+</section>
+<section class="card"><div class="row"><div class="heading"><i data-icon="bars"></i><h2>车底通流</h2></div><a href="underbody.csv" download title="下载车底采样数据">CSV ↗</a></div>
+<div class="row" style="margin-top:10px"><div><strong id="readout"></strong> <small>m/s</small></div><span class="tag blue" id="position"></span></div>
+<div id="stations" title="选择车底采样位置"></div><div class="row"><small>车头</small><small>纵向位置 X (m)</small><small>车尾</small></div>
+<div class="rule"><div class="kv"><span>局部流量</span><b class="mono" id="flux"></b></div><div class="kv"><span>输入底盘最低点</span><b class="mono" id="height"></b></div><div class="kv"><span>网格最低点</span><b class="mono" id="wallHeight"></b></div><p class="note" id="sectionHelp"></p></div>
+</section>
+<section class="card"><div class="row"><div class="heading"><i data-icon="graph"></i><h2>计算检查</h2></div><button class="inspect" data-dialog="details">详情</button></div><div id="quality"></div><div id="metrics"></div></section>
+</aside>
+</div></main>
+<footer><span id="foot"></span><span>几何改自 <a href="https://sketchfab.com/3d-models/porsche-cayman-s-2011-be2ffcfb789a40c5b8ebaa23c880caf6">Nieve5677 · 2011 Cayman S</a>　/　<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></footer>
+</div>
+<dialog id="dialog"><div class="row"><h2 id="dialogTitle"></h2><button title="关闭" id="close" data-icon="close"></button></div><article id="dialogContent"></article></dialog>
+<script id="packed" type="application/json">__DATA__</script><script>__APP__</script></body></html>
