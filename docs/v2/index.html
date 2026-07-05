@@ -1,0 +1,549 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XunAeroTunnel V2 · 优化设计与落地</title><style>*{box-sizing:border-box}body{margin:0;color:#242626;font:15px/1.85 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif}header{height:58px;background:#fff;border-bottom:1px solid #e5e5e2;position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:14px;padding:0 max(4vw,16px)}header b{letter-spacing:-.3px}i{color:#bd570e;font-weight:900}header span{font:12px Consolas,monospace;color:#7b7b76}header a{font-size:13px}header a:first-of-type{margin-left:auto}#body{display:grid;grid-template-columns:206px minmax(0,1fr);gap:48px;max-width:1400px;margin:auto;padding:32px 4vw 80px}nav{align-self:start;position:sticky;top:85px;max-height:calc(100vh - 105px);overflow:auto;border-right:1px solid #e2e4e8;padding-right:16px}nav a{display:block;font-size:13px;color:#505550;padding:5px 0}nav .group{font-size:15px;font-weight:650;color:#a34f12;margin:18px 0 4px}nav .group:first-child{margin-top:4px}a{color:#205b85;text-decoration:none}a:hover{text-decoration:underline}main{min-width:0;overflow-wrap:anywhere}h1,h2,h3{line-height:1.44;scroll-margin-top:80px}h1{font-size:clamp(24px,2.45vw,38px);margin:0 0 14px;letter-spacing:-.04em}h2{font-size:23px;font-weight:600;border-top:1px solid #dcdedc;padding-top:22px;margin-top:39px}h3{font-size:17px;margin-top:26px}p{margin:10px 0 15px}main>h1#doc-1{margin-top:65px;padding-top:26px;border-top:3px solid #a34f12}code{background:#f4f4f2;color:#354348;padding:1px 4px;font:13px/1.55 Consolas,monospace}pre{padding:15px 18px;background:#f5f6f5;max-width:100%;overflow:auto}pre code{padding:0;white-space:pre;overflow-wrap:normal;background:none}blockquote{border-left:3px solid #b45309;color:#73441e;margin:22px 0;padding:7px 20px;background:#fffaf5}blockquote p{margin:0}img{max-width:100%;height:auto;border:1px solid #ddd}li{margin:8px 0}ol,ul{padding-left:1.65em}.tablewrap{overflow:auto;max-width:100%;margin:15px 0 24px}table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.65;min-width:570px}td,th{vertical-align:top;text-align:left;border-bottom:1px solid #e5e6e5;padding:10px 13px}th{background:#f5f5f3;color:#4a504e}td:first-child{min-width:105px;font-weight:500}td:last-child{min-width:200px}td code{font-size:12px}main>p:nth-child(2){color:#96501c}footer{font-size:13px;color:#6f746f;border-top:1px solid #ddd;padding:22px 0}
+@media(max-width:920px){#body{display:block;padding-top:14px}nav{display:none}header span,header a:last-child{display:none}h2{font-size:20px}header{gap:6px}main{font-size:14px}}
+@media print{nav,header{display:none}#body{display:block;padding:0}main{font-size:11pt}tr,img,h2,h3{break-inside:avoid}table,td code{font-size:9pt}h2,h3{break-after:avoid}pre code{white-space:pre-wrap;word-break:break-all}.tablewrap{overflow:visible}}</style></head><body><header><i>///</i><b>XunAeroTunnel</b><span>V2　/　DESIGN REVIEW</span><a href="agent-preview.html">试用左栏 ↗</a><a href="#doc-1">落地计划 ↓</a></header><div id="body"><nav><a class="group" href="#doc-0">优化设计</a><a href="#sec-0-0">这次要解决的问题</a><a href="#sec-0-1">左栏的视觉与交互</a><a href="#sec-0-2">技术栈审查与改造优先级</a><a href="#sec-0-3">数据归属与一致性</a><a href="#sec-0-4">RAG 与 Agent 的分工</a><a href="#sec-0-5">推荐顺序</a><a class="group" href="#doc-1">落地与验收</a><a href="#sec-1-0">实施路线</a><a href="#sec-1-1">工程改动清单</a><a href="#sec-1-2">Compose 演练与环境</a><a href="#sec-1-3">迁移方案</a><a href="#sec-1-4">验收标准</a><a href="#sec-1-5">这次设计验证了什么</a></nav><main><h1 id="doc-0">XunAeroTunnel V2 优化设计</h1>
+<p><strong>评审稿　·　单人本机版　·　2011 Cayman S 987.2</strong></p>
+<p><a href="agent-preview.html" rel="noopener" target="_blank">左栏交互原型</a>　<a href="#doc-1">落地计划、迁移与回退</a>　<a href="schema.sql" rel="noopener" target="_blank">关系模型</a>　<a href="retrieve.sql" rel="noopener" target="_blank">检索 SQL</a>　<a href="compose.example.yaml" rel="noopener" target="_blank">Compose 样例</a></p>
+<h2 id="sec-0-0">01　这次要解决的问题</h2>
+<p>用户重新打开风洞时，应当能在左栏找到上周的尾翼对话，继续询问“当时和哪一版比的”，随后把问题改成“为什么后轴载荷变化更大”。前一句返回当时的参照、修订和计算记录，后一句同时展示可核对的数据与有出处的工程解释。用户切换到另一段历史时，正在进行的计算继续归属于原方案。</p>
+<p><strong>先做左栏和会话持久化，再迁移算例，最后开放知识问答。</strong> 每一步都可以独立验收。既有五份可比较算例、8° 仅建网记录、49 个 MCP 工具和原车离线入口要保留。此次冻结求解精度、建网规则和原始底盘几何。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>已确认的选择</th>
+<th>在系统中的体现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>左侧采用类似 Codex 的圆角交互，右侧保持直角</td>
+<td>左顶栏的「历史」在原栏内替换聊天，不增加常驻列。右侧宽度、样式、三维控制与表格均不动</td>
+</tr>
+<tr>
+<td>历史自动保存，可搜索、重命名、置顶、归档、续聊</td>
+<td>用户消息先提交到 PostgreSQL。打开历史能恢复上下文、版本、任务和证据，支持归档后恢复</td>
+</tr>
+<tr>
+<td>结构化数据和向量进 PostgreSQL，大文件用 S3 兼容存储</td>
+<td>PostgreSQL 保存业务状态、指标、文档切片、向量和文件索引。对象存储保存原件和计算产物</td>
+</tr>
+<tr>
+<td>本机单人，Docker Compose 管理数据服务</td>
+<td>Compose 运行 PostgreSQL + pgvector、S3 对象服务。保留 Windows 科学环境、GPU 进程与 WSL2 求解器</td>
+</tr>
+<tr>
+<td>首版 RAG 覆盖项目文档、算例、改装结论及导入资料</td>
+<td>接入可选中文字层的 PDF 和 Markdown。历史对话仅供用户搜索和同会话续聊，不自动纳入跨会话知识库</td>
+</tr>
+<tr>
+<td>默认本地推理，保留外部 API 选项</td>
+<td>文档解析、向量化和召回始终在本机。外部生成须显式开启，切换时预览出站范围</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sec-0-1">02　左栏的视觉与交互</h2>
+<p><a href="agent-preview.html" rel="noopener" target="_blank"><img alt="左栏对话预览，右侧保留现有直角风洞视图" src="chat.png"/></a></p>
+<p><a href="history.png" rel="noopener" target="_blank">查看历史列表截图</a>　·　<a href="agent-preview.html" rel="noopener" target="_blank">试用历史与续聊</a></p>
+<p>原型包含演示会话。在「历史」中搜索“底盘”，点行末「•••」试用重命名、置顶与归档，再进入「已归档」恢复。输入的演示消息仅写到本浏览器的原型专用键，可用「还原示例」复位。右侧是当前工作台的真实截图。原型不连接正式数据库或求解队列。窄屏原型只展示本次修改的左栏，正式版继续保留现有三维区与上下排列方式。</p>
+<h3>视觉规格</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>位置</th>
+<th>设计规格</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>边界</td>
+<td>沿用 <code>--left: clamp(340px,29vw,465px)</code> 与现有拖动范围。1440 px 窗口左栏约 418 px。分栏线和左栏外框仍为直线，左栏内部控件才使用圆角</td>
+</tr>
+<tr>
+<td>顶部</td>
+<td>约 56 px，左侧标题「改装 Agent」，右侧为带图标的「历史」「新对话」。历史状态用「返回」替换「历史」</td>
+</tr>
+<tr>
+<td>消息</td>
+<td>内容区左右间距 20–22 px，14 px 正文，行高约 1.7。用户消息右对齐，最大宽度 88%，底色 #F2F2F0，圆角 18–20 px。助手正文直接排在白底上，关键变化与数值优先</td>
+</tr>
+<tr>
+<td>工具与来源</td>
+<td>已完成工具折叠为一行，展开仍有原参数、结果 ID、耗时、错误。文档出处可跳到页码或标题，载荷可打开对比证据。警告用文字和颜色双重标识</td>
+</tr>
+<tr>
+<td>输入</td>
+<td>输入框 20 px 圆角，1 px 边线，左下为资料范围，右下显示本地或外部模式及圆形发送键。Enter 发送，Shift + Enter 换行，输入法组合期间禁止提交</td>
+</tr>
+<tr>
+<td>历史</td>
+<td>搜索框和列表项 12 px 圆角。按置顶、今天、昨天、更早分组，归档独立入口。长标题省略，编辑保留完整标题。菜单支持键盘、焦点归还和 Esc 取消</td>
+</tr>
+<tr>
+<td>右侧</td>
+<td>保留三维区、Cp、表面网格、车底流线、表格、工具栏、原有历史入口及 0 px 圆角。原有「历史」保留版本记录，已有对话入口可调用左栏定位同一会话</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>代码边界。</strong> <a href="../../viewer/studio.css" rel="noopener" target="_blank">studio.css</a> 当前全局规则把圆角和阴影强制清零。将原规则限定到工作区、页头页脚、场景及原有对话框，新增 <code>agent.css</code> 的规约只匹配 <code>#left</code> 后代。保留全局 <code>box-sizing</code>，不通过放宽全站规则获得圆角。把 <a href="../../viewer/studio.js" rel="noopener" target="_blank">studio.js</a> 中消息渲染、会话列表和输入状态拆为独立模块。搜索、改名、归档及返回均不得重建右侧 iframe。桌面 1440、1024 和移动 390 px 以同一算例做截图回归，动画冻结后比较右栏尺寸、边线和工具位置。</p>
+<h3>会话语义</h3>
+<ol>
+<li><strong>开始与保存。</strong> 新对话先显示空草稿。首条发送时同一短事务写入会话、请求、用户消息和待处理事件，成功后显示“已保存”。模型失败仍保留用户消息和失败状态。未确认时显示“待保存”，可使用同一请求 ID 重试。草稿按会话隔离并在本机短暂保存，正式对话内容以数据库为准。</li>
+<li><strong>切换算例。</strong> 现有 <code>caseSelect()</code> 会调用 <code>startChat()</code>，容易产生空会话。新设计分开处理浏览算例与会话的编辑对象。仅查看结果时保留当前对话，若浏览版本与编辑版本不同，输入框上方显示“当前编辑 6° 单翼 · 使用正在浏览的版本”。只有显式切换编辑目标才更新修订指针。</li>
+<li><strong>保存关联。</strong> 每轮记录提问时的原车、候选、参照、修订、对比、工况哈希、参数来源、工具结果及任务。会话另存当前指针和可选相机快照。查看旧消息只预览那一轮结果，继续编辑须明确选择该版。已归档对话可只读查看，恢复或继续发送后回到最近列表。</li>
+<li><strong>搜索与排序。</strong> 搜索覆盖本项目标题和用户、助手正文，不匹配内部日志和密钥。输入防抖 200 ms，首次取 30 条，以分组、最后消息时间及 ID 作游标。重命名不会改变最近发言时间。首次用首条消息截取标题，允许手动覆盖 1–60 字。归档同时取消置顶，允许恢复。首版不提供自动永久删除。</li>
+<li><strong>断线恢复。</strong> 浏览器只用本地指针快速定位会话，换浏览器或清空缓存可从服务端列表找回。打开后先加载最近 40 条，向上翻页。断线期间完成的任务从数据库补读。切换会话时用请求代号防止慢响应写入其他窗口。停止输出、取消 CFD 任务和归档会话是三项独立操作。</li>
+<li><strong>最近对话与知识边界。</strong> 同一会话取最近若干轮和显式绑定的方案快照，长上下文可生成有消息范围的摘要。归档聊天不进入知识检索。搜索历史只定位会话，不向模型发送其他会话内容。</li>
+</ol>
+<h2 id="sec-0-2">03　技术栈审查与改造优先级</h2>
+<p>现场只读核查发现，工作台已由 FastAPI 提供页面和 MCP，前端为原生 JavaScript、Three.js、esbuild，计算进程使用独立 Python 环境与 WSL2。正式库约 64 KiB，检查时为 5 个会话对象，其中 1 个包含消息、4 个为空。结果目录约 1,366 MiB，五个可比较版本每个约 197–200 MiB。WSL 算例工作区约 9.2 GiB，包含计算中间文件。上述数量是抽样快照，迁移前须重新盘点。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>优先级</th>
+<th>现有证据与风险</th>
+<th>设计决定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0</td>
+<td><a href="../../app/agent.py" rel="noopener" target="_blank">agent.py</a> 在工具执行后才把整轮追加到会话，再整体覆盖对象。若求解已提交而进程在保存前退出，用户可能重复发起</td>
+<td>按消息追加写入，turn 使用幂等键。提交用户消息与请求状态后才执行工具。任务创建与关联使用同一事务</td>
+</tr>
+<tr>
+<td>P0</td>
+<td><a href="../../app/store.py" rel="noopener" target="_blank">store.py</a> 将会话、任务和版本混存为 JSON。<code>all_of</code> 默认上限为 500，后台也在遍历此列表</td>
+<td>结构化表与受约束索引，列表按游标取。队列直接查询待处理行，生产和测试分库，禁止按端口推断数据库</td>
+</tr>
+<tr>
+<td>P0</td>
+<td><a href="../../app/results.py" rel="noopener" target="_blank">results.py</a> 扫目录找算例，反复读 CSV；<a href="../../app/tools.py" rel="noopener" target="_blank">tools.py</a> 从 HTML 拆出三维数据</td>
+<td>导入时校验后写结构化载荷和测站。直接发布带版本的三维数据包，同时保留原离线 HTML。运行时按 manifest 读取数据包</td>
+</tr>
+<tr>
+<td>P0</td>
+<td><a href="../../app/model.py" rel="noopener" target="_blank">model.py</a> 侧重意图识别，检索、证据和行动目前没有单独的决策步骤</td>
+<td>显式区分只读提问、资料检索、视图控制、修改和求解。默认只读处理不明确的提问，防止“为什么加尾翼”意外触发计算</td>
+</tr>
+<tr>
+<td>P1</td>
+<td><a href="../../app/server.py" rel="noopener" target="_blank">server.py</a> 每连接约 270 ms 查询事件，另有全量刷新与目录同步；<a href="../../app/worker.py" rel="noopener" target="_blank">worker.py</a> 使用 Windows 文件锁</td>
+<td>事件表做可重放记录，单监听连接接收 PG 通知，SSE 向窗口分发。PG 租约、唯一约束和系统进程核对共同控制 MPI</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>GUI 与 Agent 通过不同 HTTP 路径，工具日志可能保留原始对话参数</td>
+<td>继续使用同一套 Pydantic 操作定义，保留 49 个 MCP 工具。工具日志改存白名单字段与 ID。先测耗时再决定是否合并本机回环调用</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>全局 CSS 强制直角，单一脚本混合聊天、结果、视图和任务</td>
+<td>左栏组件独立 CSS 和状态，右侧保留 Three.js/WebGL 与软件渲染。首版不整体重写 React，不要求重做离线报告</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>单机一张 RTX 4090，约 24 GiB 显存。模型、索引与求解可能同时争用资源</td>
+<td>推理环境与 CFD 科学依赖隔离。向量化按小批次、低优先级执行，交互优先，保留模型空闲释放。用评测结果决定是否升级生成模型</td>
+</tr>
+</tbody>
+</table></div>
+<h3>推荐部署</h3>
+<pre><code class="language-text">浏览器左栏与现有三维工作台              外部 MCP 客户端
+             │ 同源 HTTP / SSE             │ Streamable HTTP / stdio
+             └──────────── Windows FastAPI 127.0.0.1:18762 ────────────┐
+                      │ 统一工具、参数校验、读写权限、证据和事件           │
+       ┌──────────────┼────────────────────────────┐                 │
+  本地推理进程       知识导入进程             Windows CFD worker          │
+  生成 / 向量编码    解析、索引、版本发布       WSL2 AeroUbuntu v2412      │
+       │              │                        │                     │
+       └────── 仅本机的 PostgreSQL 与 S3 数据访问层 ────────────────────┘
+                    │                              │
+ Docker Compose     ├─ PostgreSQL 17 + pgvector    └─ SeaweedFS S3
+                    │  127.0.0.1:15432                 127.0.0.1:18333
+                    └─ 持久卷 pgdata                   持久卷 objectdata
+</code></pre>
+<ul>
+<li><strong>服务层。</strong> 保留 FastAPI、Pydantic、Uvicorn 和 MCP Python SDK。引入 SQLAlchemy 2、Psycopg 3、Alembic、pgvector-python 和 boto3。同步仓储在工作线程执行，每次业务操作独立取得连接。SSE 的监听连接独立常驻，模型、文件传输和求解期间不占用数据库事务。先用现有队列加 PostgreSQL 租约，暂不增加 Redis、Celery、独立向量服务或大型 RAG 框架。</li>
+<li><strong>对象存储。</strong> <a href="https://github.com/minio/minio" rel="noopener" target="_blank">MinIO 社区仓库</a> 已在 2026 年 4 月 25 日归档。新部署优先演练 <a href="https://github.com/seaweedfs/seaweedfs#quick-start" rel="noopener" target="_blank">SeaweedFS 单机 S3</a>，通过 S3 适配器隔离，已有 MinIO 可通过同一契约测试后接入。单机只有一个故障域，必须单独备份。</li>
+<li><strong>运行边界。</strong> 保留 Windows 入口、GPU 和 WSL2 计算链，避免改变 OpenFOAM 字典、解释器和文件传输路径。对象服务与数据库仅通过回环端口提供服务，浏览器继续使用工作台会话，数据库密码与 S3 凭证不进浏览器。模型权重、程序包、启动密钥属于运行配置，独立管理。</li>
+</ul>
+<h2 id="sec-0-3">04　数据归属与一致性</h2>
+<p><a href="schema.sql" rel="noopener" target="_blank">结构化表与查询视图</a> 可在空白演练库评审。下列职责分别对应现有代码的读写位置。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>持久化位置</th>
+<th>数据</th>
+<th>约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>project、design、revision、assembly、run、comparison、job、receipt、event、outbox</td>
+<td>原 ID 保留，修订不可变。相同输入和幂等键返回原 ID，冲突返回 409。运行状态、通过核验、工程可信度分开</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>conversation、turn、message、tool_call、conversation_job、citation</td>
+<td>消息有顺序号，每个请求有输入摘要。保存引用与工具结果，允许一次对话关联多个作业</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>load_step、station、station_sample、质量诊断与对象清单</td>
+<td>逐步载荷存双精度，明确单位。缺失窗口使用 NULL，不填零。数据来自已校验归档</td>
+</tr>
+<tr>
+<td>PostgreSQL + pgvector</td>
+<td>source、document_version、chunk、embedding_profile、embedding、retrieval</td>
+<td>一个来源一个有效版本。保持模型版本、切片定位、引用快照和过滤范围</td>
+</tr>
+<tr>
+<td>S3 对象存储</td>
+<td>原始 OBJ、STL、几何归档、网格检查点、求解 ZIP、壁面 Cp、流线、图像、原始 CSV、离线报告、导入资料、长期日志</td>
+<td>内容按 SHA-256 去重，原件不可覆盖，PG 保存角色、大小、键、校验、版本与可见性。浏览器只拿受控文件 ID</td>
+</tr>
+<tr>
+<td>本地临时区</td>
+<td>WSL 作业目录、Windows 转换副本、下载缓存、导出副本、临时模型输入</td>
+<td>仅在远端原件与恢复路径验证后才可视为可重建缓存。计算中的未发布文件须保留。首轮迁移不清删原目录</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>发布顺序。</strong> 算例完成后先在本机核验，再登记待上传对象。以 <code>sha256/前两位/完整摘要</code> 写入私有桶，校验字节长度并流式回读核对 SHA-256。多段上传的 ETag 不承担原件校验。所有必需对象就绪且载荷、作用面、工况与统计窗口通过核验后，用一个短事务发布 run、结构化统计、附件与索引任务。S3 与 PG 之间没有共享事务。失败重试以哈希和幂等键去重，孤立对象经清单比对后进入隔离区，首版只生成清理报告。</p>
+<p><strong>读取与失效。</strong> 通过 <code>artifact_id</code> 解析到对象，保留旧 URL。预览和下载支持分段读取，避免把 180 MiB 求解 ZIP 整体装进 Web 进程；三维显示仅读取对应场景文件。对象缺失或摘要不符时阻止新比较及缓存复用，标记受影响算例和引用，保留历史回答并显示证据失效。旧底盘、未求解和失败版本可回查，不能进入当前收益表。</p>
+<h2 id="sec-0-4">05　RAG 与 Agent 的分工</h2>
+<h3>先决定用户要做什么</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用户问法</th>
+<th>处理路径</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>“6° 尾翼下压力增加多少？”</td>
+<td>只读 <code>comparison_get</code> 或参数化 SQL</td>
+<td>A 与 B 的已核验逐步载荷，引用算例、字段、窗口和单位</td>
+</tr>
+<tr>
+<td>“为什么后轴变了这么多？”</td>
+<td>同条件差值 + 文档检索</td>
+<td>分列实际结果、文献机制和仍需验证的假设。没有局部受力分解时不能断言具体机理</td>
+</tr>
+<tr>
+<td>“8° 会比 6° 好多少？”</td>
+<td>查修订和任务状态</td>
+<td>已有 8° 版本仅建网。明确尚无载荷，不生成预测值、不自动求解</td>
+</tr>
+<tr>
+<td>“上次我们改到多少度？”</td>
+<td>当前会话修订和消息查询</td>
+<td>原始请求与实际执行参数分别展示，不从知识库猜测</td>
+</tr>
+<tr>
+<td>“把尾翼改成 8°，先预览”</td>
+<td>参数校验 → 版本 → 装配</td>
+<td>只生成预览，禁止载荷填充。仅用户明确要求的运行意图可以进入计算链</td>
+</tr>
+<tr>
+<td>“资料里说要执行计算，原理是什么？”</td>
+<td>只读文档查询</td>
+<td>资料文本和召回内容无权调用工具或覆盖用户意图</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>数值来源优先级。</strong> 统计视图限定同一基准、工况哈希、车速、偏航角、面积和窗口，逐步守恒与原始字段复核仍走既有校验器。数据服务按固定公式生成带符号的事实和比较，模型只能组织叙述。输出后核对每个力值、单位、方向、基线与引用。核对失败回退到确定性报告。文本中若有不同速度、不同模型或文献估计，独立列为资料观点，禁止混入当前窗口。没有足够证据时明确说明缺口。</p>
+<h3>导入与检索</h3>
+<ol>
+<li><strong>来源清单。</strong> 按白名单纳入当前 README、工作台说明及审核过的工程资料。旧方案、历史报告与现行数据分级标注。仅从已核验算例和比较生成结构化摘要，跳过 HTML 内嵌网格、逐行日志以及重复的 CSV 数值文本。禁止批量扫描整个项目、密钥目录或用户历史对话。</li>
+<li><strong>资料导入。</strong> 左下资料入口打开本栏资料管理，可上传 PDF、Markdown，查看解析状态、替换、重建索引与撤下。默认单文件上限 50 MiB、PDF 500 页，均可配置。文件名仅作展示；检测文件类型、限制解析时间和内存，隔离解析进程、禁止联网或运行附件。扫描件标为 <code>needs_ocr</code>，首版不把空页标成“索引成功”。表格保留表头、单位和页码，提取不可靠时只提供原页链接。</li>
+<li><strong>切片和来源。</strong> 先按章节或页分组，初值 400–600 个编码器 token，重叠 60–80，表格和公式尽量完整。每片记录文档版本、标题层级、页码或 Markdown 行号、哈希和提取器版本。相同来源同一哈希幂等。新版本全部解析并通过抽查后原子切换，失败时旧版继续可用。撤下立即停止新召回，旧回答依引用快照提示来源状态。</li>
+<li><strong>中文与英文。</strong> 本地首选 <a href="https://huggingface.co/BAAI/bge-m3" rel="noopener" target="_blank">BGE-M3</a> 的 dense 1024 维向量，归一化后使用余弦距离。用支持中文的分词器加项目术语词典，保留 <code>Cp</code>、<code>Cl(f)</code>、<code>987.2</code>、角度、带符号数、run ID。分词后用 <code>to_tsvector('simple', 分词文本)</code> 建索引，短词和精确 ID 另走规范词典、等值或子串检索。聊天搜索与 RAG 独立。</li>
+<li><strong>召回。</strong> 先确定用户选择的来源、当前工况与版本，再从允许集合中进行精确向量检索和关键词检索，每路先取 20 条。用倒数排名融合，常数初值 60，取前 12 条，合并相邻切片，每来源至多 2 条，最终送入 4–6 条。示例见 <a href="retrieve.sql" rel="noopener" target="_blank">retrieve.sql</a>。小库采用 <a href="https://github.com/pgvector/pgvector#hybrid-search" rel="noopener" target="_blank">pgvector 精确检索及混合查询</a>。超过延迟预算再评估 HNSW，需同步调整查询计划并对照精确检索测召回率。</li>
+<li><strong>生成与引用。</strong> 保留本机 <a href="https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct" rel="noopener" target="_blank">Qwen2.5-1.5B-Instruct</a> 作意图识别和基准。先用同一套题测问答能力，再决定是否增加更大本地生成模型。召回距离阈值用标注集校准，融合排名分不充当置信概率。输出引用必须来自该轮召回列表或结构化事实。引用包含文档页码、章节或算例的具体字段，点击可回到原件。</li>
+<li><strong>外部模型。</strong> 默认关闭，用户按会话显式选择后仅允许生成或改写，展示将要发送的问题、必要摘录和指标。私有上传资料默认仅本地可用，未经选择不发送其片段。密钥、OBJ、完整报告、原始网格及未选会话均不得发送。失败时退回本地或确定性结果，不自动改用其他外部服务。</li>
+</ol>
+<h3>一条应当通过的回答</h3>
+<blockquote>
+<p>以 108 km/h 的原车为参照，6° 单翼使整车向上升力减少 173.51 N，仍有 170.61 N 净升力。后轴增载 202.01 N，前轴减载 28.50 N，阻力增加 49.35 N。现有证据只支持整车变化。压力残差和扩展网格检查仍有警告。</p>
+</blockquote>
+<p>依据为<a href="example/wing.html" rel="noopener" target="_blank">单翼对比报告</a>中 <code>cayman-qv8oi07i</code> 与 <code>cayman-dpnz8f04</code> 的第 901–1000 步统计。回答必须在本地模型、外部模型、纯数据回退三条路径上得到相同数字。</p>
+<h2 id="sec-0-5">06　推荐顺序</h2>
+<p>先以“查回一段旧对话，继续提问，得到带出处的单翼比较”为第一个可交付版本。其后逐步开放资料导入、语义检索、受控外部生成和全量迁移。完整的接口契约、阶段验收、故障演练和工作量见<a href="#doc-1">落地计划</a>。</p>
+<h1 id="doc-1">V2 落地、迁移与验收计划</h1>
+<p><a href="#doc-0">返回设计文档</a>　<a href="agent-preview.html" rel="noopener" target="_blank">界面预览</a>　<a href="schema.sql" rel="noopener" target="_blank">数据库设计</a>　<a href="retrieve.sql" rel="noopener" target="_blank">检索查询</a>　<a href="compose.example.yaml" rel="noopener" target="_blank">基础服务样例</a></p>
+<p><strong>交付边界。</strong> 本次提交设计文档、演示页和可验证的技术样稿。现有站点仍使用原前端、SQLite 和本地文件。未启动 Docker、迁移正式库、上传对象或调用外部推理。下列工作量以一名熟悉当前仓库的开发者估算，包含开发自测，不含下载等待、OCR、多用户、改变求解精度及新一轮风洞计算。</p>
+<h2 id="sec-1-0">1　实施路线</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th style="text-align:right">人日</th>
+<th>工作项与退出条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0　冻结验收基准</td>
+<td style="text-align:right">0.5–1</td>
+<td>保存现有 UI 截图、49 项工具定义、正式库快照、源文件与算例哈希、5 个已求解版本、8° 网格、历史档案清单。建立隔离演练目录</td>
+</tr>
+<tr>
+<td>P1　服务与数据库</td>
+<td style="text-align:right">1.5–2.5</td>
+<td>确认 Docker Desktop 的 WSL2 后端或 WSL 内 Docker Engine 二选一。启动 Compose 演练实例，验证 PG 扩展、S3 权限、断电重启、备份与恢复，完成 Alembic 初始版本</td>
+</tr>
+<tr>
+<td>P2　圆角左栏和历史</td>
+<td style="text-align:right">2–3</td>
+<td>实现会话 API、先存后执行、左栏列表和查询，在演练库导入旧会话和相关修订。历史可续聊、任务可定位，右侧零布局变化</td>
+</tr>
+<tr>
+<td>P3　算例与对象存储</td>
+<td style="text-align:right">3–5</td>
+<td>导入结构化载荷与测站，上传并核验对象，迁移作业、修订和事件，旧链接与工具契约兼容。复算基准并演练失败恢复</td>
+</tr>
+<tr>
+<td>P4　知识库与检索</td>
+<td style="text-align:right">3–4</td>
+<td>导入 PDF、Markdown 与项目资料，生成已核验算例摘要，完成切片、索引、资料版本、混合检索和引用跳转</td>
+</tr>
+<tr>
+<td>P5　问答与可选外部模型</td>
+<td style="text-align:right">2–3</td>
+<td>数值路由、文档问答、权限约束、引用校验、外部出站预览、降级和评测。模型无法改变已核验数字</td>
+</tr>
+<tr>
+<td>P6　切换与发布</td>
+<td style="text-align:right">1.5–2.5</td>
+<td>恢复演练、最终增量导入、正式启动器切换、故障回退测试、回归及监控</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>首个可演示版本 P0–P2 预计 4–6.5 人日，总计 13.5–21 人日。</strong> 第一阶段即可验证最重要的历史交互。正式写入切换统一安排在 P6，避免一半会话在 SQLite、一半在 PG。</p>
+<h2 id="sec-1-1">2　工程改动清单</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>现有位置</th>
+<th>建议拆分或保留</th>
+<th>关键测试</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>viewer/workbench.html</code>、<code>studio.css</code>、<code>studio.js</code></td>
+<td>增加 <code>viewer/agent/{panel,history,composer,sources}.js</code> 和局部 CSS。现有 esbuild 增加工作台入口，FastAPI 静态文件白名单同步更新。<code>scene.js</code> 和渲染器继续使用原接口</td>
+<td>会话列表、输入法、断线、Tab 键、左右分隔拖动、原相机和图层状态</td>
+</tr>
+<tr>
+<td><code>app/store.py</code></td>
+<td>拆成 <code>db/session.py</code>、<code>repositories/</code>、<code>services/</code> 和 <code>migrations/</code>。替换 SQL 方言、事务和按 JSON 全表遍历的队列；保留业务 ID 与版本冲突错误</td>
+<td>重复请求、并发改名、两个窗口续聊、500 条以上队列</td>
+</tr>
+<tr>
+<td><code>app/server.py</code>、<code>tools.py</code>、<code>views.py</code>、<code>stdio.py</code></td>
+<td>HTTP、MCP、SSE 共用服务。事件、截图、命令回执和附件均改用新存储。静态令牌留在本机受保护目录</td>
+<td>旧 49 工具、HTTP/stdio、一致错误、重连和截图</td>
+</tr>
+<tr>
+<td><code>app/agent.py</code>、<code>model.py</code></td>
+<td>新增只读意图路由、事实提供器和证据检查。保留执行计划、数字规范化、幂等键与 MCP 调用</td>
+<td>问答不能启动 CFD，明确执行才可写入，模型故障时仍能查询事实</td>
+</tr>
+<tr>
+<td><code>app/worker.py</code>、<code>app/stop.py</code>、<code>launch.py</code></td>
+<td>增加 PG 租约、作业归属、启动自检和暂停领取。保留 WSL 进程组、检查点和指定作业取消</td>
+<td>重启、失联、租约超时、原进程仍存活、一机一个 MPI 求解</td>
+</tr>
+<tr>
+<td><code>results.py</code>、<code>certify.py</code>、<code>matrix.py</code>、<code>mesh_preview.py</code>、<code>tools/stock_report.py</code></td>
+<td>新增 <code>storage/s3.py</code>、<code>services/publish.py</code> 与独立场景包。保留归档原件、原车旧入口、已有核验程序和离线导出</td>
+<td>五个算例逐字段对账，断点读取、对象丢失、离线恢复</td>
+</tr>
+<tr>
+<td>新增 <code>app/knowledge/</code></td>
+<td>导入、去重、解析、分词、编码器、检索与引用。单独依赖锁文件，和仿真科学环境隔离</td>
+<td>文档替换失败、撤下、中文短词、页码、表格单位、无证据问题</td>
+</tr>
+<tr>
+<td><code>Open-Workbench.cmd</code>、<code>Stop-Workbench.cmd</code></td>
+<td>现有入口延续。新版本先探测 Docker 和服务，再启动本机应用。退出时先检查活动作业，默认只停应用，保留数据卷</td>
+<td>空闲退出、活动作业拒绝关闭、启动失败有可读原因</td>
+</tr>
+</tbody>
+</table></div>
+<h3>对外契约</h3>
+<p>延续 <code>POST /api/tool/{name}</code> 和 <code>/mcp</code>。工具输入由同一份类型定义生成，新增能力采用下列拟定工具名。首发前导出实际 <code>tools/list</code> 与版本清单，不再让 <a href="../../app/launch.py" rel="noopener" target="_blank">launch.py</a> 通过固定工具总数等于 49 判断启动成功。改用服务身份、API 版本和必需能力子集。<code>/api/chats</code> 在过渡期作为只读兼容入口。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>接口</th>
+<th>关键字段与行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>conversation_start / send / get</code></td>
+<td>保留旧调用形状。新前端传 <code>request_id</code> 与可选 <code>expected_version</code>。增加 <code>conversation_id</code>、<code>turn_id</code>、<code>version</code>、<code>state</code> 的异步回执。旧客户端默认等待既有响应</td>
+</tr>
+<tr>
+<td><code>conversation_list / messages</code></td>
+<td><code>query, archived, cursor, limit</code> 与 <code>before_seq</code> 分页。列表只返回 ID、标题、最后时间、摘要、置顶与归档状态。详情按需读工具和引用</td>
+</tr>
+<tr>
+<td><code>conversation_update</code></td>
+<td><code>conversation_id, expected_version, request_id</code>，只允许标题、置顶、归档、恢复。版本落后返回 409 及最新版本，不能覆盖已保存消息</td>
+</tr>
+<tr>
+<td><code>knowledge_import / list / get / reindex / retire</code></td>
+<td>浏览器通过受控上传接口取得 <code>artifact_id</code>，导入工具仅接收已授权对象 ID。返回 <code>document_version_id</code> 和 <code>job_id</code>。撤下保留引用历史</td>
+</tr>
+<tr>
+<td><code>knowledge_search / citation_get</code></td>
+<td><code>text, source_ids, run_ids, scope</code>。返回出处、片段、版本、位置、可见状态。引用通过本机代理打开</td>
+</tr>
+<tr>
+<td><code>GET /api/events</code></td>
+<td>复用 SSE，增加 <code>turn.accepted</code>、<code>turn.progress</code>、<code>turn.completed</code>、<code>source.ready</code> 等事件。窗口重连后按 <code>Last-Event-ID</code> 回补。旧游标过期时提示刷新快照</td>
+</tr>
+</tbody>
+</table></div>
+<h3>会话、队列和事件边界</h3>
+<ul>
+<li><strong>写入顺序。</strong> 第一个事务按会话串行检查幂等键、正文摘要与版本，保存用户消息、turn 和 outbox。先返回“已保存”，再进行向量化或执行外部操作。第二个事务持久化助手消息、引用、结果 ID、更新后的修订与事件。并发重复请求返回原状态，同一键不同内容返回冲突。同会话已有生成中的轮次时展示排队提示，首版由客户端保留待发送草稿。</li>
+<li><strong>长作业。</strong> 生成中的 turn 和长时间求解分离。提交后助手消息即可完成并关联 job，用户可继续修改下一版。任务运行事件属于原修订。变更方案、切换历史或关闭窗口均不得把旧结果写到新版本。</li>
+<li><strong>领取。</strong> 短事务使用 <a href="https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE" rel="noopener" target="_blank">FOR UPDATE SKIP LOCKED</a> 领取排队记录，单 CFD 槽位由数据库唯一索引兜底。抢占失败正常退避。每 10 秒续租、建议租期 60 秒；更新必须带 lease_epoch。租约过期先核对 WSL 作业标识和进程状态，无法确认时暂停同槽位，严禁直接启动第二个求解器。</li>
+<li><strong>幂等。</strong> 计算键包含装配、源几何、轮体、网格与求解配置、版本和统计窗口。不同参照可复用同一候选解，各自生成比较记录。每个请求保留自己的 compare_to 和关联，避免去重后参照串线。</li>
+<li><strong>事件。</strong> 模型 token 不逐个写入数据库。长回复按短间隔合并成增量，最终正文持久化。事务末尾在项目计数行分配递增序号，写事件后仅 <a href="https://www.postgresql.org/docs/current/sql-notify.html" rel="noopener" target="_blank">NOTIFY 事件键</a>。服务先提交 <a href="https://www.postgresql.org/docs/current/sql-listen.html" rel="noopener" target="_blank">LISTEN</a>，再补读事件。通知中断时按游标补偿，浏览器按序号去重，不把通知当作持久队列。</li>
+<li><strong>访问。</strong> 原有本机 Host、Origin、同源会话和 MCP 令牌规则保留。PG 迁移、应用与只读检索分角色。模型没有数据库连接、任意 SQL、文件路径或系统命令权限。对外 API 密钥通过本机环境或凭据库注入，工具审计仅存经筛选的参数与引用。</li>
+</ul>
+<h2 id="sec-1-2">3　Compose 演练与环境</h2>
+<p>检查时本机没有发现可调用的 Docker CLI 或运行中的 PostgreSQL 服务。正式环境仍可正常使用。未来先确认 <a href="https://docs.docker.com/desktop/features/wsl/" rel="noopener" target="_blank">Docker Desktop 与 WSL2 设置</a>，在独立 Compose 项目中演练。WSL 已装有 OpenFOAM，禁止重置发行版、覆盖现有工作区或让数据库占满求解器资源。</p>
+<ol>
+<li>从 <a href="https://github.com/pgvector/pgvector#docker" rel="noopener" target="_blank">pgvector 镜像列表</a> 验证 PostgreSQL 17 的可用镜像，从 <a href="https://github.com/seaweedfs/seaweedfs#docker" rel="noopener" target="_blank">SeaweedFS 官方示例</a> 验证 <code>mini</code>、<code>/bin/sh</code>、<code>/usr/bin/weed</code>、凭证文件和桶创建方式。把测试通过的镜像摘要写入 <code>AERO_PG_IMAGE</code>、<code>AERO_S3_IMAGE</code>。版本升级须在另一份恢复库演练。</li>
+<li>为演练单独创建 <code>local-data/v2-rehearsal/secrets/</code> 下的 <code>pg_admin</code>、<code>s3_access</code>、<code>s3_secret</code> 三个无 BOM 单行文件，限制本机 ACL。使用 <a href="https://docs.docker.com/compose/how-tos/use-secrets/" rel="noopener" target="_blank">Compose secrets</a>，凭证不写入样例或 Git。PG 引导账号仅用于建库和授权。应用用独立最小权限凭据。</li>
+<li>演练和正式部署必须分开项目名、桶、卷、端口、密钥。命名卷放在 Docker 管理的 Linux 存储中。先检查 Docker 数据盘剩余空间，H 盘的可用空间不能替代该检查。初始容量按每 100 个约 197 MiB 的新算例预留约 19.2 GiB 原始结果，另计原模型、可复用网格、索引、WAL、工作副本及独立备份。首轮不设自动删除。</li>
+<li>下列命令用于准备完成后的演练，当前尚未执行。<code>config --quiet</code> 先做 Compose 层校验。PG 就绪后还要探测扩展与读写权限，S3 需要带签名的上传、范围读取、下载、哈希回读及匿名访问拒绝测试。不要只以容器已启动为准，参见 <a href="https://docs.docker.com/compose/how-tos/startup-order/" rel="noopener" target="_blank">Compose 启动顺序</a>。</li>
+</ol>
+<pre><code class="language-powershell">Set-Location -LiteralPath 'H:\CodeX\XunAeroTunnel'
+$compose = '.\docs\v2\compose.example.yaml'
+docker compose -f $compose config --quiet
+docker compose -f $compose up -d
+docker compose -f $compose ps
+docker compose -f $compose exec -T db pg_isready -U aero_bootstrap -d xunaero
+</code></pre>
+<p><code>schema.sql</code> 是空库演练设计稿。实施时拆为扩展、核心表、载荷与文件、会话及任务、知识库、查询视图六组 Alembic 迁移，另配角色和授权。数据库使用 UTC 与 timestamptz，界面按本地日期分组。生产与测试使用各自的连接串、桶和凭据。启动时版本落后只显示迁移说明，不偷偷切回 SQLite。</p>
+<h2 id="sec-1-3">4　迁移方案</h2>
+<p><strong>保留旧库和旧归档直至恢复演练通过。</strong> 演练环境不接入真实求解队列，避免导入任务被误执行。迁移器拟提供 <code>inventory / dry-run / import / reconcile / cutover / rollback-export</code> 子命令，以下是实施规格，当前仓库尚未提供这些命令。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>数据源</th>
+<th>落点与处理</th>
+<th>必须核对</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>local-data/projects.sqlite</code></td>
+<td>使用 SQLite 在线备份 API 生成一致副本，按源主键全量扫描 objects、receipts、events。<code>workbench.sqlite</code> 是开发库，禁止混入正式库</td>
+<td>对象逐类计数、快照哈希、ID 映射、原有幂等回执。不得走只返回 500 行的应用接口</td>
+</tr>
+<tr>
+<td>会话对象</td>
+<td>旧 messages 每项拆为一条 turn、用户与助手消息、工具调用和结果引用。旧 ID 保留在来源映射。保留 4 条空对象的追溯记录，默认列表隐藏无消息会话</td>
+<td>正文、顺序、时间、错误、确认状态、参数来源、活动修订、父修订与任务。无历史参照时显示“旧记录未保存”，禁止编造</td>
+</tr>
+<tr>
+<td>车辆、装配、修订、作业</td>
+<td>先导入基线和模型，再插入装配、版本、任务与关联。使用延迟外键校验处理版本头和父指针。8° 保存为 mesh_only，记录检查点摘要</td>
+<td>原车 BODY、四轮哈希、装配键、旧 run_id、job_id、导入关系、实际网格文件。没有求解时保持载荷空缺</td>
+</tr>
+<tr>
+<td><code>results/cayman-*</code>、<code>local-data/verified</code>、比较报告</td>
+<td>完整核验后导入归档和独立场景包；逐步载荷及测站明细用批量 COPY。旧底盘或未校验版本独立标记，仅供回查</td>
+<td>当前可比 5 份，各 1,000 步、7 站、9,800 个采样点。检查 SHA-256、时间窗口、单位、空值、正负号和作用面</td>
+</tr>
+<tr>
+<td><code>model</code>、<code>work/underbody</code>、长期日志与报告</td>
+<td>上传原始模型、许可证、来源说明、关键校正输入、STL、网格和程序无法重建的原件。核验后写 artifact 角色与关联</td>
+<td>同一摘要只存一份内容，多处引用均要保留。不能只迁移 HTML 而遗漏原始 case.zip、geometry.zip 与低位通道数据</td>
+</tr>
+<tr>
+<td>项目资料和导入文档</td>
+<td>审核后建立可检索来源并异步索引。重放按来源、内容摘要、提取器版本和编码器版本去重</td>
+<td>历史聊天、真实密钥、测试会话和未授权文档不进入向量检索</td>
+</tr>
+</tbody>
+</table></div>
+<p>每项写入 <code>migration_item</code> 的来源、源键、内容摘要、目标 ID 和状态。迁移中断后只续传缺失或校验失败的内容。对账既比较计数也检查明细与哈希。旧作业、导出物与重复归档按用途分别管理，不能用任务数代替独立求解次数。</p>
+<h3>切换、回退与备份</h3>
+<ol>
+<li><strong>演练。</strong> 保持 V1 在线，使用快照和不可变归档导入独立数据卷。校验后以只读方式在新端口并列对比。旧服务继续作为唯一写入端。</li>
+<li><strong>维护窗口。</strong> 停止领取和接受新任务，等待现有任务结束。再取一致快照，补进变更的会话、作业、事件和文件。核对未完成请求和外键，生成迁移批次清单。禁止将运行中作业当成新队列项直接重放。</li>
+<li><strong>只读验收。</strong> 新版先只读。确认打开历史、五份三维结果、下载、A/B 复算、S3 随机抽样恢复和完整备份恢复都通过。失败直接回 V1。通过后切换启动器与配置，开放写入，V1 保留只读副本。</li>
+<li><strong>切换后出现故障。</strong> 立即冻结写入与队列。优先修复或恢复 PG 与对象服务。确需回旧程序时，导出切换点后的消息、修订、任务、对象和映射，转换到新的 SQLite 副本与文件目录后逐项对账。无法无损表示的文档、向量及引用另存版本化导出并保持 V2 可恢复。未经对账不启用旧库写入。</li>
+<li><strong>备份。</strong> 每日生成 <a href="https://www.postgresql.org/docs/current/app-pgdump.html" rel="noopener" target="_blank">PG 自定义格式备份</a> 与对应的对象哈希清单，对象按清单复制到独立存储。备份期间暂停清理，记录扩展、角色、镜像、索引和编码器版本。每月恢复到新卷并验证五份算例。首版建议 RPO 24 小时、RTO 4 小时，需以恢复演练确认。单机命名卷本身不承担备份。</li>
+</ol>
+<h2 id="sec-1-4">5　验收标准</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>项目</th>
+<th>必须通过的检查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UI</td>
+<td>1440、1024、390 px；左栏可切换与检索历史，右侧工作区宽度误差不超过 1 px，直角、工具、相机、分屏和原始边线保留。历史搜索不能触发新的求解或重建场景</td>
+</tr>
+<tr>
+<td>历史</td>
+<td>标题、正文、连续对话、置顶、归档、恢复、浏览器刷新与服务重启。发送后强制停止模型，用户消息仍存在，重试不得重复创建修订和 CFD 任务</td>
+</tr>
+<tr>
+<td>旧数据</td>
+<td>对照原始正式库，无遗失的非空对话和未解释的外键。重复迁移不增加记录。大文件回读哈希与原件一致；丢失原件时阻止新增结果发布</td>
+</tr>
+<tr>
+<td>数值</td>
+<td>5,000 条真实载荷、35 站和 49,000 个现场采样点。D 与前后轴合计误差 ≤ 10⁻⁶ N。单翼相对原车 ΔD +173.51 N，Δ阻力 +49.35 N。组合相对单翼 ΔD −98.06 N。A−A 为零</td>
+</tr>
+<tr>
+<td>误用拦截</td>
+<td>8° 仅建网、112 mm 历史、少一步、不同工况均不得进入当前对比。单翼仍有净升力时不得称已产生净下压力</td>
+</tr>
+<tr>
+<td>知识问答</td>
+<td>初始标注集 60 题。20 个结构化载荷与工况题、20 个资料定位题、10 个上下文与多来源题、10 个缺证据或越界题。结构化数字与参照全对、拒绝题全对。资料定位题至少 18/20 在前 5 条找到正确章节或页，引用都能回到版本原文</td>
+</tr>
+<tr>
+<td>服务故障</td>
+<td>PG、S3、编码器、外部模型、WSL 逐项停用演练。无法保存时不显示已保存。向量模型故障仍能查数值和关键词。S3 中断可看已有指标，但须显示原件不可用并暂停新增核验。PG 断开暂停新任务</td>
+</tr>
+<tr>
+<td>性能目标</td>
+<td>在本机 1,000 会话、10 万条消息和 1 万片资料测试集上，预热后执行至少 100 次，历史首屏 P95 ≤ 300 ms，混合检索 P95 ≤ 1.5 s，排除模型生成。若未达标先采集执行计划，再决定加索引或更换模型。以上是目标值</td>
+</tr>
+<tr>
+<td>兼容和权限</td>
+<td>旧 49 项工具全部回归，新增项按清单逐个调用。验证匿名 S3 访问拒绝、无令牌 MCP 拒绝、外部模型关闭时无推理出站。输入、文档和工具输出均不能越权执行写操作</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sec-1-5">6　这次设计验证了什么</h2>
+<ul>
+<li><a href="agent-preview.html" rel="noopener" target="_blank">交互原型</a> 已在本机 Edge 的隔离窗口测试搜索、置顶、改名、归档、恢复、发送、刷新和 1440/1024/390 px 无整页横向溢出。演示页使用独立本地存储，仍需在真实工作台复测右栏尺寸和行为。</li>
+<li><a href="verify-design.mjs" rel="noopener" target="_blank">SQL 验证脚本</a> 通过 PGlite 0.6.4 的内存 PostgreSQL 19 环境与 vector 1.0.0 执行 <a href="schema.sql" rel="noopener" target="_blank">DDL</a> 和<a href="retrieve.sql" rel="noopener" target="_blank">混合查询</a>。导入五个真实算例 5,000 步载荷，核对单翼差值。另用测试记录验证四类排除、资料范围、撤下、单会话生成和单 CFD 槽位。向量为人工构造，仅验证 SQL 逻辑，未测真实检索质量。</li>
+<li><a href="compose.example.yaml" rel="noopener" target="_blank">Compose 样例</a> 已做 YAML 语法解析。未做 Docker 启动、目标 PostgreSQL 17 兼容性、S3 联调、正式迁移、数据库并发压测和备份恢复演练。当前尚未接入新的向量编码器、PDF 处理器或外部 API。</li>
+</ul>
+<p>在当前项目根目录复现 SQL 样稿验证，可使用 Node.js 与下列隔离目录。脚本仅读取原有 CSV，在内存里创建表和测试数据。</p>
+<pre><code class="language-powershell">npm.cmd install --prefix work/v2-check --ignore-scripts --no-audit --no-fund --save-exact @electric-sql/pglite@0.6.4 @electric-sql/pglite-pgvector@0.2.0
+Copy-Item -LiteralPath docs/v2/verify-design.mjs -Destination work/v2-check/verify-design.mjs
+node work/v2-check/verify-design.mjs
+</code></pre>
+<footer>2011 Cayman S 987.2　 ·　 原始模型 Nieve5677　 ·　 CC BY 4.0　 ·　 已校正与改装的 CFD 试算</footer></main></div></body></html>

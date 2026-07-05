@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>改装 Agent · 左栏交互原型</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;color:#202122;font:14px/1.6 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif}button,input,textarea{font:inherit;color:inherit}button,a{cursor:pointer}a{color:#555}button{border:0;background:transparent;padding:6px 9px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}button:hover{background:#ebebe9}button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #a74d10;outline-offset:2px}svg{height:17px;width:17px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}button.active{background:#eee}button:disabled{opacity:.4;cursor:default}h1,h2,p{margin:0}h1{font-size:15px;font-weight:600;flex:1}small,.muted{font-size:12px;color:#6c6c68}strong{font-weight:600}button[hidden],[hidden]{display:none!important}
+#board{position:relative;width:100%;max-width:1740px;aspect-ratio:1440/980;min-height:800px;margin:auto;overflow:hidden;background:#f8f9fa}#original{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#left{position:absolute;top:5.2%;bottom:2.9%;left:0;width:29.05%;background:#fff;display:flex;flex-direction:column;border-right:1px solid #d4d7dd;min-height:0}#top,.row,.foot,.tools,.hline,.chipbar{display:flex;align-items:center;gap:5px}#top{padding:13px 13px 8px 20px;min-height:58px}#top button{font-size:13px}.ico{color:#a74d10;margin-right:4px;display:flex}#thread,#history{min-height:0;flex:1;display:flex;flex-direction:column}.scroll{flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:#dededb transparent;min-height:0}.feed{padding:14px 22px 8px}.user{max-width:88%;width:fit-content;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;margin:10px 0 16px auto;background:#f2f2f0;padding:11px 15px;border-radius:19px 19px 5px 19px}.agent{line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:17px}.agent b{color:#181819;font-weight:650}.tools{gap:7px;color:#6a6966;font-size:12px;margin:0 0 8px}.tools svg{width:15px}.agent p{margin:6px 0 10px}.agent .alert{color:#845224;font-size:12px}.data{display:grid;grid-template-columns:auto auto;font-size:13px;white-space:normal;margin:10px 0;font-variant-numeric:tabular-nums;line-height:1.5}.data span{border-bottom:1px solid #eee;padding:6px 2px}.data span:nth-child(2n){text-align:right;font-weight:500}.citations{display:flex;flex-wrap:wrap;gap:6px;white-space:normal}.citations a,.chipbar button{font-size:12px;display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:15px;background:#f3f3f1;color:#555;text-decoration:none}.citations a:hover,.chipbar button:hover{background:#e7e7e5}.citations svg{width:14px;height:14px}summary{cursor:pointer}details{color:#636360;font-size:12px;margin:6px 0}details div{font-family:Consolas,monospace;line-height:1.8;white-space:pre-wrap}.spacer{flex:1}.chipbar{margin:4px 17px 9px;gap:6px;flex-wrap:wrap}form{border:1px solid #dbdbd9;box-shadow:0 2px 7px #1616160a;margin:0 14px;border-radius:20px;background:#fff;padding:10px 10px 9px}form:focus-within{border-color:#aaa}textarea{border:0;background:transparent;padding:3px 4px;width:100%;display:block;resize:none;min-height:62px;outline:none!important;font-size:14px}input::placeholder,textarea::placeholder{color:#888985}.foot{font-size:12px;color:#666}.foot button{padding:6px;border-radius:16px}.send,.primary{background:#202121;color:white}.send{width:31px;height:31px;border-radius:50%!important}.send:hover,.primary:hover{background:#3d3d3d}.send svg{height:19px;width:19px;stroke-width:2}.notice{font-size:11px;color:#777;text-align:center;padding:7px 6px 9px}
+#history{padding:4px 13px 0}.search{display:flex;align-items:center;gap:7px;border:1px solid #ddd;border-radius:12px;padding:7px 10px;margin:3px 4px 10px;color:#72726e}.search input{border:0;background:transparent;color:#202122;width:100%;outline:none}.search:focus-within{border-color:#888}.hline{gap:3px;margin:0 4px 7px}.hline button{font-size:12px}.category{font-size:12px;color:#73736f;margin:15px 10px 5px}.item{display:flex;align-items:center;border-radius:12px;margin-bottom:2px;padding-right:5px}.item.selected,.item:hover{background:#f2f2f0}.item .open{text-align:left;display:block;flex:1;min-width:0;padding:10px 10px}.open b,.open small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}.open b{font-weight:500}.more{padding:6px;letter-spacing:1px}.item .pin{color:#82613c}.pin svg{width:14px}#actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:2px 3px;padding:5px;border:1px solid #e2e2e2;border-radius:12px}#actions button{font-size:12px}.empty{padding:30px 15px;color:#777;font-size:13px}.rename{padding:6px 8px;max-width:60%;border-radius:7px;border:1px solid #999;min-width:0}#hint{border-top:1px solid #e1e2e4;background:#f6f6f6;min-height:34px;padding:6px 18px;display:flex;align-items:center;gap:10px;font-size:12px;color:#666}#hint a,#hint button{font-size:12px;padding:0 4px}#hint strong{color:#8f470d}
+@media(max-width:1190px) and (min-width:971px){#left{width:340px}.feed{padding:7px 16px}#original{width:calc((100% - 340px)*1.409);left:auto;right:0;top:5.2%;height:94.8%;object-position:right}#board{min-height:815px}#original{top:0;height:100%}#board:before{position:absolute;z-index:2;content:"☰　XunAeroTunnel　 /　 2011 Cayman S";display:flex;align-items:center;background:white;top:0;left:0;height:5.2%;width:410px;font-weight:600;padding-left:18px;border-bottom:1px solid #ddd}.chipbar{gap:4px}.chipbar button{padding:4px 7px}}
+@media(max-width:970px){#board{aspect-ratio:auto;height:calc(100dvh - 45px);min-height:555px}#original{display:none}#left{inset:0;width:auto;border:0;max-width:520px;margin:auto}.feed{padding:12px 18px}#hint{min-height:45px;padding:4px 8px;font-size:11px;gap:4px}#hint .wide{display:none}#top{padding:10px 13px 6px 16px}}
+</style>
+<main id="board">
+<img alt="现有工作台截图，右侧为 6° 单翼真实仿真结果，原型中保持静态" id="original" src="example/wing-mvp.png">
+<aside id="left" aria-label="改装助手原型">
+<div id="top"><span class="ico" data-i="spark"></span><h1 id="title">改装 Agent</h1><button id="hist"></button><button id="create"><span data-i="plus"></span>新对话</button></div>
+<section id="thread"><div id="log" class="scroll feed" aria-live="polite"></div>
+<div class="chipbar" id="chips"></div>
+<form id="composer"><textarea id="draft" placeholder="询问算例，或描述改装要求…" rows="2" maxlength="1500" aria-label="发送原型消息"></textarea>
+<div class="foot"><button id="scope" type="button"><span data-i="book"></span><span id="scopename">项目资料</span></button><div class="spacer"></div>本地模式<button type="submit" title="在演示中发送" aria-label="在演示中发送" class="send"><span data-i="up"></span></button></div></form>
+<div id="saved" class="notice"></div></section>
+<section id="history" hidden><label class="search"><span data-i="search"></span><input id="query" type="search" placeholder="搜索标题或对话内容" aria-label="搜索标题或对话内容"></label>
+<div class="hline"><button class="active" id="recent">全部对话</button><button id="arch">已归档</button></div><div id="list" class="scroll"></div><div class="notice">只管理演示会话，计算记录始终保留</div></section>
+</aside>
+</main>
+<div id="hint"><strong>交互原型</strong><span>左栏可试用<span class="wide">，右侧沿用当前工作台截图</span>。不会提交求解。</span><span class="spacer"></span><button id="reset">还原示例</button><a href="http://127.0.0.1:18762/" target="_blank" rel="noopener">正式版 ↗</a></div>
+<script>
+const $=id=>document.getElementById(id);
+const paths={spark:'M12 2c0 7-3 10-10 10 7 0 10 3 10 10 0-7 3-10 10-10-7 0-10-3-10-10Z',clock:'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',book:'M3 4h5q4 0 4 3v14q0-3-4-3H3Z M21 4h-5q-4 0-4 3v14q0-3 4-3h5Z',plus:'M5 12h14 M12 5v14',up:'M12 20V4 M5 11l7-7 7 7',search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z M15 15l6 6',back:'M20 12H4 M11 5l-7 7 7 7',pin:'M8 3h8l-1 7 4 4H5l4-4Z M12 14v7',ok:'M5 13l4 4L19 6',paper:'M5 3h9l5 5v13H5Z M14 3v6h5M9 13h6M9 17h5'};
+const icon=i=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[i]+'"/></svg>';
+document.querySelectorAll('[data-i]').forEach(el=>{el.innerHTML=icon(el.dataset.i);el.style.display='inline-flex'});
+const el=(tag,text='',cl='')=>{let e=document.createElement(tag);e.textContent=text;e.className=cl;return e};
+const btn=(label,click,cl='')=>{let b=el('button',label,cl);b.onclick=click;return b};
+const fresh=()=>({active:'wing',draft:{},items:[
+{id:'wing',title:'6° 单尾翼的前后轴载荷',time:'今天',pin:true,turns:[['加一片 1400 mm 的尾翼，攻角 6°。和原车相比，前后轴分别有什么变化？','wing']]},
+{id:'kit',title:'三件组合和单尾翼对比',time:'今天',turns:[['对比组合与单翼。','组合相对单翼，净升力增加 98.06 N，阻力增加 25.13 N。该比较来自两份独立的整车算例。']]},
+{id:'floor',title:'查看原车底盘中心气流',time:'昨天',turns:[['原车底盘中心的流速是多少？','在 X = 0 m 的中央测站，原车平均流速为 31.73 m/s。']]},
+{id:'diff',title:'扩散器入口和出口高度',time:'更早',archived:true,turns:[['默认扩散器尺寸','入口离地 200 mm，出口离地约 297.78 mm。']]}]});
+const key='xun-aero-v2-mock-only';let state=fresh(),local=true,historyOpen=false,archived=false,menu='',editing='',search='',useDoc=true;
+try{const s=JSON.parse(localStorage.getItem(key));if(s?.items)state=s}catch{local=false}
+function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{local=false}$('saved').textContent=local?'设计预览 · 演示会话仅保存在本浏览器':'设计预览 · 会话仅保留到关闭页面'}
+const current=()=>state.items.find(x=>x.id===state.active);
+function showHistory(show){historyOpen=show;$('history').hidden=!show;$('thread').hidden=show;$('title').textContent=show?'历史对话':'改装 Agent';$('hist').innerHTML=icon(show?'back':'clock')+(show?'返回':'历史');menu=editing='';if(show){archived=false;search=$('query').value='';listing();$('query').focus()}else render()}
+function openChat(id){state.active=id;save();showHistory(false)}
+function listing(){
+ const target=$('list');target.replaceChildren();$('recent').classList.toggle('active',!archived);$('arch').classList.toggle('active',archived);
+ const results=state.items.filter(x=>!!x.archived===archived&&[x.title,...x.turns.flat()].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+ for(const group of ['已置顶','今天','昨天','更早']){
+   const keep=results.filter(x=>(x.pin?'已置顶':x.time)===group);if(!keep.length)continue;
+   target.append(el('div',group,'category'));
+   for(const x of keep){
+    const row=el('div','',x.id===state.active?'item selected':'item');
+    const open=btn('',()=>openChat(x.id),'open');open.append(el('b',x.title),el('small',x.turns[0][0]));
+    const more=btn('•••',()=>{menu=menu===x.id?'':x.id;editing='';listing()},'more');more.setAttribute('aria-label','管理'+x.title);
+    row.append(open);if(x.pin){const pin=el('span','','pin');pin.innerHTML=icon('pin');row.append(pin)}row.append(more);target.append(row);
+    if(menu!==x.id)continue;
+    const actions=el('div');actions.id='actions';target.append(actions);
+    function finish(){menu=editing='';save();listing()}
+    if(editing===x.id){
+        const input=el('input','','rename');input.value=x.title;input.maxLength=60;input.setAttribute('aria-label','新标题');
+        const confirm=()=>{if(input.value.trim()){x.title=input.value.trim();finish()}};
+        actions.append(input,btn('保存',confirm,'primary'),btn('取消',finish));input.select();input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)confirm();if(e.key==='Escape')finish()};
+    }else actions.append(btn('重命名',()=>{editing=x.id;listing()}),btn(x.pin?'取消置顶':'置顶',()=>{x.pin=!x.pin;finish()}),btn(archived?'恢复':'归档',()=>{x.archived=!x.archived;x.pin=false;if(x.id===state.active&&x.archived)state.active='';finish()}))
+   }
+ }
+ if(!results.length)target.append(el('p','没有匹配的会话','empty'))
+}
+function render(){
+ const x=current(),log=$('log');log.replaceChildren();$('draft').value=state.draft[state.active]||'';
+ if(!x)log.append(el('h2','想比较什么改装方案？'),el('p','输入问题即可试用历史保存。这里不会启动模型或求解器。','muted'));
+ for(const [u,a] of x?.turns||[]){
+   log.append(el('div',u,'user'));const box=el('div','','agent');
+   if(a==='wing'){
+     box.innerHTML='<div class="tools">'+icon('ok')+' 已核对两份结果　·　108 km/h</div><p><b>尾翼让后轴增载 202.01 N，前轴减载 28.50 N。</b>整车升力减少 173.51 N，仍有 170.61 N 净升力。</p><div class="data"><span>前轴气动增载变化</span><span>−28.50 N</span><span>后轴气动增载变化</span><span>+202.01 N</span><span>阻力变化</span><span>+49.35 N</span></div><p>如果目标是改善前轴，可以继续比较前风刃方案。</p><p class="alert">残差和网格检查仍有警告，仅供趋势筛选。</p><div class="citations"><a target="_blank" href="example/wing.html">'+icon('paper')+'单翼对比报告 ↗</a><a target="_blank" href="example/wing.json">'+icon('book')+'原始数据 ↗</a></div><details><summary>查看计算依据</summary><div>A　cayman-qv8oi07i<br>B　cayman-dpnz8f04<br>901–1000 步均值　·　B − A</div></details>';
+   }else box.textContent=a;
+   log.append(box)
+ }
+ log.scrollTop=x?.turns.length>1?log.scrollHeight:0;save()
+}
+$('hist').onclick=()=>showHistory(!historyOpen);$('create').onclick=()=>{openChat('');$('draft').focus()};
+$('query').oninput=e=>{search=e.target.value;menu=editing='';listing()};
+$('recent').onclick=()=>{archived=false;listing()};$('arch').onclick=()=>{archived=true;listing()};
+$('reset').onclick=()=>{state=fresh();showHistory(false)};
+$('scope').onclick=()=>{useDoc=!useDoc;$('scopename').textContent=useDoc?'项目资料':'仅查算例'};
+$('draft').oninput=e=>{state.draft[state.active]=e.target.value;save()};
+$('draft').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('composer').requestSubmit()}};
+$('composer').onsubmit=e=>{
+ e.preventDefault();const s=$('draft').value.trim();if(!s)return;
+ let x=current();state.draft[state.active]='';
+ if(!x){x={id:String(Date.now()),title:s.slice(0,28),time:'今天',turns:[]};state.items.unshift(x);state.active=x.id}
+ x.archived=false;x.time='今天';x.turns.push([s,'这条消息已加入演示会话。可以在“历史”中搜索、重命名、置顶或归档。原型不会执行改装或仿真。']);render();$('draft').focus()
+};
+for(const [name,s] of [['比较前风刃','和原车相比，前风刃对前轴有什么影响？'],['查看底盘','查看车底中心测站。'],['只预览','把尾翼攻角调整到 8°，只预览。']])$('chips').append(btn(name,()=>{$('draft').value=s;$('draft').dispatchEvent(new Event('input'));$('draft').focus()}))
+showHistory(false)
+</script></html>
