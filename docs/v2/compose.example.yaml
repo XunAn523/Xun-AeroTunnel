@@ -1,0 +1,56 @@
+# Architecture example for a clean local rehearsal. No app credentials in Git.
+# Resolve and pin both images by digest before launch. See rollout.md.
+name: xunaero-v2-rehearsal
+services:
+  db:
+    image: "${AERO_PG_IMAGE:?set an approved pgvector/pgvector pg17-bookworm image digest}"
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: xunaero
+      POSTGRES_USER: aero_bootstrap
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    secrets:
+      - pg_admin
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aero_bootstrap -d xunaero"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+    stop_grace_period: 1m
+  objects:
+    image: "${AERO_S3_IMAGE:?set an approved chrislusf/seaweedfs image digest supporting mini}"
+    restart: unless-stopped
+    environment:
+      S3_BUCKET: xunaero-v2-rehearsal
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export AWS_ACCESS_KEY_ID="$$(cat /run/secrets/s3_access)"
+        export AWS_SECRET_ACCESS_KEY="$$(cat /run/secrets/s3_secret)"
+        test -n "$$AWS_ACCESS_KEY_ID" && test -n "$$AWS_SECRET_ACCESS_KEY" || exit 1
+        exec /usr/bin/weed -logtostderr=true mini -dir=/data
+    ports:
+      - "127.0.0.1:18333:8333"
+    volumes:
+      - objectdata:/data
+    secrets:
+      - s3_access
+      - s3_secret
+    stop_grace_period: 1m
+# The Windows launcher must verify authenticated S3 PUT/GET and anonymous denial.
+# Extension installation, grants, runtime accounts and data migration are separate steps.
+volumes:
+  pgdata: {}
+  objectdata: {}
+secrets:
+  pg_admin:
+    file: ../../local-data/v2-rehearsal/secrets/pg_admin
+  s3_access:
+    file: ../../local-data/v2-rehearsal/secrets/s3_access
+  s3_secret:
+    file: ../../local-data/v2-rehearsal/secrets/s3_secret
