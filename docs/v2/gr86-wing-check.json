@@ -1,0 +1,162 @@
+{
+  "A": {
+    "run_id": "flow-gr86-001",
+    "sha256": "561a4c1c26adb61e1c3245ce43f26d090a4ed812b56a2dd1c5fed9d618ebcbda",
+    "vehicle_id": "gr86-zn8",
+    "area_m2": 1.96245475,
+    "wheelbase_m": 2.575,
+    "body": "dfbc16a3e2480a42f15d083693fb7052393b9069c3cc7cd5854348cea32b4af3",
+    "wheels": {
+      "fl": "cb8a000a0493460690cef215e9e1353580c95acd17be542715b217fc0ca8fbc4",
+      "fr": "12cc7e795d4b7c73ae973f089e2f483af8b2227c0d0168d899d289514311b7c8",
+      "rl": "c39af5cf368f33851c718e015bf74329a056a44dc02d4887b7bf9efaeee1d1ab",
+      "rr": "9376a3c9446c7742173c9700281deada9b62a104e55301c72ce74c54acfceb92"
+    },
+    "original_body": null,
+    "source": "276db7d1eb78ee603fbceb3684f33d7069fd5044d7376170b8a14554749bc07a",
+    "mean": {
+      "down_N": 121.0142001344,
+      "drag_N": 358.7649958504,
+      "front_down_N": 141.64852041993785,
+      "rear_down_N": -20.63432028553786,
+      "Cd": 0.3385451929249249,
+      "Cl": -0.1141939046590803,
+      "pitch_Nm": -208.93915740830002
+    },
+    "sd": {
+      "down_N": 2.911208966764166,
+      "drag_N": 0.647707376538188,
+      "front_down_N": 0.538236537050328,
+      "rear_down_N": 2.927046093371728,
+      "Cd": 0.0006112029358640492,
+      "Cl": 0.0027471347893396965,
+      "pitch_Nm": 3.913546205522264
+    },
+    "drift": {
+      "down_N": 4.2195375882999855,
+      "drag_N": -0.8231778802000349,
+      "front_down_N": 0.39020926296552716,
+      "rear_down_N": 3.829328325334462,
+      "Cd": -0.0007767840159635941,
+      "Cl": -0.003981726710820657,
+      "pitch_Nm": 4.427865792799992
+    },
+    "cells": 1247447,
+    "residual_pass": false,
+    "loads_pass": {
+      "Cd": true,
+      "Cl": false,
+      "Cl(f)": true,
+      "Cl(r)": false
+    },
+    "concave": 35162,
+    "pressure_residual": 0.0027448773435,
+    "part_checks": {},
+    "area_projected_m2": 1.96245475,
+    "solver_s": 640.672,
+    "clearance_m": 0.12999749183654785,
+    "tracks": 123,
+    "max_nonorthogonality": 57.75114801
+  },
+  "B": {
+    "run_id": "flow-36db9e0dc36e4e",
+    "sha256": "a90f96edaf88a1c4f102a5f4b483be01ac0658f43a2de62fa03444b1b66c49fc",
+    "vehicle_id": "gr86-zn8",
+    "area_m2": 1.96245475,
+    "wheelbase_m": 2.575,
+    "body": "bcd6eedaf33254fc97498161c677f565cc4ab3ffa17628defeb4322abb11223e",
+    "wheels": {
+      "fl": "cb8a000a0493460690cef215e9e1353580c95acd17be542715b217fc0ca8fbc4",
+      "fr": "12cc7e795d4b7c73ae973f089e2f483af8b2227c0d0168d899d289514311b7c8",
+      "rl": "c39af5cf368f33851c718e015bf74329a056a44dc02d4887b7bf9efaeee1d1ab",
+      "rr": "9376a3c9446c7742173c9700281deada9b62a104e55301c72ce74c54acfceb92"
+    },
+    "original_body": "dfbc16a3e2480a42f15d083693fb7052393b9069c3cc7cd5854348cea32b4af3",
+    "source": "276db7d1eb78ee603fbceb3684f33d7069fd5044d7376170b8a14554749bc07a",
+    "mean": {
+      "down_N": 272.08916407510003,
+      "drag_N": 416.73629089319996,
+      "front_down_N": 104.73654307984903,
+      "rear_down_N": 167.352620995251,
+      "Cd": 0.39324925684245426,
+      "Cl": -0.2567543645840987,
+      "pitch_Nm": 80.61820031608
+    },
+    "sd": {
+      "down_N": 2.7536831681670386,
+      "drag_N": 0.8028070842140171,
+      "front_down_N": 0.24547223276145322,
+      "rear_down_N": 2.617453803228916,
+      "Cd": 0.0007575613071239043,
+      "Cl": 0.002598487060342872,
+      "pitch_Nm": 3.216140742303698
+    },
+    "drift": {
+      "down_N": -3.7439258799999493,
+      "drag_N": -0.8123886450000555,
+      "front_down_N": 0.5342055952893219,
+      "rear_down_N": -4.278131475289285,
+      "Cd": -0.0007666028562781646,
+      "Cl": 0.003532920223548619,
+      "pitch_Nm": -6.1958839783699915
+    },
+    "cells": 1258380,
+    "residual_pass": false,
+    "loads_pass": {
+      "Cd": true,
+      "Cl": false,
+      "Cl(f)": true,
+      "Cl(r)": false
+    },
+    "concave": 37313,
+    "pressure_residual": 0.0021552895735,
+    "part_checks": {
+      "minimum_m": 0.1299974869096858,
+      "wall_triangles": 139852,
+      "rear_wing": {
+        "0": [
+          0.363921,
+          0.991091,
+          1.29416,
+          1.360995
+        ],
+        "-0.5935999999999999": [
+          0.210329,
+          0.877613,
+          1.29416,
+          1.360995
+        ],
+        "0.5935999999999999": [
+          0.21071,
+          0.877317,
+          1.29416,
+          1.360995
+        ],
+        "support_-0.4": 122,
+        "support_0.4": 120
+      }
+    },
+    "area_projected_m2": 2.07666575,
+    "solver_s": 731.564,
+    "clearance_m": 0.12999749183654785,
+    "tracks": 124,
+    "max_nonorthogonality": 57.75279661
+  },
+  "delta": {
+    "down_N": 151.07496394070003,
+    "drag_N": 57.971295042799966,
+    "front_down_N": -36.911977340088825,
+    "rear_down_N": 187.98694128078884,
+    "Cd": 0.054704063917529355,
+    "Cl": -0.14256045992501842,
+    "pitch_Nm": 289.55735772438004
+  },
+  "drag_power_delta_W": 1739.138851283999,
+  "window": [
+    901,
+    1000
+  ],
+  "speed_mps": 30,
+  "angle_deg": 0,
+  "engineering_release": false
+}
