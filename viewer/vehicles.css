@@ -1,0 +1,195 @@
+#fleetControls{gap:0;min-width:0;height:100%}
+#vehicle{min-width:105px;max-width:min(28vw,285px);font-weight:600;background:white;font-size:13px;border:0;padding:0 8px;height:100%}
+#fleetControls button{height:100%;border-left:1px solid var(--line);padding:0 14px}
+#fleetControls #importCar{margin-left:15px}
+#solveCar,.vehicleForm button.black{background:#202225;color:#fff}
+#solveCar:disabled{background:#eceeef;color:#50545a}
+#modelCredit{max-width:36%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modal:has(.vehicleForm){width:min(740px,96vw);max-height:95dvh}
+#modal:has(.fleetTable){width:min(940px,96vw)}
+.specGrid,.specRows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.specRows{column-gap:24px;font-size:12px}
+.specRows .pair{border-bottom:1px solid var(--line);padding-bottom:4px}
+.specRows b{font-family:var(--mono);font-weight:500}
+.specGrid label{display:grid;gap:5px;min-width:0;font-size:12px}
+.specGrid input,.specGrid select,#contents select{font:13px/1.5 inherit;font-family:inherit;font-size:13px;background:white;height:34px;padding:5px 8px;border:1px solid #d9dce0;min-width:0;width:100%}
+.specGrid .wide{grid-column:1/-1}
+.vehicleForm>p{margin:0 0 14px}
+.vehicleForm>.warn{margin-top:12px;font-size:12px;overflow-wrap:anywhere}
+.vehicleForm .pair{border-top:1px solid var(--line);padding-top:12px}
+.vehicleForm .pair button{height:34px}
+.fleetTable{overflow:auto;margin:18px 0}
+.fleetTable table{min-width:670px;width:100%;font-variant-numeric:tabular-nums}
+.fleetTable td,.fleetTable th{text-align:right;white-space:nowrap;padding:10px 6px;border-bottom:1px solid var(--line)}
+.fleetTable tr td:first-child,.fleetTable tr th:first-child{text-align:left}
+.fleetTable button{padding:0;color:#9d510d}
+@media(max-width:970px){#fleetControls button{padding:0 8px}#fleetControls #importCar{margin:0}.top{gap:6px}#vehicle{max-width:22vw}}
+@media(max-width:740px){.top .brand,.top .sep{display:none}.specGrid,.specRows{grid-template-columns:repeat(2,minmax(0,1fr))}#fleetControls{overflow-x:auto;min-width:0}#fleetControls button{font-size:12px}#vehicle{min-width:118px}#choice{max-width:34vw}}
+.batch label{padding:8px 0;border-bottom:1px solid var(--line)}
+.batch button{margin-top:14px;height:34px}
+.batch button.black{color:#fff;background:var(--ink)}
+#modal:has(.fleetTable) article>label{display:grid;grid-template-columns:max-content 1fr}
+#modal:has(.fleetTable) article>label select{width:270px}
+#modal .fleetTable td,#modal .fleetTable th{font-size:13px;min-width:0!important;width:auto!important}
+#assemblyMode{gap:0;align-self:stretch;margin-right:6px}
+#assemblyMode button{border:0;border-right:1px solid var(--line);padding:0 14px;height:100%}
+#assemblyMode .chosen{background:#f6f5f3;font-weight:600;color:#9a490e;border-bottom:2px solid #bc621f}
+#assemblyMode:not([hidden])+#choice{max-width:24%;font-size:13px}
+@media(max-width:1150px){#assemblyMode button{padding:0 10px}}
+@media(max-width:730px){.modes{overflow-x:auto}.modes button{font-size:12px}.modes #assemblyMode button{padding:0 7px}.modes #choice{min-width:90px}}
+/* Assembly. The list owns enabled parts, the editor owns the highlighted part. */
+.right .results #parts.assemblyEditor{
+ --editor-line:#e2e5e8;--editor-tint:#f7f8f9;
+ display:grid;grid-template-rows:minmax(0,1fr) auto;height:266px;max-height:45vh;min-height:176px;
+ padding:0;overflow:hidden;color:#27323c;font-size:13px
+}
+#parts .kitBody{display:grid;min-height:0;grid-template-columns:clamp(159px,18cqw,212px) minmax(0,1fr) clamp(192px,23cqw,330px)}
+#parts .kitList,#parts .fitEditor,#parts .partSketch{min-width:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#parts .kitList{background:#fafbfb;border-right:1px solid var(--editor-line)}
+#parts .kitHead,#parts .fitTitle{display:flex;min-height:42px;align-items:center;gap:10px;white-space:nowrap;padding:0 15px}
+#parts .kitHead b,#parts .fitTitle b{font-weight:600;font-size:13px}
+#parts .kitHead span{margin-left:auto;font:12px var(--mono);color:#75808a}
+#parts .kitItem{display:flex;align-items:center;height:55px;border:0;gap:0;padding:0;flex-wrap:nowrap;position:relative}
+#parts .kitItem:hover{background:#eff1f3}
+#parts .kitItem.editing{background:#f9eee5;color:#954010}
+#parts .kitItem.editing:before{position:absolute;content:"";inset:0 auto 0 0;width:3px;background:var(--accent)}
+#parts .kitItem button{border:0;background:transparent;color:inherit;padding:0;gap:9px;height:100%;font-size:13px}
+#parts .kitItem button:focus-visible,#parts .fitTitle button:focus-visible{outline:2px solid #b8642b;outline-offset:-2px}
+#parts .kitItem .partSwitch{width:40px;flex:none}
+#parts .partSwitch span{display:grid;place-items:center;background:white;border:1px solid #acb4bc;width:16px;height:16px}
+#parts .partSwitch[aria-checked=true] span{border-color:#38444f;background:#38444f}
+#parts .partSwitch:hover span,#parts .partSwitch[aria-checked=true]:hover span{border-color:var(--accent)}
+#parts .partSwitch[aria-checked=true]:hover span{background:var(--accent)}
+#parts .partSwitch .ico{width:14px;height:14px;color:white;stroke-width:2.3}
+#parts .partPick{min-width:0;justify-content:flex-start;flex:1}
+#parts .partPick>span{display:grid;text-align:left;gap:1px}
+#parts .partPick small{font-size:11px;line-height:15px;color:#74808b;font-weight:400}
+#parts .editing .partPick small{color:#9a6544}
+#parts .partPick .ico{width:23px;height:23px;stroke-width:1.45}
+#parts .partPick .ico:last-child{width:14px;height:14px;margin-left:auto;margin-right:10px;color:#9ca5ae}
+#parts .editing .partPick{font-weight:600}
+#parts .editing .partPick .ico:last-child{color:var(--accent)}
+#parts .fitTitle{padding:0 17px;border-bottom:1px solid var(--editor-line);position:sticky;top:0;z-index:1;background:#fff}
+#parts .fitTitle>button{font:12px/24px "Segoe UI","Microsoft YaHei UI",sans-serif;padding:0 3px;color:#626e7a}
+#parts .fitTitle .enablePart{font-weight:600;color:#ab4914}
+#parts .fitTitle .removePart{padding-left:10px;border-left:1px solid var(--editor-line)}
+#parts .fitTitle .removePart:hover{color:#ac3624}
+#parts .optionField{display:flex;gap:7px;align-items:center;color:#556373;font-size:12px;margin-left:4px}
+#parts .fitOptions{display:flex}
+#parts .fitOptions button{border:1px solid #d9dfe5;font-size:12px;height:24px;padding:0 9px}
+#parts .fitOptions button+button{border-left:none}
+#parts .fitOptions button[aria-pressed=true]{color:white;background:#354250;border-color:#354250}
+#parts .fitGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;row-gap:8px;padding:10px 18px 12px}
+#parts .fitGrid .fitField{display:grid;gap:3px;min-width:0}
+#parts .fieldTop{display:flex;align-items:center;gap:7px}
+#parts .fieldTop label{font-size:12px;color:#35414c;white-space:nowrap}
+#parts .fitLimits{font:11px var(--mono);color:#818b95;white-space:nowrap}
+#parts .fitEntry{margin-left:auto;display:flex;align-items:center;border:1px solid #dbe0e5;background:#fff;height:25px;min-width:0}
+#parts .fitEntry:focus-within{border-color:#b35b26}
+#parts .fitEntry input{font:13px var(--mono);width:65px;min-width:0;outline:none;border:0;cursor:text;padding:0 4px;text-align:right;appearance:textfield}
+#parts .fitEntry input::-webkit-inner-spin-button{appearance:none}
+#parts .fitEntry span{font:11px "Segoe UI",sans-serif;color:#6c7884;min-width:24px;text-align:center;padding-right:4px}
+#parts .fitField.invalid .fitEntry{border-color:#ba422a}
+#parts .fitField.invalid .fitLimits{color:#ba422a;font-weight:600}
+#parts .fitField input[type=range]{appearance:none;margin:0;padding:0;display:block;width:100%;min-width:0;height:16px;
+ background:linear-gradient(to right,#bd5a1d var(--pos),#dfe3e6 var(--pos)) center / 100% 3px no-repeat}
+#parts .fitField input[type=range]::-webkit-slider-thumb{appearance:none;width:10px;height:13px;border:1px solid #a84713;background:#c65f20}
+#parts .fitField input[type=range]::-moz-range-thumb{width:10px;height:13px;border:1px solid #a84713;background:#c65f20}
+#parts .fitField input[type=range]:hover::-webkit-slider-thumb{background:#914316}
+#parts .fitEditor.off :is(.fitGrid,.optionField){filter:grayscale(1);opacity:.65}
+#parts :disabled{cursor:not-allowed}
+#parts .partSketch{display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:center;border-left:1px solid var(--editor-line);margin:0;
+ padding:12px 14px 14px;background:linear-gradient(#cbd3db33 1px,transparent 1px),linear-gradient(90deg,#cbd3db33 1px,transparent 1px),#fafbfc;
+ background-size:18px 18px;color:#52616e;font-size:12px}
+#parts .partSketch svg{width:100%;height:100%;min-height:46px;max-height:190px;align-self:center}
+#parts .partSketch path{fill:#fff;stroke:#627282;stroke-width:1.2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#parts .partSketch .baseLine{fill:#f5f7f9;stroke:#a9b4bc;stroke-dasharray:4 3}
+#parts .partSketch .surface{fill:#fce7d6;stroke:#b55317}
+#parts .partSketch .guide{fill:none;stroke:#d78755}
+#parts .partSketch .accent{fill:#de834a;stroke:#9d4915}
+#parts .partSketch .support{fill:#c2cdd7;stroke:#5c6b78}
+#parts .partSketch small{font-size:11.5px;color:#475463;justify-self:center}
+#parts .kitFooter{display:flex;border-top:1px solid var(--editor-line);padding:8px 12px;gap:14px;align-items:center;min-height:46px;flex-wrap:wrap}
+#parts .kitFooter label{min-width:0;white-space:nowrap;gap:7px;font-size:12px}
+#parts #fitRef{width:clamp(112px,18cqw,230px);font-size:12px;text-overflow:ellipsis;height:28px}
+#parts .draftState{font-size:12px;color:var(--sub);white-space:nowrap}
+#parts .draftState.changed{color:var(--warm)}
+#parts .kitActions{margin-left:auto;display:flex;align-items:center;gap:7px}
+#parts .kitActions button{height:30px;padding:0 8px;font-size:12px;color:#485461}
+#parts .kitActions #fitPreview{border:1px solid #bdc6cc;color:#243240;padding:0 14px}
+#parts .kitActions #fitRun{background:#25313d;color:white;padding:0 16px}
+#parts .kitActions #fitRun:hover{background:#131e29}
+#parts .kitActions .carSpec{color:#a64d15}
+@container tunnel (min-width:1210px){
+ #parts .fitGrid{column-gap:42px;padding-inline:24px}
+ #parts .fitTitle{padding-inline:24px}
+ #parts .fitGrid .fieldTop label{font-size:13px}
+ #parts .fitLimits{font-size:12px}
+}
+@container tunnel (max-width:854px){
+ #parts .kitBody{grid-template-columns:158px minmax(0,1fr)}
+ #parts .partSketch{display:none}
+ #parts .kitFooter{gap:8px;padding-inline:9px}
+ #parts .kitActions{gap:4px}
+ #parts .kitActions button,#parts .kitActions #fitPreview,#parts .kitActions #fitRun{padding-inline:8px}
+}
+@container tunnel (min-width:640px){
+ #parts .fitEditor{container:fitFields / size}
+}
+@container fitFields (min-height:248px){
+ #parts .fitGrid{row-gap:clamp(14px,calc(18cqh - 30px),42px);padding-block:clamp(14px,6cqh,36px)}
+ #parts .fitGrid .fitField{gap:7px}
+ #parts .fitEntry{height:29px}
+ #parts .fitEntry input{font-size:14px}
+ #parts .fieldTop label{font-size:13px}
+}
+@container fitFields (max-width:550px){
+ #parts .fitLimits{display:none}
+ #parts .fitGrid{column-gap:18px;padding-inline:13px}
+}
+@container tunnel (max-width:765px){
+ #parts .fitGrid{column-gap:16px;padding-inline:12px}
+ #parts .fitTitle{padding-inline:12px;gap:7px}
+ #parts .fitEntry input{width:50px}
+ #parts .fitLimits{display:none}
+ #parts .invalid .fitLimits{display:block;font-size:10px}
+ #parts .optionField{gap:4px}
+ #parts .fitOptions button{padding-inline:6px}
+ #parts .kitFooter{column-gap:7px}
+ #parts .kitActions button{padding-inline:5px}
+}
+@container tunnel (max-width:639px){
+ .right .results #parts.assemblyEditor{height:336px;min-height:214px;max-height:54dvh}
+ #parts .kitBody{display:flex;flex-direction:column;overflow:auto}
+ #parts .kitList{display:grid;flex:none;grid-template-columns:repeat(3,1fr);border-right:0;border-bottom:1px solid var(--editor-line)}
+ #parts .kitItem{height:42px}
+ #parts .kitHead,#parts .partPick .ico,#parts .partPick small{display:none}
+ #parts .kitItem .partSwitch{width:34px}
+ #parts .kitItem .partPick{font-size:12px}
+ #parts .fitEditor{overflow:visible}
+ #parts .fitTitle{display:flex;flex-wrap:wrap;padding:6px 10px;gap:5px;position:static}
+ #parts .fitTitle b{font-size:12px}
+ #parts .fitTitle .removePart{padding-left:5px}
+ #parts .fitTitle .optionField>span{display:none}
+ #parts .fitGrid{gap:9px 16px;padding:8px 12px}
+ #parts .fieldTop{gap:3px}
+ #parts .fitEntry input{width:48px;font-size:12px}
+ #parts .kitFooter{padding:6px 9px;gap:5px 8px}
+ #parts .kitActions{width:100%;justify-content:flex-end;flex-wrap:wrap}
+ #parts #fitRef{width:140px}
+ #parts .draftState{margin-left:auto;font-size:11px}
+ #parts .kitActions button,#parts .kitActions #fitPreview,#parts .kitActions #fitRun{font-size:12px;padding-inline:6px}
+ #parts .invalid .fitLimits{display:none}
+}
+@container tunnel (max-width:380px){
+ #parts .fitGrid{padding-inline:8px;gap:7px 10px}
+ #parts .fitEntry input{width:41px}
+ #parts .fitEntry span{min-width:18px;font-size:10px}
+ #parts .fieldTop label{font-size:11px}
+ #parts .kitActions button{font-size:11px}
+}
+
+#parts .kitActions{flex-wrap:wrap;justify-content:flex-end}
+#parts .kitActions .undoDraft{color:#a64d15}
+#parts .kitActions button[hidden]{display:none}
+
