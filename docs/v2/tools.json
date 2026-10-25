@@ -1,0 +1,2345 @@
+[
+  {
+    "name": "project_get",
+    "description": "查看工作台默认项目、支持的车型和工具",
+    "inputSchema": {
+      "properties": {},
+      "title": "project_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "project_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "baseline_get",
+    "description": "读取原车 A 的真实基线",
+    "inputSchema": {
+      "properties": {
+        "vehicle_id": {
+          "default": "cayman-987-2",
+          "title": "Vehicle Id",
+          "type": "string"
+        }
+      },
+      "title": "baseline_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "baseline_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "case_list",
+    "description": "列出可比较的已完成算例",
+    "inputSchema": {
+      "properties": {
+        "vehicle_id": {
+          "default": "",
+          "title": "Vehicle Id",
+          "type": "string"
+        }
+      },
+      "title": "case_listArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "case_listDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "case_verify",
+    "description": "复核文件、归档、工况及基线一致性",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "default": "cayman-qv8oi07i",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "title": "case_verifyArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "case_verifyDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "profile_get",
+    "description": "冻结工况、网格、坐标与参考面积",
+    "inputSchema": {
+      "properties": {
+        "vehicle_id": {
+          "default": "cayman-987-2",
+          "title": "Vehicle Id",
+          "type": "string"
+        }
+      },
+      "title": "profile_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "profile_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "template_list",
+    "description": "列出参数模板。数值范围按默认值、下限、上限排列",
+    "inputSchema": {
+      "properties": {},
+      "title": "template_listArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "template_listDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "template_get",
+    "description": "查看零件模板及默认参数",
+    "inputSchema": {
+      "properties": {
+        "template_id": {
+          "title": "Template Id",
+          "type": "string"
+        },
+        "vehicle_id": {
+          "default": "cayman-987-2",
+          "title": "Vehicle Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "template_id"
+      ],
+      "title": "template_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "template_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "design_create",
+    "description": "从原车、修订或已完成算例派生独立设计",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "default": "改装方案",
+          "title": "Name",
+          "type": "string"
+        },
+        "parent_revision_id": {
+          "default": "",
+          "title": "Parent Revision Id",
+          "type": "string"
+        },
+        "from_run": {
+          "default": "cayman-qv8oi07i",
+          "title": "From Run",
+          "type": "string"
+        },
+        "project_id": {
+          "default": "",
+          "title": "Project Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "title": "design_createArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "design_createDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "design_get",
+    "description": "获取当前方案或指定修订",
+    "inputSchema": {
+      "properties": {
+        "design_id": {
+          "default": "",
+          "title": "Design Id",
+          "type": "string"
+        },
+        "revision_id": {
+          "default": "",
+          "title": "Revision Id",
+          "type": "string"
+        }
+      },
+      "title": "design_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "design_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "design_list",
+    "description": "列出方案或指定方案的完整修订历史",
+    "inputSchema": {
+      "properties": {
+        "design_id": {
+          "default": "",
+          "title": "Design Id",
+          "type": "string"
+        }
+      },
+      "title": "design_listArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "design_listDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "design_restore",
+    "description": "将旧修订恢复为新的当前修订，原记录保留",
+    "inputSchema": {
+      "properties": {
+        "design_id": {
+          "title": "Design Id",
+          "type": "string"
+        },
+        "expected_revision": {
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "revision_id": {
+          "title": "Revision Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "design_id",
+        "expected_revision",
+        "revision_id"
+      ],
+      "title": "design_restoreArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "design_restoreDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "part_add",
+    "description": "生成参数化零件定义，单个模板为一个可编辑部件。支持 rear_wing.v1、rear_diffuser.v1、front_canard.v1",
+    "inputSchema": {
+      "properties": {
+        "design_id": {
+          "title": "Design Id",
+          "type": "string"
+        },
+        "expected_revision": {
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "template_id": {
+          "title": "Template Id",
+          "type": "string"
+        },
+        "parameters": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parameters"
+        },
+        "mount_id": {
+          "default": "",
+          "title": "Mount Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "project_id": {
+          "default": "",
+          "title": "Project Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "design_id",
+        "expected_revision",
+        "template_id"
+      ],
+      "title": "part_addArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "part_addDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "part_update",
+    "description": "仅更新选中的参数，单位 mm 和度",
+    "inputSchema": {
+      "properties": {
+        "design_id": {
+          "title": "Design Id",
+          "type": "string"
+        },
+        "expected_revision": {
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "part_id": {
+          "enum": [
+            "rear_wing",
+            "rear_diffuser",
+            "front_canard"
+          ],
+          "title": "Part Id",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": true,
+          "title": "Parameters",
+          "type": "object"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "design_id",
+        "expected_revision",
+        "part_id",
+        "parameters"
+      ],
+      "title": "part_updateArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "part_updateDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "part_remove",
+    "description": "从新版本移除选定零件",
+    "inputSchema": {
+      "properties": {
+        "design_id": {
+          "title": "Design Id",
+          "type": "string"
+        },
+        "expected_revision": {
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "part_id": {
+          "enum": [
+            "rear_wing",
+            "rear_diffuser",
+            "front_canard"
+          ],
+          "title": "Part Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "design_id",
+        "expected_revision",
+        "part_id"
+      ],
+      "title": "part_removeArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "part_removeDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "part_set_enabled",
+    "description": "切换零件是否参与装配",
+    "inputSchema": {
+      "properties": {
+        "design_id": {
+          "title": "Design Id",
+          "type": "string"
+        },
+        "expected_revision": {
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "part_id": {
+          "enum": [
+            "rear_wing",
+            "rear_diffuser",
+            "front_canard"
+          ],
+          "title": "Part Id",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "design_id",
+        "expected_revision",
+        "part_id",
+        "enabled"
+      ],
+      "title": "part_set_enabledArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "part_set_enabledDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "assembly_preview",
+    "description": "生成版本化 STL 与组件，返回网格预览引用",
+    "inputSchema": {
+      "properties": {
+        "revision_id": {
+          "title": "Revision Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision_id"
+      ],
+      "title": "assembly_previewArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "assembly_previewDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "assembly_check",
+    "description": "实体布尔组合、封闭性检查。求解壁面将在建网后另行检查",
+    "inputSchema": {
+      "properties": {
+        "revision_id": {
+          "title": "Revision Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision_id"
+      ],
+      "title": "assembly_checkArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "assembly_checkDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "geometry_export",
+    "description": "导出实际装配或单个零件 STL",
+    "inputSchema": {
+      "properties": {
+        "assembly_id": {
+          "title": "Assembly Id",
+          "type": "string"
+        },
+        "part_id": {
+          "default": "body",
+          "title": "Part Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assembly_id"
+      ],
+      "title": "geometry_exportArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "geometry_exportDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "run_submit",
+    "description": "提交异步作业，mesh 仅建网，solve 从装配到 1000 步比较。默认复用已验证结果",
+    "inputSchema": {
+      "properties": {
+        "assembly_id": {
+          "title": "Assembly Id",
+          "type": "string"
+        },
+        "revision_id": {
+          "default": "",
+          "title": "Revision Id",
+          "type": "string"
+        },
+        "baseline_id": {
+          "default": "",
+          "title": "Baseline Id",
+          "type": "string"
+        },
+        "profile_id": {
+          "default": "",
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "mode": {
+          "default": "solve",
+          "enum": [
+            "solve",
+            "mesh"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "compare_to": {
+          "default": "",
+          "title": "Compare To",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "force_recompute": {
+          "default": false,
+          "title": "Force Recompute",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "assembly_id"
+      ],
+      "title": "run_submitArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "run_submitDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "job_get",
+    "description": "读取作业、真实阶段和迭代步数",
+    "inputSchema": {
+      "properties": {
+        "job_id": {
+          "title": "Job Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "title": "job_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "job_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "job_list",
+    "description": "列出排队中、活动和历史任务",
+    "inputSchema": {
+      "properties": {},
+      "title": "job_listArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "job_listDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "job_log",
+    "description": "按游标读取任务日志。cursor=-1 从末尾读取",
+    "inputSchema": {
+      "properties": {
+        "job_id": {
+          "title": "Job Id",
+          "type": "string"
+        },
+        "cursor": {
+          "default": -1,
+          "title": "Cursor",
+          "type": "integer"
+        },
+        "stage": {
+          "default": "",
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "title": "job_logArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "job_logDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "job_cancel",
+    "description": "仅取消指定作业",
+    "inputSchema": {
+      "properties": {
+        "job_id": {
+          "title": "Job Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "title": "job_cancelArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "job_cancelDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "job_retry",
+    "description": "重试失败、取消或中断的作业，生成新作业",
+    "inputSchema": {
+      "properties": {
+        "job_id": {
+          "title": "Job Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "title": "job_retryArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "job_retryDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "result_get",
+    "description": "获取末百步载荷和几何信息",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "default": "cayman-qv8oi07i",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "title": "result_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "result_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "result_quality",
+    "description": "获取网格、近壁和收敛检查",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "default": "cayman-qv8oi07i",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "title": "result_qualityArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "result_qualityDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "load_series",
+    "description": "按迭代步数获取载荷序列，最多 200 步",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "default": "cayman-qv8oi07i",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "start": {
+          "default": 901,
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "default": 1000,
+          "title": "End",
+          "type": "integer"
+        }
+      },
+      "title": "load_seriesArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "load_seriesDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "surface_probe",
+    "description": "最近壁面压力顶点，返回坐标 m、Cp、表压 Pa 和距离 m",
+    "inputSchema": {
+      "properties": {
+        "x_m": {
+          "title": "X M",
+          "type": "number"
+        },
+        "y_m": {
+          "title": "Y M",
+          "type": "number"
+        },
+        "z_m": {
+          "title": "Z M",
+          "type": "number"
+        },
+        "run_id": {
+          "default": "cayman-qv8oi07i",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "x_m",
+        "y_m",
+        "z_m"
+      ],
+      "title": "surface_probeArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "surface_probeDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "station_get",
+    "description": "读取离指定位置最近的车底测站。局部流量为中央窗口内的纵向分量",
+    "inputSchema": {
+      "properties": {
+        "x_m": {
+          "default": 0,
+          "title": "X M",
+          "type": "number"
+        },
+        "run_id": {
+          "default": "cayman-qv8oi07i",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "title": "station_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "station_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "streamlines_get",
+    "description": "三维流线的真实轨迹资源。可指定一条读取坐标与速度",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "default": "cayman-qv8oi07i",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "underbody": {
+          "default": true,
+          "title": "Underbody",
+          "type": "boolean"
+        },
+        "index": {
+          "default": -1,
+          "title": "Index",
+          "type": "integer"
+        }
+      },
+      "title": "streamlines_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "streamlines_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "comparison_create",
+    "description": "计算真实 B − A，校验工况并生成报告",
+    "inputSchema": {
+      "properties": {
+        "candidate": {
+          "title": "Candidate",
+          "type": "string"
+        },
+        "reference": {
+          "default": "cayman-qv8oi07i",
+          "title": "Reference",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate"
+      ],
+      "title": "comparison_createArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "comparison_createDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "comparison_get",
+    "description": "读取既有对比表",
+    "inputSchema": {
+      "properties": {
+        "comparison_id": {
+          "title": "Comparison Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comparison_id"
+      ],
+      "title": "comparison_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "comparison_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "comparison_explain",
+    "description": "从结构化结果解读净下压力、前后轴与风阻代价",
+    "inputSchema": {
+      "properties": {
+        "comparison_id": {
+          "title": "Comparison Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comparison_id"
+      ],
+      "title": "comparison_explainArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "comparison_explainDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "report_export",
+    "description": "导出对比 HTML、CSV 或 JSON",
+    "inputSchema": {
+      "properties": {
+        "comparison_id": {
+          "title": "Comparison Id",
+          "type": "string"
+        },
+        "format": {
+          "default": "html",
+          "enum": [
+            "html",
+            "csv",
+            "json"
+          ],
+          "title": "Format",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comparison_id"
+      ],
+      "title": "report_exportArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "report_exportDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "artifact_list",
+    "description": "列出归档、CSV、STL、数据和报告",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "default": "cayman-qv8oi07i",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "title": "artifact_listArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "artifact_listDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "artifact_get",
+    "description": "获取受控文件引用",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "run_id": {
+          "default": "cayman-qv8oi07i",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "artifact_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "artifact_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "help_get",
+    "description": "工作台帮助与单位",
+    "inputSchema": {
+      "properties": {},
+      "title": "help_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "help_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "conversation_start",
+    "description": "创建独立对话，默认基于 2011 Cayman S",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "default": "cayman-qv8oi07i",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "revision_id": {
+          "default": "",
+          "title": "Revision Id",
+          "type": "string"
+        },
+        "folder_id": {
+          "default": "",
+          "title": "Folder Id",
+          "type": "string"
+        },
+        "vehicle_id": {
+          "default": "",
+          "title": "Vehicle Id",
+          "type": "string"
+        }
+      },
+      "title": "conversation_startArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "conversation_startDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "conversation_get",
+    "description": "读取对话记录与任务结果",
+    "inputSchema": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id"
+      ],
+      "title": "conversation_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "conversation_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "plan_preview",
+    "description": "把中文改装要求转为可检查的计划，不启动建模或计算",
+    "inputSchema": {
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "revision_id": {
+          "default": "",
+          "title": "Revision Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "plan_previewArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "plan_previewDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "conversation_list",
+    "description": "按标题或消息正文检索历史，按置顶和最近消息排序。folder_id 传 - 表示未分类",
+    "inputSchema": {
+      "properties": {
+        "query": {
+          "default": "",
+          "title": "Query",
+          "type": "string"
+        },
+        "archived": {
+          "default": false,
+          "title": "Archived",
+          "type": "boolean"
+        },
+        "cursor": {
+          "default": "",
+          "title": "Cursor",
+          "type": "string"
+        },
+        "limit": {
+          "default": 40,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "folder_id": {
+          "default": "",
+          "title": "Folder Id",
+          "type": "string"
+        }
+      },
+      "title": "conversation_listArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "conversation_listDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "conversation_messages",
+    "description": "按轮读取指定对话，before_seq 用于向前翻页",
+    "inputSchema": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "before_seq": {
+          "default": 0,
+          "title": "Before Seq",
+          "type": "integer"
+        },
+        "limit": {
+          "default": 40,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conversation_id"
+      ],
+      "title": "conversation_messagesArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "conversation_messagesDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "conversation_update",
+    "description": "更新标题、置顶、归档、恢复或移动文件夹，空文件夹 ID 移回未分类",
+    "inputSchema": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "expected_version": {
+          "title": "Expected Version",
+          "type": "integer"
+        },
+        "request_id": {
+          "default": "",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "pinned": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pinned"
+        },
+        "archived": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Archived"
+        },
+        "folder_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Id"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "expected_version"
+      ],
+      "title": "conversation_updateArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "conversation_updateDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "folder_list",
+    "description": "列出文件夹和对话数",
+    "inputSchema": {
+      "properties": {},
+      "title": "folder_listArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "folder_listDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "folder_create",
+    "description": "新建会话文件夹",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "folder_createArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "folder_createDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "folder_rename",
+    "description": "重命名会话文件夹",
+    "inputSchema": {
+      "properties": {
+        "folder_id": {
+          "title": "Folder Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "expected_version": {
+          "title": "Expected Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "folder_id",
+        "name",
+        "expected_version"
+      ],
+      "title": "folder_renameArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "folder_renameDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "folder_delete",
+    "description": "解散文件夹，保留所有会话并移回未分类",
+    "inputSchema": {
+      "properties": {
+        "folder_id": {
+          "title": "Folder Id",
+          "type": "string"
+        },
+        "expected_version": {
+          "title": "Expected Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "folder_id",
+        "expected_version"
+      ],
+      "title": "folder_deleteArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "folder_deleteDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "knowledge_import",
+    "description": "导入本机已上传的 PDF 或 Markdown，指定来源可添加版本",
+    "inputSchema": {
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "source_id": {
+          "default": "",
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id"
+      ],
+      "title": "knowledge_importArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "knowledge_importDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "knowledge_list",
+    "description": "列出知识库来源和当前版本",
+    "inputSchema": {
+      "properties": {
+        "include_retired": {
+          "default": false,
+          "title": "Include Retired",
+          "type": "boolean"
+        }
+      },
+      "title": "knowledge_listArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "knowledge_listDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "knowledge_get",
+    "description": "查看文档版本、处理状态和内容摘要",
+    "inputSchema": {
+      "properties": {
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id"
+      ],
+      "title": "knowledge_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "knowledge_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "knowledge_reindex",
+    "description": "重新索引指定资料版本",
+    "inputSchema": {
+      "properties": {
+        "document_version_id": {
+          "title": "Document Version Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "document_version_id"
+      ],
+      "title": "knowledge_reindexArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "knowledge_reindexDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "knowledge_retire",
+    "description": "撤下资料，保留既有引用",
+    "inputSchema": {
+      "properties": {
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id"
+      ],
+      "title": "knowledge_retireArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "knowledge_retireDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "citation_get",
+    "description": "查看引用原文、页码、行号与版本状态",
+    "inputSchema": {
+      "properties": {
+        "chunk_id": {
+          "title": "Chunk Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "chunk_id"
+      ],
+      "title": "citation_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "citation_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "knowledge_search",
+    "description": "混合检索本地文档与已核验算例。可按来源、算例及类型限定范围",
+    "inputSchema": {
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "source_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Ids"
+        },
+        "run_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Ids"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "limit": {
+          "default": 5,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "knowledge_searchArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "knowledge_searchDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "external_preview",
+    "description": "预览一次外部资料问答将发送的正文和片段，无网络请求",
+    "inputSchema": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "text"
+      ],
+      "title": "external_previewArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "external_previewDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "vehicle_get",
+    "description": "获取单车原始参数、方向、模型出处和网格几何证据",
+    "inputSchema": {
+      "properties": {
+        "vehicle_id": {
+          "title": "Vehicle Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "vehicle_id"
+      ],
+      "title": "vehicle_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "vehicle_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "vehicle_list",
+    "description": "列出车型、各车基线和独立的已核验算例。载荷正值向下",
+    "inputSchema": {
+      "properties": {},
+      "title": "vehicle_listArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "vehicle_listDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "vehicle_import",
+    "description": "导入已上传的自包含 GLB、OBJ 或 STL。spec 使用毫米，包含车头 front、向上 up、车长宽高、轴距、前后轮距、轮胎直径与宽、离地和前悬。",
+    "inputSchema": {
+      "$defs": {
+        "VehicleSpec": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 56,
+              "minLength": 2,
+              "title": "Name",
+              "type": "string"
+            },
+            "front": {
+              "enum": [
+                "-X",
+                "+X",
+                "-Y",
+                "+Y",
+                "-Z",
+                "+Z"
+              ],
+              "title": "Front",
+              "type": "string"
+            },
+            "up": {
+              "enum": [
+                "-X",
+                "+X",
+                "-Y",
+                "+Y",
+                "-Z",
+                "+Z"
+              ],
+              "title": "Up",
+              "type": "string"
+            },
+            "length_mm": {
+              "maximum": 5100,
+              "minimum": 3600,
+              "title": "Length Mm",
+              "type": "number"
+            },
+            "width_mm": {
+              "maximum": 2120,
+              "minimum": 1480,
+              "title": "Width Mm",
+              "type": "number"
+            },
+            "height_mm": {
+              "maximum": 1850,
+              "minimum": 1050,
+              "title": "Height Mm",
+              "type": "number"
+            },
+            "wheelbase_mm": {
+              "maximum": 3180,
+              "minimum": 2100,
+              "title": "Wheelbase Mm",
+              "type": "number"
+            },
+            "front_track_mm": {
+              "maximum": 1870,
+              "minimum": 1250,
+              "title": "Front Track Mm",
+              "type": "number"
+            },
+            "rear_track_mm": {
+              "maximum": 1870,
+              "minimum": 1250,
+              "title": "Rear Track Mm",
+              "type": "number"
+            },
+            "diameter_mm": {
+              "maximum": 815,
+              "minimum": 510,
+              "title": "Diameter Mm",
+              "type": "number"
+            },
+            "tyre_mm": {
+              "maximum": 355,
+              "minimum": 155,
+              "title": "Tyre Mm",
+              "type": "number"
+            },
+            "clearance_mm": {
+              "maximum": 245,
+              "minimum": 75,
+              "title": "Clearance Mm",
+              "type": "number"
+            },
+            "overhang_mm": {
+              "maximum": 1230,
+              "minimum": 480,
+              "title": "Overhang Mm",
+              "type": "number"
+            },
+            "credit": {
+              "default": "",
+              "maxLength": 150,
+              "title": "Credit",
+              "type": "string"
+            },
+            "source": {
+              "default": "",
+              "maxLength": 420,
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "front",
+            "up",
+            "length_mm",
+            "width_mm",
+            "height_mm",
+            "wheelbase_mm",
+            "front_track_mm",
+            "rear_track_mm",
+            "diameter_mm",
+            "tyre_mm",
+            "clearance_mm",
+            "overhang_mm"
+          ],
+          "title": "VehicleSpec",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "spec": {
+          "$ref": "#/$defs/VehicleSpec"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "spec"
+      ],
+      "title": "vehicle_importArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "vehicle_importDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "vehicle_solve",
+    "description": "串行提交单车三维风洞求解，已有有效结果时复用。通过 job_get 查询进度。",
+    "inputSchema": {
+      "properties": {
+        "vehicle_id": {
+          "title": "Vehicle Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "force_recompute": {
+          "default": false,
+          "title": "Force Recompute",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "vehicle_id"
+      ],
+      "title": "vehicle_solveArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "vehicle_solveDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "vehicle_compare",
+    "description": "并列对比 2 至 16 台车的已完成算例，按输入顺序以第一台为参照。每台车均独立求解",
+    "inputSchema": {
+      "properties": {
+        "run_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Run Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "run_ids"
+      ],
+      "title": "vehicle_compareArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "vehicle_compareDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "vehicle_batch",
+    "description": "批量提交 2 到 16 台车型，已有有效结果时复用；其余作业排入同一求解队列",
+    "inputSchema": {
+      "properties": {
+        "vehicle_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Vehicle Ids",
+          "type": "array"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "vehicle_ids"
+      ],
+      "title": "vehicle_batchArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "vehicle_batchDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "configuration_apply",
+    "description": "按同一车型原车创建组合，选择启用的部件。预览或计算后自动生成相对原车或指定同车型算例的结论",
+    "inputSchema": {
+      "properties": {
+        "vehicle_id": {
+          "title": "Vehicle Id",
+          "type": "string"
+        },
+        "parts": {
+          "additionalProperties": true,
+          "title": "Parts",
+          "type": "object"
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Disabled"
+        },
+        "reference": {
+          "default": "",
+          "title": "Reference",
+          "type": "string"
+        },
+        "preview": {
+          "default": false,
+          "title": "Preview",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "default": "",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "force_recompute": {
+          "default": false,
+          "title": "Force Recompute",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "vehicle_id",
+        "parts"
+      ],
+      "title": "configuration_applyArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "configuration_applyDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "conversation_send",
+    "description": "对话式改装与只读问答。wait=false 可在消息保存后立即返回",
+    "inputSchema": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "view_id": {
+          "default": "",
+          "title": "View Id",
+          "type": "string"
+        },
+        "request_id": {
+          "default": "",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "expected_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Version"
+        },
+        "wait": {
+          "default": true,
+          "title": "Wait",
+          "type": "boolean"
+        },
+        "external_token": {
+          "default": "",
+          "title": "External Token",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "text"
+      ],
+      "title": "conversation_sendArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "conversation_sendDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "view_get",
+    "description": "读取活动窗口相机、图层、方案、标签页",
+    "inputSchema": {
+      "properties": {
+        "view_id": {
+          "default": "",
+          "title": "View Id",
+          "type": "string"
+        }
+      },
+      "title": "view_getArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "view_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "view_set_case",
+    "description": "将活动视图切换到已求解算例",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "view_id": {
+          "default": "",
+          "title": "View Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "title": "view_set_caseArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "view_set_caseDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "view_set_mode",
+    "description": "压力或原始表面网格",
+    "inputSchema": {
+      "properties": {
+        "mode": {
+          "enum": [
+            "cp",
+            "mesh"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "view_id": {
+          "default": "",
+          "title": "View Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "view_set_modeArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "view_set_modeDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "view_set_camera",
+    "description": "视角、自动旋转或自定义相机坐标。相机与目标点单位 m",
+    "inputSchema": {
+      "properties": {
+        "preset": {
+          "default": "home",
+          "enum": [
+            "home",
+            "side",
+            "front",
+            "rear",
+            "top",
+            "base"
+          ],
+          "title": "Preset",
+          "type": "string"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "spin": {
+          "default": false,
+          "title": "Spin",
+          "type": "boolean"
+        },
+        "view_id": {
+          "default": "",
+          "title": "View Id",
+          "type": "string"
+        }
+      },
+      "title": "view_set_cameraArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "view_set_cameraDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "view_set_layers",
+    "description": "设置外围流线、低位流线、地面、方向标记、尺寸、数量",
+    "inputSchema": {
+      "properties": {
+        "flow": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Flow"
+        },
+        "lowFlow": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lowflow"
+        },
+        "floor": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Floor"
+        },
+        "motion": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Motion"
+        },
+        "measure": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Measure"
+        },
+        "density": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Density"
+        },
+        "view_id": {
+          "default": "",
+          "title": "View Id",
+          "type": "string"
+        }
+      },
+      "title": "view_set_layersArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "view_set_layersDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "view_set_station",
+    "description": "转到底盘视角并定位最近的测站",
+    "inputSchema": {
+      "properties": {
+        "x_m": {
+          "default": 0,
+          "title": "X M",
+          "type": "number"
+        },
+        "view_id": {
+          "default": "",
+          "title": "View Id",
+          "type": "string"
+        }
+      },
+      "title": "view_set_stationArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "view_set_stationDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "view_set_layout",
+    "description": "控制数据面板、左右分屏、全屏请求和 Agent 栏",
+    "inputSchema": {
+      "properties": {
+        "tab": {
+          "default": "loads",
+          "enum": [
+            "loads",
+            "under",
+            "lines",
+            "parts",
+            "jobs",
+            "history"
+          ],
+          "title": "Tab",
+          "type": "string"
+        },
+        "split": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Split"
+        },
+        "fullscreen": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fullscreen"
+        },
+        "chat": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chat"
+        },
+        "view_id": {
+          "default": "",
+          "title": "View Id",
+          "type": "string"
+        }
+      },
+      "title": "view_set_layoutArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "view_set_layoutDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "view_capture",
+    "description": "让当前前端保存真实三维视图并返回 PNG 引用",
+    "inputSchema": {
+      "properties": {
+        "view_id": {
+          "default": "",
+          "title": "View Id",
+          "type": "string"
+        }
+      },
+      "title": "view_captureArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "view_captureDictOutput",
+      "type": "object"
+    }
+  }
+]
