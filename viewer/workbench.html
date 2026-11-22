@@ -1,0 +1,181 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XunAeroTunnel · 改装风洞</title><link rel="stylesheet" href="/ui/studio.css"><link rel="stylesheet" href="/ui/agent.css"><link rel="stylesheet" href="/ui/vehicles.css"><link rel="stylesheet" href="/ui/speed.css"><link rel="stylesheet" href="/ui/agent-tools.css"><link rel="stylesheet" href="/ui/compute.css"></head><body class="workbench">
+<main>
+<aside id="left" aria-label="Agent 对话">
+ <nav id="chatNav" aria-label="会话导航">
+  <div class="navHead">
+   <button id="historyToggle" aria-label="展开历史" aria-expanded="false" aria-controls="library" title="展开历史"><i data-glyph="panel"></i></button>
+   <strong id="navTitle">历史会话</strong>
+  </div>
+  <button id="newChat" title="新对话" aria-label="新对话"><i data-glyph="new"></i><span>新对话</span></button>
+  <button id="railSearch" title="搜索对话" aria-label="搜索对话" aria-controls="library"><i data-glyph="search"></i></button>
+ <section id="library" aria-label="历史会话" hidden>
+   <div class="searchBox"><i data-glyph="search"></i><input id="chatSearch" type="search" maxlength="120" placeholder="搜索对话" aria-label="搜索标题或消息"></div>
+   <div id="historyScroll">
+    <div id="pinnedRows"></div>
+    <div id="folderSection">
+     <div class="groupTitle"><span>文件夹</span><button id="newFolder" aria-label="新建文件夹" title="新建文件夹"><i data-glyph="folderPlus"></i></button></div>
+     <div id="folderStrip"></div>
+    </div>
+    <div id="historyRows"></div>
+   </div>
+   <div class="drawerFoot">
+    <button id="archived"><i data-glyph="archive"></i>已归档<i data-glyph="next"></i></button>
+    <button id="recent" hidden><i data-glyph="back"></i>返回全部对话</button>
+   </div>
+  </section>
+ </nav>
+ <section id="chatSurface" aria-label="当前对话">
+ <header class="chatBar">
+  <button id="closeSources" aria-label="返回对话" title="返回对话" hidden><i data-glyph="back"></i></button>
+  <div id="titleBar">
+   <button id="renameCurrent" title="修改对话标题"><b id="chatTitle">新对话</b><i data-glyph="pencil"></i></button>
+   <button id="moveCurrent" title="移动到文件夹" hidden><i data-glyph="folder"></i><span id="folderLabel">未分类</span></button>
+  </div>
+  <strong id="panelLabel" hidden>本地资料库</strong>
+  <button id="mobileBack" title="返回风洞" aria-label="返回风洞"><span>返回风洞</span><i data-glyph="next"></i></button>
+ </header>
+ <div id="dialogue">
+  <div class="scroll" id="chat" role="log" aria-live="polite" aria-label="对话消息"></div>
+  <form id="prompt">
+   <div class="composer">
+    <textarea id="sentence" aria-label="输入消息" rows="2" maxlength="1500" placeholder="发送消息…"></textarea>
+    <div class="group send">
+     <button type="button" id="attach" aria-label="附件与资料" title="附件与资料" aria-expanded="false" aria-controls="attachmentMenu"><i data-glyph="plus"></i></button>
+     <div class="popMenu" id="attachmentMenu" hidden>
+      <button type="button" id="importSource"><i data-glyph="clip"></i>导入文件 <small>PDF、Markdown</small></button>
+      <button type="button" id="sourcesToggle" aria-controls="knowledge"><i data-glyph="book"></i>本地资料库</button>
+     </div>
+     <button type="button" id="modelPicker" aria-expanded="false" aria-haspopup="true" aria-controls="modelMenu"><span id="engine" class="minor">本地模型</span><i data-glyph="next"></i></button>
+     <div id="modelMenu" class="popMenu" hidden>
+       <div class="mcpBar"><strong>对话模型</strong><button type="button" id="probeCodex">重新检测</button></div>
+       <button type="button" data-provider="local" id="pickLocal"><i data-glyph="panel"></i><span><b id="localModelLabel"></b><small id="localStatus"></small></span><i data-glyph="check"></i></button>
+       <button type="button" data-provider="codex" id="pickCodex" disabled><i data-glyph="cloud"></i><span><b>Codex</b><small id="codexStatus"></small></span><i data-glyph="check"></i></button>
+       <p>Codex 使用本机登录联网推理。切换只影响本标签页后续消息。</p>
+     </div>
+     <button type="button" id="openMcp" aria-label="MCP 工具目录" title="工具目录与本机命令" aria-expanded="false" aria-controls="mcpMenu" hidden>MCP</button>
+     <div id="mcpMenu" class="popMenu" hidden>
+       <div class="mcpBar"><strong id="toolCounts">项目 MCP</strong><button type="button" id="toolRefresh">刷新</button></div>
+       <div class="searchBox"><i data-glyph="search"></i><input id="filterTools" type="search" placeholder="查找工具" aria-label="查找工具"><select id="toolCategory" aria-label="工具类型"><option value="">全部</option><option value="read">查询</option><option value="view">视图</option><option value="confirm">需确认</option><option value="host">工作台</option></select></div>
+       <div id="agentToolList"></div>
+       <div class="toolHelp">点选后可编辑参数，* 为必填项。/mcp 命令在本机执行，工作台专用接口仅供查看。</div>
+     </div>
+     <div class="space"></div>
+     <button type="button" id="remote" title="预览并确认本次外部问答" aria-label="外部问答" hidden><i data-glyph="cloud"></i></button>
+     <button id="submit" aria-label="发送" title="发送"><i data-glyph="send"></i></button>
+    </div>
+   </div>
+  </form>
+ </div>
+ <section id="knowledge" hidden><div class="agentBar"><strong>本地资料库</strong><div class="space"></div><button id="addFile"><i data-glyph="plus"></i>导入资料</button></div>
+<div class="searchBox"><i data-glyph="search"></i><input type="search" id="kbSearch" placeholder="搜索本地资料，按回车查看" aria-label="检索资料"></div>
+<p class="minor" id="fileNote">PDF 或 UTF-8 Markdown，单份不超过 50 MiB。</p><div id="sources"></div></section>
+ </section>
+<input type="file" id="upload" accept=".pdf,.md,.markdown" hidden>
+<dialog id="editor" aria-labelledby="editHeading"><form id="editForm"><strong id="editHeading"></strong><input id="editName" aria-labelledby="editHeading" aria-label="名称" autocomplete="off"><select id="editFolder" aria-label="选择文件夹"></select><div id="editNote"></div><div class="agentBar"><div class="space"></div><button type="button" id="dismiss">取消</button><button class="confirm" id="confirmEdit">保存</button></div></form></dialog>
+
+ <div id="rowMenu" class="popMenu" hidden></div>
+ <div id="resize" role="separator" aria-label="调整对话栏宽度" aria-orientation="vertical" tabindex="0" title="拖动调整宽度，双击恢复 30%"></div>
+</aside>
+<section class="right" aria-label="风洞工作台">
+<header class="strip top"><button id="toggleChat" aria-label="收起对话栏" title="收起对话栏" aria-controls="left" aria-expanded="true"><i data-glyph="panel"></i><span>对话</span></button><div class="group brand"><svg width="28" height="24" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M0 9H8L13 4H28M0 15H10L16 9H28M0 21H12L19 14H28"/></svg>XunAeroTunnel</div><span class="sep">/</span><b id="legacyCar">2011 Cayman S</b><div class="group" id="fleetControls" hidden><select id="vehicle" aria-label="选择车型"></select><button id="importCar" data-icon="plus">导入模型</button><button id="compareCars" data-icon="compare">多车对比</button><button id="solveCar" class="black" hidden>计算下压力</button></div><div class="space"></div><button class="checkRun" data-dialog="details" title="试算检查" aria-label="试算检查"><span id="topState">工程试算</span><i data-glyph="next"></i></button><button id="files" data-icon="download">导出</button></header>
+<div class="strip modes"><div class="group" id="assemblyMode" hidden><button id="originalView">原车</button><button id="fittedView">装配</button></div><select id="choice" aria-label="当前算例"></select><button id="dual" data-icon="compare">分屏</button><div class="space"></div><button id="detailPart" type="button" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M3 15V21H9M21 15V21H15"/><circle cx="12" cy="12" r="4"/></svg><span>聚焦零件</span></button><button data-mode="cp" data-icon="surface" class="active">压力 Cp</button><button data-mode="mesh" data-icon="mesh">表面网格</button><button class="brief" id="save" data-icon="camera" title="保存当前视图"></button><button class="brief" id="full" data-icon="full" title="全屏"></button></div>
+
+<div id="viewer"></div>
+<div class="strip tools"><button data-view="home" data-icon="reset">复位</button><button data-view="front">车头</button><button data-view="side">侧视</button><button data-view="rear">车尾</button><button data-view="top">俯视</button><button data-view="base">底盘气流</button><button id="spin" title="自动旋转" aria-label="自动旋转" data-icon="spin"></button>
+<div class="space"></div><button id="computeButton" type="button" aria-expanded="false" aria-controls="computePanel" aria-label="求解器切换与实时性能"><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M0 9H5L8 2L11 14L14 6L16 9H20"/></svg><span id="computeTag">CPU</span><span id="computeLive">—</span></button><label><input id="flow" type="checkbox" checked>外围流线</label><label><input id="lowFlow" type="checkbox" checked>车底流线</label><label><input id="floor" type="checkbox" checked>地面</label></div>
+<section class="results">
+<div id="dockGrip" role="separator" aria-label="调整数据区高度" aria-orientation="horizontal" tabindex="0" title="上下拖动调整高度 · 双击恢复自动高度"></div>
+<div class="strip tabs"><button data-tab="loads" class="active">气动载荷</button><button data-tab="parts">改装参数</button><button data-tab="speeds" hidden>车速曲线</button><button data-tab="under">车底测站</button><button data-tab="lines">图层设置</button><button data-tab="jobs">任务</button><button data-tab="history">装配版本</button><span class="space"></span><span id="loadPeek"></span><button id="toggleResults" aria-label="收起数据区" title="收起数据区" aria-expanded="true" data-icon="fold"></button></div>
+<div id="loads" class="pane" aria-label="气动载荷">
+ <div class="loadMeta">
+  <label class="loadReference"><span>参照算例</span><select aria-label="参照算例" id="reference"></select></label>
+  <span id="hint">下压力正值向下</span>
+  <button id="conclusion" hidden>查看结论 ↗</button>
+ </div>
+ <div class="numbers">
+  <table aria-label="气动载荷与系数">
+   <thead><tr><th scope="col">工况</th><th scope="col">总下压力 <small>N</small></th><th scope="col">前轴 <small>N</small></th><th scope="col">后轴 <small>N</small></th><th scope="col">阻力 <small>N</small></th><th scope="col">Cd</th><th scope="col">Cl</th></tr></thead>
+   <tbody id="metricsA"></tbody>
+  </table>
+  <p id="noLoads" hidden>当前车型尚未完成求解，计算后可查看载荷与气动系数。</p>
+ </div>
+ <figure id="axlePlot" hidden aria-labelledby="axleCaption">
+  <figcaption><b id="axleCaption">前后轴下压力</b><span>↓ 增载　↑ 减载</span></figcaption>
+  <div class="axleReadout">
+   <span>前轴 <strong id="frontLoad"></strong> N</span>
+   <span>后轴 <strong id="rearLoad"></strong> N</span>
+  </div>
+  <svg viewBox="0 0 280 66" role="img" aria-label="车头朝左，箭头表示载荷方向，数值以牛顿计" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+   <title>车头朝左，箭头仅表示方向，车身轮廓为通用示意。</title>
+   <path d="M11 61.5H269" stroke="#d1d5d8"/>
+   <g stroke-width="1.15" stroke="#74808b">
+    <path d="M25 51l2-4-1-6 5-6q10-5 29-7l31-4 25-11q8-3 19-3 19-1 37 4l34 10 35 3 8-1-2 5 4 5-1 10-6 5-15 2c2-13-5-25-19-25-12 0-19 10-19 23H89c0-15-8-23-19-23S51 36 51 50Z" fill="#f1f3f4"/>
+    <path d="M99 24l21-10q9-3 23-2l-4 11Z M146 12q19 0 34 7l4 2-41 2Z" fill="#fff" stroke="#9da8b0"/>
+    <path d="M100 26l-3 5 5 15h58l16-10 7-12M96 49h87M93 30l63-1 21-3M159 31h7M31 36l18-4-5 4-15 3M230 31h15l3 4h-13zM26 46l18-3-2 5M235 47h12" stroke="#a3abb2" stroke-width=".9"/>
+    <g fill="#fcfcfc"><circle cx="70" cy="46" r="15"/><circle cx="210" cy="46" r="15"/></g>
+    <g stroke="#c0c6ca"><circle cx="70" cy="46" r="10.5"/><circle cx="210" cy="46" r="10.5"/></g>
+   </g>
+   <g id="frontForce" transform="translate(70 0)"></g><g id="rearForce" transform="translate(210 0)"></g>
+  </svg>
+ </figure>
+</div>
+<div class="pane readings" id="under" hidden><div id="stations"></div><div><div class="pair"><span id="position"></span><b><span id="readout"></span> m/s</b></div><div class="pair">窗口流量 <span id="flux"></span></div><div class="pair">几何最低点 <span id="height"></span></div><div class="pair">网格最低点 <span id="wallHeight"></span></div></div><small id="sectionHelp"></small></div>
+<div class="pane lines" id="lines" hidden><div class="group"><label for="density">可见流线</label><input id="density" type="range" min="4" max="200" value="29"><output id="count"></output><span id="visibleCount"></span></div><div class="group"><label class="airPlay"><input id="motion" type="checkbox">动态气流</label><label for="playback">播放倍率</label><input type="range" id="playback" min=".25" max="3" value="1" step=".05"><output id="playRate">1×</output><label><input id="measure" type="checkbox">尺寸标注</label></div><div id="flowStatus" role="status"></div><div id="velocityScale"></div><div class="pair mono" id="airLegend"><small>0 m/s</small><small>15</small><small>30</small><small>45 m/s</small></div></div>
+
+<div class="pane" id="parts" hidden></div><div class="pane" id="speeds" hidden></div><div class="pane" id="jobs" hidden></div><div class="pane" id="history" hidden></div>
+</section>
+<footer class="group"><span id="foot">OpenFOAM v2412 · 108 km/h · 零偏航 · 稳态试算</span><div class="space"></div><span id="modelCredit">模型改自 <a href="https://sketchfab.com/3d-models/porsche-cayman-s-2011-be2ffcfb789a40c5b8ebaa23c880caf6">Nieve5677</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></footer>
+</section></main>
+
+<dialog id="modal"><div class="strip"><b id="modalTitle"></b><div class="space"></div><button id="exit" aria-label="关闭">×</button></div><article id="contents"></article></dialog>
+<section id="computePanel" popover="auto" aria-label="求解器和实时性能">
+ <header><b>计算性能</b><small id="computeState">读取中</small><button id="computeClose" aria-label="关闭性能面板">×</button></header>
+ <label>新任务求解器<select id="computeChoice" data-compute-pick aria-label="新任务求解器"></select></label>
+ <p id="computeNote"></p>
+ <div id="scheduleInfo"><span>本地推理建议</span><b id="aiRoute">—</b><span>气流帧率上限</span><b id="renderBudget">—</b><span>排队任务</span><b id="queueDepth">—</b></div>
+ <p id="queueWait" hidden></p>
+ <div class="meterHead"><span>整机负载</span><span>近 90 秒 · 3 秒采样</span></div>
+ <div class="cpuGpu">
+  <div><span>CPU<b id="cpuNow">—</b></span><svg viewBox="0 0 145 36" aria-hidden="true"><path id="cpuTrace"/></svg><span>内存<small id="cpuMem">—</small></span></div>
+  <div><span>GPU<b id="gpuNow">—</b></span><svg viewBox="0 0 145 36" aria-hidden="true"><path id="gpuTrace"/></svg><span>显存<small id="gpuMem">—</small></span></div>
+ </div>
+ <div class="meterHead"><span id="deviceName"></span><span id="thermals"></span></div>
+ <details id="computeBench" hidden><summary>双车实测 · 90 km/h</summary><div id="computeTable"></div><p>相同初始流场续算 100 步，含启动和写盘。最大差值取两车平均风阻、前轴及后轴下压力与 CPU 的最大绝对偏差。</p></details>
+ <details id="datasetPanel"><summary>训练数据集 <span id="sampleCount"></span></summary>
+  <div id="datasetView"><div id="dsStats"></div><div id="dsCars"></div>
+   <small id="dsState">正在读取已发布版本…</small>
+   <div id="dsLinks"><button id="strictZip" hidden>合格 CSV</button><button id="reviewZip" hidden>研究 CSV（含警告）</button><button id="dsManifest" hidden>数据清单</button></div>
+   <small>每个工况取末 100 步均值。同一装配按组划分，研究集包含未放行的算例。</small>
+  </div>
+ </details>
+ <details id="campaignPanel"><summary>自动采样与代理模型 <span id="p6Count">P6</span></summary>
+  <div id="p6View">
+    <div id="p6Overview"></div><progress id="p6Bar" max="1" value="0"></progress>
+    <div id="p6Now"></div>
+    <div class="p6Actions"><button id="p6Pause" hidden>暂停</button><button id="p6Stop" hidden>取消剩余</button><button id="p6Download" hidden>下载训练集</button></div>
+    <label>样本检查<select id="p6List" aria-label="选择样本查看质量和进度"></select></label>
+    <div id="p6Quality"></div>
+    <details id="p6Logs"><summary>计算日志</summary><pre id="p6Log"></pre></details>
+    <div id="p6Models"></div>
+    <details id="p6New"><summary>新建采样批次</summary>
+     <div class="p6Form">
+      <label>车型<select id="p6Car"><option value="">全部已注册车型</option></select></label>
+      <label>设计变量<select id="p6Design">
+        <option value="rear_wing">尾翼 · 只扫攻角</option><option value="wing_lhs">尾翼 · 多参数</option>
+        <option value="front_canard">前风刃</option><option value="rear_diffuser">后扩散器</option><option value="combined">三件组合</option>
+      </select></label>
+      <label>每车采样数<input type="number" min="1" max="16" id="p6N" value="4"></label>
+      <label>车速 km/h<input id="p6Speed" value="108" placeholder="60, 90, 108"></label>
+      <label><span>包含历史零偏航复算</span><input type="checkbox" id="p6Old" checked></label>
+      <small>每档自动补齐原车与预设尾翼。优先复用同版本合格样本，前台计算优先。</small>
+      <div class="p6Actions"><button id="p6Go">开始采样</button></div>
+     </div>
+    </details>
+    <small id="p6Error" role="status"></small>
+    <small>仅供数值筛选。训练专用网格与原算例不同，未作实车验证。代理估计不写回 CFD 结果。</small>
+  </div>
+ </details>
+ <footer><div id="runningTask"></div><span id="runningEngine"></span><div id="runningRate"></div><button id="computeJobs" disabled>查看实时日志 ↗</button></footer>
+ <p>切换只作用于新提交的手动单车速和批量计算。资源占用包含桌面及其他应用。</p>
+</section>
+<script src="/ui/compute.js"></script><script src="/ui/agent.js"></script><script src="/ui/vehicles.js"></script><script src="/ui/speed.js"></script><script src="/ui/agent-tools.js"></script><script src="/ui/studio.js"></script></body></html>
