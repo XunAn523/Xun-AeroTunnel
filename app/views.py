@@ -1,0 +1,47 @@
+"""Browser sessions are explicitly registered. Commands wait for acknowledgement."""
+import base64,time,re
+from app.tools import op,station_get,res
+from app.store import *
+from typing import Literal
+def current(view_id=''):
+    choices=[x for x in all_of('view') if x['ts']>time.time()-18 and (not view_id or x['view_id']==view_id)]
+    if not choices:raise ValueError('NO_ACTIVE_VIEW 打开工作台再操作三维窗口')
+    return choices[0]
+def send(view_id,action,args):
+    view=current(view_id);cmd=uid('vc')
+    data=dict(id=cmd,view_id=view['view_id'],action=action,args=args,ts=now())
+    put('viewCommand',cmd,data)
+    for i in range(100):
+        ack=get('ack',cmd,missing=True)
+        if ack:return ack
+        time.sleep(.085)
+    return {'status':'NO_ACK','id':cmd}
+@op('读取活动窗口相机、图层、方案、标签页')
+def view_get(view_id:str='')->dict:return current(view_id)
+@op('将活动视图切换到已求解算例')
+def view_set_case(run_id:str,view_id:str='')->dict:
+    res.summary(run_id)
+    return send(view_id,'case',{'run_id':run_id})
+@op('压力或原始表面网格')
+def view_set_mode(mode:Literal['cp','mesh'],view_id:str='')->dict:return send(view_id,'mode',{'mode':mode})
+@op('视角、自动旋转或自定义相机坐标。相机与目标点单位 m')
+def view_set_camera(preset:Literal['home','side','front','rear','top','base']='home',position:list[float]|None=None,
+                    target:list[float]|None=None,spin:bool=False,view_id:str='')->dict:
+    if position is not None or target is not None:
+        if not(position and target and len(position)==len(target)==3 and 1<=math.dist(position,target)<=22):raise ValueError('INVALID_CAMERA')
+    return send(view_id,'camera',dict(preset=preset,position=position,target=target,spin=spin))
+@op('设置外围流线、低位流线、地面、动态气流、尺寸、数量、播放倍率 0.25–3')
+def view_set_layers(flow:bool|None=None,lowFlow:bool|None=None,floor:bool|None=None,motion:bool|None=None,measure:bool|None=None,density:int|None=None,view_id:str='',playback:float|None=None)->dict:
+    if playback is not None and not .25<=playback<=3:raise ValueError('INVALID_PLAYBACK')
+    if density is not None and not 4<=density<=1000:raise ValueError('INVALID_DENSITY')
+    return send(view_id,'layers',{k:v for k,v in locals().items() if k!='view_id' and v is not None})
+@op('转到底盘视角并定位最近的测站')
+def view_set_station(x_m:float=0,view_id:str='')->dict:
+    v=current(view_id);st=station_get(x_m,v.get('run_id',BASE))
+    return {**send(v['view_id'],'station',{'index':st['index']}),'station':st}
+@op('控制数据面板、左右分屏、全屏请求和 Agent 栏')
+def view_set_layout(tab:Literal['loads','under','lines','parts','speeds','jobs','history']='loads',split:bool|None=None,
+                    fullscreen:bool|None=None,chat:bool|None=None,view_id:str='')->dict:
+    return send(view_id,'layout',dict(tab=tab,split=split,fullscreen=fullscreen,chat=chat))
+@op('让当前前端保存真实三维视图并返回 PNG 引用')
+def view_capture(view_id:str='')->dict:return send(view_id,'capture',{})

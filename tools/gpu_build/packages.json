@@ -1,0 +1,182 @@
+{
+  "cuda-nvcc-12-8_12.8.93-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-nvcc-12-8_12.8.93-1_amd64.deb",
+    "size": 36043452,
+    "sha256": "eaa8aaa7fc4bfbf8f4bf10fd5a29f04e0cf60142e1a61de42f03aba76835070e"
+  },
+  "cuda-nvvm-12-8_12.8.93-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-nvvm-12-8_12.8.93-1_amd64.deb",
+    "size": 43792884,
+    "sha256": "9d27f5895dd5ea1bb8db3180faa30d5a3d2a50237ed5a82c2ec6b65665b6cba1"
+  },
+  "cuda-crt-12-8_12.8.93-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-crt-12-8_12.8.93-1_amd64.deb",
+    "size": 81126,
+    "sha256": "92a3c8eda8d3a3a8f3de71e0acf4edb8be568b20792e5bf7618898a72ffd6d10"
+  },
+  "cuda-cudart-12-8_12.8.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-cudart-12-8_12.8.90-1_amd64.deb",
+    "size": 169754,
+    "sha256": "929554bc2f0831eefec4e212897d0cbb0db70cab75c5eeadd2a4a43e7d7ffb68"
+  },
+  "cuda-cudart-dev-12-8_12.8.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-cudart-dev-12-8_12.8.90-1_amd64.deb",
+    "size": 1256992,
+    "sha256": "b9e927a530535631f789098080e5e59bcc3bc2ac368d7c7af51ea4fbfe8ad7eb"
+  },
+  "cuda-cccl-12-8_12.8.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-cccl-12-8_12.8.90-1_amd64.deb",
+    "size": 966064,
+    "sha256": "873dbdfc3c1aa2806145c94ba75d058f658974ffa2366c4bba9190440bacece4"
+  },
+  "cuda-driver-dev-12-8_12.8.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-driver-dev-12-8_12.8.90-1_amd64.deb",
+    "size": 29124,
+    "sha256": "5ffbd709ee3ed8dee4d82a07de6c789efd4b37c3b23e72f59e0c519c1701a692"
+  },
+  "cuda-nvrtc-12-8_12.8.93-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-nvrtc-12-8_12.8.93-1_amd64.deb",
+    "size": 62254084,
+    "sha256": "0b97fd1c36434f55292ca1c069247cd38a8709750820214c3aa45deac168db60"
+  },
+  "cuda-nvrtc-dev-12-8_12.8.93-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-nvrtc-dev-12-8_12.8.93-1_amd64.deb",
+    "size": 53086496,
+    "sha256": "cf993245b236e731c5e358dfe394466a17962c3883fb7ebf4be24500d862a35c"
+  },
+  "libnvjitlink-12-8_12.8.93-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvjitlink-12-8_12.8.93-1_amd64.deb",
+    "size": 28345672,
+    "sha256": "7b9ab18983ef202b26d2dfbd811c0dbfbecbbac1856a1c11a123a2420e9008e6"
+  },
+  "libnvjitlink-dev-12-8_12.8.93-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvjitlink-dev-12-8_12.8.93-1_amd64.deb",
+    "size": 26124600,
+    "sha256": "ac9cd103bd45cf153ec71a58e31a258bb0c460be16e578f58e598b07414285f5"
+  },
+  "libcublas-12-8_12.8.5.5-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libcublas-12-8_12.8.5.5-1_amd64.deb",
+    "size": 463500016,
+    "sha256": "cd4f20208bb5d373a86204ea0181a28e48adc47d21a32e61765132439901f89d"
+  },
+  "libcublas-dev-12-8_12.8.5.5-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libcublas-dev-12-8_12.8.5.5-1_amd64.deb",
+    "size": 486950018,
+    "sha256": "8b8800409b98c5b4493bb05b8cba3b941a1d10df843605da76f2ba89b49f1920"
+  },
+  "libcusparse-12-8_12.5.8.93-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libcusparse-12-8_12.5.8.93-1_amd64.deb",
+    "size": 163931440,
+    "sha256": "b4b19f7882abb905bccc81b3ae84b7d8e470edc12ece2830a77a33f7cb391090"
+  },
+  "libcusparse-dev-12-8_12.5.8.93-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libcusparse-dev-12-8_12.5.8.93-1_amd64.deb",
+    "size": 167749616,
+    "sha256": "855d97a8a31d8531240b2613cbcfbc421daaa24cd797f0dec77ba2a8d62213db"
+  },
+  "libcusolver-12-8_11.7.3.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libcusolver-12-8_11.7.3.90-1_amd64.deb",
+    "size": 159441924,
+    "sha256": "105d319930e86e8b5a84e7d1448562b54de9ca015400a1ed98a60c85f5230d6a"
+  },
+  "libcusolver-dev-12-8_11.7.3.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libcusolver-dev-12-8_11.7.3.90-1_amd64.deb",
+    "size": 102689648,
+    "sha256": "792f92d87db33859debb33f815da5a131fc27bc438b9e4ccaf7b063cc82bd774"
+  },
+  "libcurand-12-8_10.3.9.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libcurand-12-8_10.3.9.90-1_amd64.deb",
+    "size": 44764196,
+    "sha256": "c605617d16b604368da9a56f5999d6eb9d14e721616dde407936e693813f6f25"
+  },
+  "libcurand-dev-12-8_10.3.9.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libcurand-dev-12-8_10.3.9.90-1_amd64.deb",
+    "size": 44848704,
+    "sha256": "ae205ddcfec808a265bccf4691973deca1be84d026d86949787e83109926cb7f"
+  },
+  "libcufft-12-8_11.3.3.83-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libcufft-12-8_11.3.3.83-1_amd64.deb",
+    "size": 150506204,
+    "sha256": "c40e786fc74483f492bf2c95ad27a2c1669587f1982a81266dffe2ad68630464"
+  },
+  "libcufft-dev-12-8_11.3.3.83-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libcufft-dev-12-8_11.3.3.83-1_amd64.deb",
+    "size": 301815768,
+    "sha256": "a21550b0f4472ce8cafd804b43f967da307eceda923e40dd0cd7b2bd4bf7ca8a"
+  },
+  "cuda-cuobjdump-12-8_12.8.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-cuobjdump-12-8_12.8.90-1_amd64.deb",
+    "size": 208398,
+    "sha256": "f2b5902466653c6d4fed0d82af136447bf2701c51410dab1798792f9beb10340"
+  },
+  "cuda-cupti-12-8_12.8.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-cupti-12-8_12.8.90-1_amd64.deb",
+    "size": 11412720,
+    "sha256": "cc73a4e090945b020fb0caa65830b9d12421d5cf802db5f977b1a3d7a78e9a68"
+  },
+  "cuda-cupti-dev-12-8_12.8.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-cupti-dev-12-8_12.8.90-1_amd64.deb",
+    "size": 4075388,
+    "sha256": "a7dc61e7b18dc48b3a2fb180c67ef4efa80bf874b6079ce5fe4183f4f2dc5102"
+  },
+  "cuda-nvtx-12-8_12.8.90-1_amd64.deb": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-nvtx-12-8_12.8.90-1_amd64.deb",
+    "size": 52038,
+    "sha256": "81859674acef17111b4ed34bbdde3093db7b1b0028ba74344735537d692ccbe6"
+  },
+  "libuv1t64_1.48.0-1.1build1_amd64.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/libu/libuv1/libuv1t64_1.48.0-1.1build1_amd64.deb",
+    "size": 97288,
+    "sha256": "72a1856b30af1e533494ab90742a2446f4491b15ddebcade6661a6e8d61b4359"
+  },
+  "libarchive13t64_3.7.2-2ubuntu0.10_amd64.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/liba/libarchive/libarchive13t64_3.7.2-2ubuntu0.10_amd64.deb",
+    "size": 383524,
+    "sha256": "a72ed17980ef67644446b9766052afaaec6b4972d29dd50032ed0263574cad5a"
+  },
+  "libjsoncpp25_1.9.5-6build1_amd64.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/libj/libjsoncpp/libjsoncpp25_1.9.5-6build1_amd64.deb",
+    "size": 82754,
+    "sha256": "8efea5b75952f3ad1c40e6b5b31de687c297ea29f87f8b63efebb55e13467211"
+  },
+  "librhash0_1.4.3-3build1_amd64.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/r/rhash/librhash0_1.4.3-3build1_amd64.deb",
+    "size": 128748,
+    "sha256": "e9ee69963ff1a56378b9c5ffdd21ea0feaec9647c522349b7612b25103490528"
+  },
+  "cmake-data_3.28.3-1build7_all.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cmake/cmake-data_3.28.3-1build7_all.deb",
+    "size": 2154936,
+    "sha256": "20a3b644211ce82f35c24f1f5052199adeb0ac159978a8740fd6c0959611557f"
+  },
+  "cmake_3.28.3-1build7_amd64.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cmake/cmake_3.28.3-1build7_amd64.deb",
+    "size": 11190006,
+    "sha256": "4b0a7f8c0daf27b26b46997d994ae5d1ee7a3d11dfcda9f7627bb1462c162295"
+  },
+  "libblas3_3.12.0-3build1.1_amd64.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/lapack/libblas3_3.12.0-3build1.1_amd64.deb",
+    "size": 237978,
+    "sha256": "1b0ef0ad0893ff77bf7d5ab75723771788e16137ea1efde557dbac7b7b83a758"
+  },
+  "libblas-dev_3.12.0-3build1.1_amd64.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/lapack/libblas-dev_3.12.0-3build1.1_amd64.deb",
+    "size": 170014,
+    "sha256": "fcfc4797a65b7d53066da4b427b7bbfaa4ccc913ba6520e80f2e94c3ec45eb77"
+  },
+  "liblapack3_3.12.0-3build1.1_amd64.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/lapack/liblapack3_3.12.0-3build1.1_amd64.deb",
+    "size": 2646422,
+    "sha256": "05ced5049d4fd393e0ae6dc71211e7c07ed0c85e8099649d679cf4b5a1aed59b"
+  },
+  "liblapack-dev_3.12.0-3build1.1_amd64.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/lapack/liblapack-dev_3.12.0-3build1.1_amd64.deb",
+    "size": 5196020,
+    "sha256": "4e3305fa5c01d3f78ae1c57e1769667275e63aae4d36cd00602f160602f6fa8a"
+  },
+  "ninja-build_1.11.1-2_amd64.deb": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/universe/n/ninja-build/ninja-build_1.11.1-2_amd64.deb",
+    "size": 128926,
+    "sha256": "6a17f76a0f75586f1292f6c61a9b07fd0dec963baf6a102b17673f601c6b323a"
+  }
+}

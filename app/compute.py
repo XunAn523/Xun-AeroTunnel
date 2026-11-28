@@ -1,0 +1,107 @@
+"""Read-only system telemetry and locally qualified pressure-solver profiles."""
+import ctypes, json, os, re, shutil, subprocess, threading, time
+from functools import lru_cache
+from app.spec import ROOT, sha, digest
+from app.store import WSROOT, PG, END, all_of
+LAB=WSROOT.parent/'aero-gpu'
+ENGINES={'cpu':'CPU · GAMG','petsc':'GPU · PETSc4FOAM','ogl':'GPU · OGL'}
+LIBS={'petsc':'libpetscFoam.so','ogl':'libOGL.so'}
+_lock=threading.Lock()
+_ticks=None
+_last=None
+_sample={}
+_when=-100
+
+def system():
+    global _ticks
+    if os.name!='nt':return None,None
+    kernel=ctypes.windll.kernel32
+    idle,kernel_time,user=(ctypes.c_ulonglong() for i in range(3))
+    cpu=None
+    if kernel.GetSystemTimes(ctypes.byref(idle),ctypes.byref(kernel_time),ctypes.byref(user)):
+        total=kernel_time.value+user.value
+        if _ticks and total>_ticks[0]:
+            cpu=max(0,min(100,round(100*(1-(idle.value-_ticks[1])/(total-_ticks[0])),1)))
+        _ticks=total,idle.value
+    class Memory(ctypes.Structure):
+        _fields_=[('length',ctypes.c_uint32),('load',ctypes.c_uint32)]+[(x,ctypes.c_uint64) for x in ('total','available','pf','apf','virt','avirt','ext')]
+    m=Memory()
+    m.length=ctypes.sizeof(m)
+    ram=dict(total=round(m.total/2**30,1),used=round((m.total-m.available)/2**30,1)) if kernel.GlobalMemoryStatusEx(ctypes.byref(m)) else None
+    return cpu,ram
+
+def nvidia():
+    exe=shutil.which('nvidia-smi')
+    if not exe:return None
+    try:
+        out=subprocess.check_output([exe,'-i','0','--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw','--format=csv,noheader,nounits'],
+            text=True,stderr=subprocess.DEVNULL,timeout=3,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        name,*values=[s.strip() for s in out.strip().split(',')]
+        if len(values)!=5:return None
+        def number(v):return float(v) if re.fullmatch(r'[\d]+(?:\.\d+)?',v) else None
+        return dict(name=name,**dict(zip(('percent','used','total','temp','power'),map(number,values))))
+    except (OSError,subprocess.SubprocessError,ValueError):return None
+
+@lru_cache(maxsize=12)
+def _signature(path,stamp,size):
+    return sha(path)
+
+def signature(path):
+    stat=path.stat()
+    return _signature(path,stat.st_mtime_ns,stat.st_size)
+
+def profile(engine):
+    if engine=='cpu':return dict(backend='cpu',mpi_ranks=12)
+    if engine not in LIBS:raise ValueError('未知求解器')
+    try:
+        path=LAB/'qualified.json'
+        data=json.loads(path.read_text(encoding='utf8'))
+        row=data['engines'][engine]
+        if (not (LAB/'lib'/LIBS[engine]).is_file() or not (LAB/'env').is_file() or
+            row['library_sha']!=signature(LAB/'lib'/LIBS[engine]) or row['environment_sha']!=signature(LAB/'env') or
+            row['solver_sha']!=signature(ROOT/'tools/gpu_solver.py') or row['vehicles']!=['cayman-987-2','gr86-zn8'] or
+            type(row['mpi_ranks'])!=int or not 2<=row['mpi_ranks']<=16 or not row['passed']):
+            raise ValueError()
+        return dict(backend=engine,mpi_ranks=row['mpi_ranks'],backend_hash=digest([engine,row['mpi_ranks'],row['solver_sha'],row['environment_sha'],row['library_sha']]))
+    except (KeyError,TypeError,ValueError,OSError):
+        raise ValueError(ENGINES[engine]+' 尚未通过本机双车型测试或环境已变化，请使用 CPU') from None
+
+def comparisons(options):
+    if len(options)<2:return []
+    try:
+        rows=json.loads((LAB/'qualified.json').read_text(encoding='utf8'))['results']
+        return [dict(backend=r['backend'],model=r['vehicle'],vehicle='GR86' if 'GR86' in r['vehicle'] else 'Cayman S' if 'Cayman' in r['vehicle'] else r['vehicle'],
+                     seconds=round(r['solve_s'],1),ratio=round(r['speedup'],2),
+                     max_delta_N=max(abs(r['delta_'+k]) for k in ('drag_N','front_N','rear_N')))
+                for r in rows if r['passed'] and r['backend'] in options and r['steps']==100 and r['kmh']==90]
+    except (ValueError,OSError,KeyError,TypeError):return []
+
+def sample():
+    global _sample,_when,_last
+    with _lock:
+        t=time.monotonic()
+        if t-_when<1.8:return _sample
+        cpu,mem=system()
+        gpu=nvidia()
+        options=['cpu']
+        if PG and gpu:
+            for engine in LIBS:
+                try:profile(engine)
+                except ValueError:continue
+                options.append(engine)
+        task=None
+        if PG:
+            active=[j for j in all_of('job') if j['stage'] not in END and j['stage']!='queued']
+            if active:
+                j=active[0]
+                task={k:j.get(k) for k in ('name','job_id','stage','step')}
+                task.update(backend=j.get('backend','cpu'),mpi_ranks=j.get('mpi_ranks',12),rate=None)
+                key=(j['job_id'],j['stage'])
+                step=j.get('step') or 0
+                if j['stage']=='solving' and _last and key==_last[0] and t-_last[1]<30 and step>=_last[2]:
+                    task['rate']=round((step-_last[2])/(t-_last[1]),2)
+                _last=(key,t,step)
+        if not task:_last=None
+        _sample=dict(cpu=cpu,ram=mem,gpu=gpu,options=options,labels=ENGINES,comparison=comparisons(options),task=task,sampled_at=time.time())
+        _when=t
+        return _sample
