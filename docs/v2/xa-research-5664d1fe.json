@@ -1,0 +1,58 @@
+{
+  "count": 15,
+  "excluded": {},
+  "features": [
+    "speed_mps",
+    "yaw_deg",
+    "area_m2",
+    "wheelbase_m",
+    "density_kg_m3",
+    "rear_wing_enabled",
+    "rear_wing_span_mm",
+    "rear_wing_chord_mm",
+    "rear_wing_geometric_angle_deg",
+    "rear_wing_height_mm",
+    "rear_wing_offset_mm",
+    "rear_wing_spacing_mm",
+    "rear_wing_endplates",
+    "rear_diffuser_enabled",
+    "rear_diffuser_length_mm",
+    "rear_diffuser_width_mm",
+    "rear_diffuser_angle_deg",
+    "rear_diffuser_fins",
+    "front_canard_enabled",
+    "front_canard_chord_mm",
+    "front_canard_extension_mm",
+    "front_canard_angle_deg",
+    "front_canard_position_x_mm",
+    "front_canard_height_mm",
+    "front_canard_count",
+    "front_canard_side"
+  ],
+  "group": "model_sha + parts_json across speeds; keep group_id intact; split applies to this snapshot only",
+  "mode": "research",
+  "notes": "One row is one 901–1000 mean. *_sd is population standard deviation. Blank = absent or not recorded. Include vehicle geometry/ID for conditioning. Never use targets, IDs, diagnostics or *_sd as predictive features.",
+  "schema": "xa-tabular-v1",
+  "sha256": "c3531f816895da96b494663e4cbcbf24c5ae3c593bc7b419502413e14d9aab4d",
+  "snapshot": "5664d1fe0604be2ee47ddde8",
+  "split": {
+    "test": 2,
+    "train": 10,
+    "validation": 3
+  },
+  "targets": [
+    "front_down_N",
+    "rear_down_N",
+    "drag_N",
+    "down_N",
+    "Cd",
+    "Cl",
+    "pitch_Nm"
+  ],
+  "units": "m, s, N, Nm, kg/m3, degrees. Downforce is positive toward the ground. Cd and Cl are dimensionless.",
+  "vehicles": {
+    "cayman-987-2": 11,
+    "gr86-zn8": 4
+  },
+  "warning": "含未通过质量检查的研究样本，禁止用于正式训练。"
+}

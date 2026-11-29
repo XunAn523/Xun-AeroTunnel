@@ -1,10 +1,16 @@
+# Local model and derived data
+/model/
+/work/
+/results/
 __pycache__/
 *.py[cod]
-.venv/
+*.nbc
+*.nbi
+/viewer/node_modules/
+/viewer/build/
+/viewer/test-output/
+/stock-geometry/
+
 /local-data/
-/runs/
-/results/
-/private-models/
-.env
-node_modules/
-/aero-mvp-start.zip
+/.venv-aero/
+/.venv-v2/

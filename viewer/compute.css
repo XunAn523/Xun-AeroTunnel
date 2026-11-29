@@ -1,0 +1,78 @@
+.right .tools #computeButton{font:600 11px/1 system-ui;gap:7px;padding:0 11px;color:#253647;flex:none;letter-spacing:.015em;border-inline:1px solid var(--rule)}
+#computeButton svg{width:15px;height:15px;stroke:#127866;stroke-width:1.7;fill:none}
+#computeButton.offline svg{stroke:#b65225}
+#computeLive{font:11px ui-monospace,Consolas,monospace;color:#506070}
+#computePanel{margin:0;inset:auto;position:fixed;box-sizing:border-box;width:min(356px,calc(100vw - 16px));max-height:calc(100dvh - 12px);overflow:auto;border:1px solid #aab4be;border-radius:0;padding:0;background:white;color:#1f2c35;font:12px/1.5 system-ui;box-shadow:0 6px 30px #1c283521;font-variant-numeric:tabular-nums}
+#computePanel::backdrop{background:transparent}
+#computePanel :is(header,.meterHead,label),.cpuGpu>div>span{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#computePanel header{font-size:14px;border-bottom:1px solid #dce1e6;padding:0 0 0 14px}
+#computePanel small{font-size:11px;color:#536372}
+#computePanel header small{margin-left:auto}
+#computePanel button{background:white;border:0;color:#234f6a;font:inherit;border-radius:0;cursor:pointer}
+#computePanel button:hover{background:#f1f5f8}
+#computePanel button:disabled{opacity:.45}
+#computePanel #computeClose{height:36px;width:36px;font-size:19px}
+#computePanel label{padding:13px 14px 0}
+[data-compute-pick]{border-radius:0;background:white;color:#253545;min-width:0;max-width:70%;padding:4px 6px;border:1px solid #cdd5da;font:12px system-ui;height:29px}
+#computePanel p{margin:7px 14px 12px;color:#697889;font-size:11px;white-space:normal}
+#computePanel .meterHead{border-top:1px solid #e1e6e9;background:#f7f9fa;padding:7px 14px;font-size:11px;color:#40505d}
+.cpuGpu{display:grid;grid-template-columns:1fr 1fr}
+.cpuGpu>div{padding:10px 13px 8px;min-width:0}
+.cpuGpu>div+div{border-left:1px solid #e1e6e9}
+.cpuGpu svg{width:100%;height:40px;display:block;background:repeating-linear-gradient(transparent 0 9px,#edf1f4 9px 10px);margin:3px 0 6px}
+.cpuGpu path{fill:none;stroke:currentColor;stroke-width:1.6}
+.cpuGpu #cpuTrace,#cpuNow{color:#306298}
+.cpuGpu #gpuTrace,#gpuNow{color:#147963}
+.cpuGpu b{font-size:18px;font-weight:600}
+#computePanel footer{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:10px 14px;border-block:1px solid #e1e6e9}
+#runningTask{grid-column:1/-1;font-weight:600}
+#runningRate{font:11px ui-monospace,Consolas,monospace;color:#526677}
+#computeJobs{grid-area:2/2/4/3}
+@container (max-width:870px){#computeLive{display:none}.right .tools #computeButton{padding-inline:6px;gap:4px}}
+@container (max-width:520px){.right .tools #computeButton{max-width:105px}.sweepLine [data-compute-pick]{max-width:144px}}
+#computeBench summary{padding:9px 14px;cursor:pointer;border-top:1px solid #dfe3e7;color:#27445c}
+#computeTable{display:grid;grid-template-columns:1.13fr 1fr .84fr 1.05fr;margin:0 14px;font:11px/1.8 system-ui;font-variant-numeric:tabular-nums}
+#computeTable>*{padding:2px 3px;border-bottom:1px solid #eff1f2;text-align:right}
+#computeTable>*:nth-child(4n+1){text-align:left}
+#computeTable .quickest{color:#057054;font-weight:650}
+
+#scheduleInfo{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:0 14px 12px;color:#526375}
+#scheduleInfo b{text-align:right;color:#1c3f55;font-weight:550}
+#computePanel #queueWait{color:#9b5715}
+#datasetPanel summary{padding:9px 14px;cursor:pointer;border-top:1px solid #dfe3e7;color:#27445c}
+#sampleCount{float:right;color:#137560;font-variant-numeric:tabular-nums}
+#datasetView{padding:0 14px 12px;display:grid;gap:7px}
+#dsStats{color:#1c3f55;font-weight:550}
+#dsCars>div{display:flex;justify-content:space-between;border-bottom:1px solid #edf1f3;gap:6px;padding:3px 0}
+#dsLinks{display:flex;gap:8px;flex-wrap:wrap}
+#computePanel #dsLinks button{border:1px solid #cad6dc;line-height:26px;padding:0 9px;color:#184d67;text-decoration:none}
+#computePanel #dsLinks button:hover{background:#eff5f7}
+#computePanel #dsLinks button[hidden]{display:none}
+#flowStatus{color:#4d6274;margin:5px 0 8px;font-size:11px}
+#lines .group{margin:4px 0 8px}
+#lines .airPlay{font-weight:600;color:#156657}
+#lines #playRate{font-variant-numeric:tabular-nums;min-width:35px}
+#lines #playback{accent-color:#157668}
+#lines #playback:disabled{opacity:.45}
+
+#campaignPanel summary{padding:9px 14px;border-top:1px solid #dfe3e7;cursor:pointer;color:#183f58}
+#p6Count{float:right;color:#08715b}
+#p6View,.p6Form{padding:0 14px 12px;display:grid;gap:7px;overflow-wrap:anywhere}
+#p6View>*{min-width:0}
+#p6View summary{padding:6px 0}
+#p6Bar{width:100%;height:7px;border:0;accent-color:#15785f}
+#p6Bar::-webkit-progress-bar{background:#e6eff0}
+#p6Bar::-webkit-progress-value{background:#16755f}
+#p6Quality{white-space:pre-line;color:#3c586d}
+#p6Log{font:11px/1.45 Consolas,monospace;background:#f0f4f7;color:#183549;max-height:172px;overflow:auto;margin:0;padding:7px;white-space:pre-wrap;overflow-wrap:anywhere}
+#p6View :is(input:not([type=checkbox]),select){box-sizing:border-box;width:68%;min-width:0;font:inherit;color:inherit;background:white;border:1px solid #cbd7de;padding:4px}
+#p6Models>div{border-top:1px solid #dfe3e7;padding:6px 0;white-space:pre-line}
+#p6View .p6Form{padding:3px 0 6px}
+#p6Overview{font-weight:600;color:#143a50}
+#p6Now,#computePanel #p6Error{color:#8f4d0f}
+#p6Error:empty{display:none}
+.p6Actions{display:flex;gap:6px;flex-wrap:wrap}
+#computePanel #p6View button{border:1px solid #c8d4dc;line-height:25px;color:#16435c;padding:0 8px}
+#computePanel #p6View button:hover{background:#eef6f6}
+#computePanel #p6View [hidden]{display:none}
+#computePanel #p6View button:disabled{opacity:.45;cursor:default}

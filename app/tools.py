@@ -1,0 +1,327 @@
+"""Canonical workbench commands, shared by HTTP and MCP."""
+from app.store import *
+from app.worker import tail
+import base64,inspect,asyncio,functools,math,struct
+from typing import Literal
+from pydantic import validate_call,ConfigDict
+from starlette.concurrency import run_in_threadpool
+from typing import Any
+OPS={}
+def op(desc):
+    def register(fn):
+        fn.__annotations__['return']=dict[str,Any]
+        name=fn.__name__
+        valid=validate_call(config=ConfigDict(extra='forbid',allow_inf_nan=False))(fn)
+        @functools.wraps(fn)
+        async def call(**args):
+            started=time.monotonic();audit=True
+            try:
+                out=await valid(**args) if inspect.iscoroutinefunction(fn) else await run_in_threadpool(valid,**args)
+                return out
+            except Exception as exc:
+                if type(exc).__module__.startswith(('psycopg','botocore')):
+                    audit=False
+                    raise ValueError('存储服务暂不可用，未确认保存，请稍后刷新') from exc
+                await run_in_threadpool(event,'error',name,{'error':str(exc)[:350]});raise
+            finally:
+                safe={k:(v.model_dump() if hasattr(v,'model_dump') else v) for k,v in args.items() if k not in ('token','api_key','image','external_token','agent_context','text','query','title','name')}
+                if audit:await run_in_threadpool(event,'call',name,{'params':safe,'seconds':round(time.monotonic()-started,3)})
+        call.__doc__=desc
+        OPS[name]=call
+        return fn
+    return register
+Project=str
+Kind=Literal['rear_wing','rear_diffuser','front_canard']
+Mode=Literal['solve','mesh']
+@op('查看工作台默认项目、支持的车型和工具')
+def project_get()->dict:
+    project=dict(project_id='cayman-987-2',vehicle='2011 Cayman S 987.2',baseline_id=BASE,tools=list(OPS),profile=PROFILE)
+    if PG:
+        from app.vehicles import vehicle_list
+        project['vehicles']=[{k:v[k] for k in ('vehicle_id','name','baseline_id','templates')} for v in vehicle_list()['items']]
+    return project
+@op('读取原车 A 的真实基线')
+def baseline_get(vehicle_id:str='cayman-987-2')->dict:
+    if not PG or vehicle_id=='cayman-987-2':return res.summary(BASE)
+    from app.vehicles import vehicle_list
+    v=next((v for v in vehicle_list()['items'] if v['vehicle_id']==vehicle_id),None)
+    if not v or not v['baseline_id']:raise ValueError('该车型尚无核验结果')
+    return res.summary(v['baseline_id'])
+@op('列出可比较的已完成算例')
+def case_list(vehicle_id:str='')->dict:
+    if PG:
+        from app.vehicles import vehicle_list
+        return {'items':[r for v in vehicle_list()['items'] if not vehicle_id or v['vehicle_id']==vehicle_id for r in v['runs']]}
+    return {'items':res.runs()}
+@op('复核文件、归档、工况及基线一致性')
+def case_verify(run_id:str=BASE)->dict:
+    if PG:
+        from app.publication import require_evidence
+        require_evidence([run_id])
+    data=res.verify(run_id,True)
+    if not res.imported(run_id) and data['profile']!=res.verify(BASE)['profile']:raise ValueError('INCOMPARABLE_RUNS')
+    return data
+@op('冻结工况、网格、坐标与参考面积')
+def profile_get(vehicle_id:str='cayman-987-2')->dict:
+    p=dict(profile_id=PROFILE,solver='OpenFOAM v2412 / steady SST',heading='+X',up='+Z',speed_mps=30,yaw_deg=0,
+            rolling_road=True,rotating_wheels=True,area_m2=1.992355,wheelbase_m=2.415,ranks=12,iterations=1000,window=[901,1000],quality='pilot')
+    if PG and vehicle_id!='cayman-987-2':
+        from app.vehicles import lookup
+        g=lookup(vehicle_id)['geometry']
+        p.update(area_m2=g['area_m2'],wheelbase_m=g['wheelbase_m'],profile_id='road-108-v1')
+    return p
+@op('列出参数模板。数值范围按默认值、下限、上限排列')
+def template_list()->dict:return TEMPLATES
+@op('查看零件模板及默认参数')
+def template_get(template_id:str,vehicle_id:str='cayman-987-2')->dict:
+    k=template_id.removesuffix('.v1')
+    if k not in TEMPLATES:raise ValueError('UNKNOWN_TEMPLATE')
+    if vehicle_id!='cayman-987-2':
+        if not PG:raise ValueError('请启动多车型工作台')
+        from app.vehicles import lookup
+        lookup(vehicle_id)
+        note={'rear_wing':'后缘按车长回退，沿车身向前搜索左右安装面。高度相对中心车尾面。','rear_diffuser':'根据底板射线确定入口高度，以 length_mm 和 angle_deg 控制坡面。','front_canard':'按车长的 7.8% 从车头向后定位。position_x_mm 为兼容原模板的值，实际偏移等于该值加 1891 mm。'}[k]
+        return dict(**TEMPLATES[k],vehicle_id=vehicle_id,fit=note,derived_inputs={},
+                    defaults={n:v[0] for n,v in TEMPLATES[k]['fields'].items()},template_id=k+'.v1')
+    return dict(**TEMPLATES[k],defaults={n:v[0] for n,v in TEMPLATES[k]['fields'].items()},template_id=k+'.v1',
+        derived_inputs={'entry_x_mm':'2060 − length_mm','exit_height_mm':'200 + length_mm × tan(angle_deg)'} if k=='rear_diffuser' else {})
+@op('从原车、修订或已完成算例派生独立设计')
+def design_create(name:str='改装方案',parent_revision_id:str='',from_run:str=BASE,project_id:Project='',idempotency_key:str='')->dict:
+    if project_id and PG:
+        if from_run==BASE and project_id!='cayman-987-2':from_run=baseline_get(project_id)['case']
+        if res.summary(from_run).get('vehicle_id','cayman-987-2')!=project_id:raise ValueError('车型与算例不符')
+        if parent_revision_id and get('revision',parent_revision_id).get('vehicle_id','cayman-987-2')!=project_id:raise ValueError('车型与版本不符')
+    if res.imported(from_run) and parent_revision_id and get('revision',parent_revision_id).get('vehicle_id')!=res.summary(from_run)['vehicle_id']:raise ValueError('车型不匹配')
+    def create(c):
+        if parent_revision_id:
+            d=get('revision',parent_revision_id,c)
+            return revision(c,name,d['parts'],parent_revision_id,d['disabled'])
+        return revision(c,name,res.summary(from_run).get('variant',{}).get('parameters',{}),from_run)
+    return once(idempotency_key,['create',name,parent_revision_id,from_run],create)
+@op('获取当前方案或指定修订')
+def design_get(design_id:str='',revision_id:str='')->dict:
+    return get('revision',revision_id) if revision_id else get('design',design_id)
+@op('列出方案或指定方案的完整修订历史')
+def design_list(design_id:str='')->dict:
+    return {'items':[x for x in all_of('revision' if design_id else 'design') if not design_id or x['design_id']==design_id]}
+@op('将旧修订恢复为新的当前修订，原记录保留')
+def design_restore(design_id:str,expected_revision:int,revision_id:str,idempotency_key:str='')->dict:
+    def apply(c):
+        d=get('design',design_id,c);old=get('revision',revision_id,c)
+        if d['revision']!=expected_revision or old['design_id']!=design_id:raise ValueError('STALE_REVISION')
+        return revision(c,d['name'],old['parts'],revision_id,old['disabled'],d)
+    return once(idempotency_key,['restore',design_id,expected_revision,revision_id],apply)
+@op('生成参数化零件定义，单个模板为一个可编辑部件。支持 rear_wing.v1、rear_diffuser.v1、front_canard.v1')
+def part_add(design_id:str,expected_revision:int,template_id:str,parameters:dict|None=None,mount_id:str='',idempotency_key:str='',project_id:Project='')->dict:
+    if project_id and get('design',design_id).get('vehicle_id','cayman-987-2')!=project_id:raise ValueError('车型与版本不符')
+    k=template_id.removesuffix('.v1')
+    if k not in TEMPLATES or (mount_id and mount_id!=TEMPLATES[k]['mount']):raise ValueError('INVALID_MOUNT')
+    return change('add',design_id,expected_revision,k,parameters if parameters is not None else {},key=idempotency_key)
+@op('仅更新选中的参数，单位 mm 和度')
+def part_update(design_id:str,expected_revision:int,part_id:Kind,parameters:dict,idempotency_key:str='')->dict:
+    return change('update',design_id,expected_revision,part_id,parameters,key=idempotency_key)
+@op('从新版本移除选定零件')
+def part_remove(design_id:str,expected_revision:int,part_id:Kind,idempotency_key:str='')->dict:
+    return change('remove',design_id,expected_revision,part_id,{},key=idempotency_key)
+@op('切换零件是否参与装配')
+def part_set_enabled(design_id:str,expected_revision:int,part_id:Kind,enabled:bool,idempotency_key:str='')->dict:
+    return change('toggle',design_id,expected_revision,part_id,{},enabled,key=idempotency_key)
+@op('生成版本化 STL 与组件，返回网格预览引用')
+def assembly_preview(revision_id:str)->dict:
+    d=prepare(revision_id)
+    return {**d,'preview':'/assembly/'+d['assembly_id']+'/body.stl'}
+@op('实体布尔组合、封闭性检查。求解壁面将在建网后另行检查')
+def assembly_check(revision_id:str)->dict:return prepare(revision_id)
+@op('导出实际装配或单个零件 STL')
+def geometry_export(assembly_id:str,part_id:str='body')->dict:
+    a=get('assembly',assembly_id)
+    if part_id not in ['body','fl','fr','rl','rr',*a['parts']]:raise ValueError('UNKNOWN_PART')
+    file=part_id+'.stl'
+    return {'url':'/assembly/'+assembly_id+'/'+file,'sha256':sha(ASSEMBLIES/assembly_id/file),'units':'m'}
+@op('提交异步作业，mesh 仅建网，solve 从装配到 1000 步比较。默认复用已验证结果')
+def run_submit(assembly_id:str,revision_id:str='',baseline_id:str='',profile_id:str='',
+          mode:Mode='solve',compare_to:str='',idempotency_key:str='',force_recompute:bool=False)->dict:
+    a=get('assembly',assembly_id)
+    base=a.get('baseline',BASE)
+    if baseline_id and baseline_id!=base:raise ValueError('基线不匹配')
+    if profile_id and profile_id!=('road-108-v1' if a.get('vehicle_id') else PROFILE):raise ValueError('工况不匹配')
+    return queue(assembly_id,revision_id,mode,compare_to or base,idempotency_key,force_recompute)
+@op('读取作业、真实阶段和迭代步数')
+def job_get(job_id:str)->dict:return get('job',job_id)
+@op('列出排队中、活动和历史任务')
+def job_list()->dict:
+    jobs=all_of('job')
+    if PG:
+        with sql() as c:
+            for payload,stage,step,name in c.execute("""select j.payload,j.stage,j.step,v.name from job j join vehicle v on v.id=j.vehicle_id
+                where j.state='running' and not exists(select 1 from record r where r.kind='job' and r.id=j.id)"""):
+                jobs.insert(0,dict(payload,stage=stage,step=step,name=name,mode='solve'))
+    return {'items':jobs}
+@op('按游标读取任务日志。cursor=-1 从末尾读取')
+def job_log(job_id:str,cursor:int=-1,stage:str='')->dict:
+    from app.progress import logs
+    return logs(job_get(job_id),stage,cursor)
+@op('读取硬件负载、排队原因与本车型智能调度建议')
+def compute_get(vehicle_id:str='')->dict:
+    from app.schedule import monitor
+    return monitor(vehicle_id)
+
+@op('读取已核验风洞训练集版本、质量分层、车型计数和本机下载地址')
+def dataset_get()->dict:
+    if not PG:raise ValueError('需要本机 V2 服务')
+    from app.dataset import status
+    return status()
+
+if PG:
+    @op('查看 P6 训练批次、合格数据和按车型分组验证。指定 tag 可查原始警告及复算日志')
+    def training_get(tag:str='')->dict:
+        from app.campaign import status
+        return status(tag)
+
+    @op('提交低优先级数值复算和改装采样，默认包含所选车型全部历史零偏航工况。vehicles 为空值时覆盖所有车型')
+    def training_submit(vehicles:list[str]|None=None,kind:Literal['rear_wing','wing_lhs','front_canard','rear_diffuser','combined']='rear_wing',
+                        count:int=4,seed:int=86,speeds:list[float]|None=None,include_history:bool=True)->dict:
+        from app.campaign import create
+        return create(vehicles,kind,count,seed,speeds,include_history)
+
+    @op('在本阶段完成后暂停、恢复或取消训练批次，不终止求解器')
+    def training_control(action:Literal['pause','resume','cancel'])->dict:
+        from app.campaign import control
+        return {'state':control(action)}
+
+    @op('只在验证达标且参数位于插值区间时估计风阻和前后轴下压力，属于代理模型估计，非 CFD 实测')
+    def surrogate_predict(vehicle_id:str,parts:dict,speed_kmh:float)->dict:
+        from app.surrogate import predict
+        return predict(vehicle_id,parts,speed_kmh)
+
+@op('预检零偏航车速序列，返回复用、共享和新算点数')
+def study_plan(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',backend:Literal['auto','cpu','petsc','ogl']='auto')->dict:
+    from app.speed import plan
+    return plan(vehicle_id,speeds_kmh,parts,disabled or [],reference,backend=backend)
+@op('为同一套装配提交零偏航多车速 OpenFOAM 作业。每个车速独立求解，含同速原车基线')
+def study_submit(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',idempotency_key:str='',backend:Literal['auto','cpu','petsc','ogl']='auto')->dict:
+    from app.speed import plan
+    return plan(vehicle_id,speeds_kmh,parts,disabled or [],reference,True,idempotency_key,backend)
+@op('按车速读取批次状态和末百步前后轴下压力、风阻、质量提示')
+def study_get(study_id:str)->dict:
+    from app.speed import detail
+    return detail(study_id)
+@op('列出该车最近的车速曲线')
+def study_list(vehicle_id:str)->dict:
+    from app.speed import list_studies
+    return list_studies(vehicle_id)
+@op('读取作业真实阶段和可用的最新网格、求解进度')
+def job_progress(job_id:str)->dict:
+    from app.progress import snapshot
+    return snapshot(job_get(job_id))
+@op('仅取消指定作业')
+def job_cancel(job_id:str)->dict:
+    if job_get(job_id).get('speed_key'):
+        from app.speed import cancel_one
+        return cancel_one(job_id)
+    return cancel(job_id)
+@op('暂停批次后续派发、继续、取消或补算异常点。传 job_id 可指向单个工况')
+def study_control(study_id:str,action:Literal['pause','resume','cancel','retry'],job_id:str='',idempotency_key:str='')->dict:
+    from app.speed import control
+    return control(study_id,action,job_id,idempotency_key)
+@op('重试失败、取消或中断的作业，生成新作业')
+def job_retry(job_id:str,idempotency_key:str='')->dict:
+    j=job_get(job_id)
+    if j['stage'] not in ('failed','interrupted','cancelled'):raise ValueError('JOB_NOT_RETRYABLE')
+    if j.get('speed_key'):
+        from app.speed import retry
+        return retry(job_id,idempotency_key)
+    if j.get('vehicle_id') and not j.get('assembly_id'):
+        from app.vehicles import vehicle_solve
+        return vehicle_solve(j['vehicle_id'],idempotency_key,True)
+    prepare(j['revision_id'])
+    return queue(j['assembly_id'],j['revision_id'],j['mode'],j['compare_to'],idempotency_key,True)
+@op('获取末百步载荷和几何信息')
+def result_get(run_id:str=BASE)->dict:
+    if PG:
+        with sql() as c:r=c.execute("select diagnostics from run where id=%s and status='verified'",(run_id,)).fetchone()
+        if not r:raise ValueError('算例未发布')
+        return dict(values=res.values(run_id),summary=r[0])
+    return {'values':res.values(run_id),'summary':res.summary(run_id)}
+@op('获取网格、近壁和收敛检查')
+def result_quality(run_id:str=BASE)->dict:
+    m=res.summary(run_id)
+    return {**res.quality(run_id),'part_checks':m.get('part_checks',{}),'y_plus':m['y_plus']}
+@op('按迭代步数获取载荷序列，最多 200 步')
+def load_series(run_id:str=BASE,start:int=901,end:int=1000)->dict:
+    if not 1<=start<=end<=1000 or end-start>=200:raise ValueError('WINDOW_MAX_200')
+    if PG:
+        res.values(run_id)
+        with sql() as c:return {'rows':[r[0] for r in c.execute("select extra from load_step where run_id=%s and step between %s and %s order by step",(run_id,start,end))]}
+    res.summary(run_id)
+    return {'rows':[r for r in res.rows(run_id) if start<=r['Time']<=end]}
+@functools.lru_cache(3)
+def packed(tag):
+    if PG:
+        from app import objects
+        if re.fullmatch('car-[a-f0-9]{18}|gr86-zn8',tag):
+            from app.vehicles import lookup
+            lookup(tag)
+            return decode(objects.cache(DATA/'vehicles'/tag/'wall.json'))
+        res.values(tag)
+        with sql() as c:r=c.execute("select artifact_id from run_file where run_id=%s and role='scene.json'",(tag,)).fetchone()
+        if not r:raise ValueError('场景尚未发布')
+        try:return json.loads(objects.read(r[0]))
+        except Exception:
+            if objects.ready():raise
+    res.summary(tag)
+    p=res.path(tag);f=p/'Cayman.html'
+    res.checked(f,decode(p/'checksums.json')[f.name])
+    return json.loads(f.read_text(encoding='utf8').split('type="application/json">',1)[1].split('</script>',1)[0])
+@op('最近壁面压力顶点，返回坐标 m、Cp、表压 Pa 和距离 m')
+def surface_probe(x_m:float,y_m:float,z_m:float,run_id:str=BASE)->dict:
+    if PG:res.values(run_id)
+    w=packed(run_id)['wall']
+    p=list(struct.iter_unpack('<hhh',base64.b64decode(w['x'])))
+    i=min(range(len(p)),key=lambda j:math.dist(p[j],(x_m*1e4,y_m*1e4,z_m*1e4)))
+    xyz=[v/1e4 for v in p[i]];cp=struct.unpack_from('<f',base64.b64decode(w['cp']),i*4)[0]
+    return {'method':'nearest_vertex','xyz_m':xyz,'cp':cp,'pressure_Pa':cp*packed(run_id)['meta']['dynamic_pressure_Pa'],'distance_m':math.dist(xyz,[x_m,y_m,z_m])}
+@op('读取离指定位置最近的车底测站。局部流量为中央窗口内的纵向分量')
+def station_get(x_m:float=0,run_id:str=BASE)->dict:
+    data=result_get(run_id)['summary']['underbody']
+    i=min(range(len(data['stations'])),key=lambda j:abs(x_m-data['stations'][j]['x_m']))
+    return {'index':i,'width_m':data['width_m'],'height_m':data['height_m'],**data['stations'][i]}
+@op('三维流线的真实轨迹资源。可指定一条读取坐标与速度')
+def streamlines_get(run_id:str=BASE,underbody:bool=True,index:int=-1)->dict:
+    if PG:res.values(run_id)
+    lines=packed(run_id)['low' if underbody else 'lines']
+    if index>=len(lines):raise ValueError('TRACK_INDEX')
+    return dict(count=len(lines),resource='aero://runs/'+run_id+'/streamlines',xyz_speed=list(struct.iter_unpack('<ffff',base64.b64decode(lines[index]))) if index>=0 else [])
+@op('计算真实 B − A，校验工况并生成报告')
+def comparison_create(candidate:str,reference:str=BASE)->dict:return res.compare(reference,candidate)
+def comp_path(cid):
+    if not re.fullmatch(r'(?:cayman-[a-z0-9_]{8}|flow-[a-z0-9-]{6,40})--(?:cayman-[a-z0-9_]{8}|flow-[a-z0-9-]{6,40})',cid):raise ValueError('INVALID_COMPARISON')
+    return DATA/'comparisons'/cid
+@op('读取既有对比表')
+def comparison_get(comparison_id:str)->dict:
+    if PG:
+        with sql() as c:r=c.execute("select values_json from comparison where id=%s",(comparison_id,)).fetchone()
+        if not r:raise ValueError("对比不存在")
+        return r[0]
+    return decode(comp_path(comparison_id)/'compare.json')
+@op('从结构化结果解读净下压力、前后轴与风阻代价')
+def comparison_explain(comparison_id:str)->dict:
+    d=comparison_get(comparison_id)
+    return {k:d[k] for k in ['explanation','delta','status','proof']}
+@op('导出对比 HTML、CSV 或 JSON')
+def report_export(comparison_id:str,format:Literal['html','csv','json']='html')->dict:
+    name={'html':'report.html','csv':'loads.csv','json':'compare.json'}[format]
+    return {'url':f'/comparison/{comparison_id}/{name}','sha256':sha(comp_path(comparison_id)/name)}
+@op('列出归档、CSV、STL、数据和报告')
+def artifact_list(run_id:str=BASE)->dict:
+    res.summary(run_id)
+    if PG and res.imported(run_id):
+        from app import objects
+        objects.cache(res.path(run_id)/'checksums.json')
+    return {'items':list(decode(res.path(run_id)/'checksums.json'))}
+@op('获取受控文件引用')
+def artifact_get(name:str,run_id:str=BASE)->dict:
+    if name not in artifact_list(run_id)['items'] or Path(name).name!=name:raise ValueError('ARTIFACT_NOT_FOUND')
+    return dict(url=f'/artifact/{run_id}/{name}',sha256=decode(res.path(run_id)/'checksums.json')[name])
+@op('工作台帮助与单位')
+def help_get()->dict:return {'tools':list(OPS),'units':'mm · ° · m/s · N','tips':'原车为 A，选择一个版本修改。下压力为正向下，负值表示减载。图层有压力 Cp 和表面网格。'}

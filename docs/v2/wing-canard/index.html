@@ -1,0 +1,1030 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>前风刃与尾翼配合试算 · XunAeroTunnel</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fafaf9;color:#20262b;font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1180px,94%);margin:auto;padding:20px 0 58px}
+header,nav,.head,.foot,.key{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header{padding:0 0 13px;border-bottom:1px solid #222a2d;justify-content:space-between}
+b.brand{display:flex;align-items:center;gap:10px;letter-spacing:-.4px;font-size:18px}
+b.brand:before{content:"";background:repeating-linear-gradient(0deg,#c55419 0 3px,transparent 3px 6px);transform:skew(-34deg);display:inline-block;width:23px;height:16px;margin-left:4px}
+h1,h2,h3,p{margin:0}
+h1{margin:33px 0 6px;font-size:clamp(26px,4vw,41px);letter-spacing:-1.4px;line-height:1.35}
+h2{font-size:23px;letter-spacing:-.5px}
+small,.sub,.foot{font-size:13px;color:#59636c}
+a{color:#8c4314;text-underline-offset:4px}
+nav{padding:19px 0 0}
+button{color:#28323a;background:transparent;border:1px solid #c2c7c8;padding:8px 14px;font:inherit;cursor:pointer}
+button:hover{background:#f3ede6}
+button[aria-pressed=true]{background:#202a31;color:white;border-color:#202a31}
+.buttons{display:flex;flex-wrap:wrap;gap:3px}
+section{margin:28px 0 46px;border-top:2px solid #24323b;break-inside:avoid}
+.head{justify-content:space-between;padding:14px 0 10px}
+.summary{padding:18px 0;display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid #d4d7d7}
+.summary>div{padding-left:18px;border-left:1px solid #cdd3d4}
+.summary>div:first-child{padding-left:0;border:0}
+strong{font-weight:650}
+.big{font-size:clamp(23px,2.35vw,32px);line-height:1.3;font-weight:650;letter-spacing:-.8px}
+.big span{font-size:14px;letter-spacing:0;font-weight:450}
+.teal{color:#006c67}.warm{color:#a6400b}
+.take{padding:14px 0;font-size:16px;font-weight:550}
+.table{overflow-x:auto;background:white}
+table{border-collapse:collapse;width:100%;white-space:nowrap;min-width:650px}
+th,td{font-size:14px;text-align:right;padding:9px 15px;border-bottom:1px solid #dedfdf}
+td:first-child,th:first-child{text-align:left}
+th{font-weight:500;color:#515a64;background:#f0f1f0;font-size:13px}
+tr.delta{color:#16595e;background:#eaf4f1;font-weight:600}
+.key{margin:18px 0 6px;gap:19px}
+.key span:before{content:"";display:inline-block;width:10px;height:10px;background:var(--col);margin-right:6px}
+.charts{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid #d2d8d9;padding:5px 0 8px;gap:32px}
+.chart h3{font-size:14px;font-weight:600}
+.chart svg{display:block;width:100%;overflow:visible}
+details{padding:11px 0;border-bottom:1px solid #d4d7d7}
+summary{cursor:pointer;font-weight:550}
+details p{margin:12px 0}
+details .table{margin-top:11px}
+.note{font-size:14px;max-width:940px}
+.note p{margin:10px 0}
+.foot{justify-content:space-between;margin-top:18px;padding-top:13px;border-top:1px solid #b1babc}
+@media(max-width:760px){.charts{grid-template-columns:1fr;gap:4px}.chart svg{max-height:125px}.summary{grid-template-columns:repeat(2,1fr);gap:16px 0}.summary>div:nth-child(odd){border:0;padding-left:0}button{padding:7px 8px;font-size:14px}.head{gap:5px}h2{font-size:20px}.big{font-size:25px}nav{gap:6px}.key{font-size:13px;gap:12px}td,th{padding:7px 10px}}
+@media print{body{background:white}main{width:100%;padding:0}nav,.head a,header a,details{display:none}h1{font-size:28px}section{margin-bottom:25px}.charts{gap:18px}.summary{padding:9px 0}.big{font-size:24px}.table{overflow:visible}td,th{padding:6px;font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><b class="brand">XunAeroTunnel</b><small>OpenFOAM v2412　/　稳态 SST　/　试算</small><a href="loads.csv" download>载荷数据 CSV ↓</a></header>
+<h1>一对前风刃能补回多少前轴下压力？</h1>
+<p class="sub">108 km/h　·　零偏航　·　移动地面和旋转轮面　·　每组 1,000 步，末 100 步取均值</p>
+<nav aria-label="切换差值参照"><span>对比方案</span><div class="buttons">
+<button data-pair="CB" aria-pressed="true">C − B　加前风刃</button><button data-pair="CA" aria-pressed="false">C − A　整套改装</button><button data-pair="BA" aria-pressed="false">B − A　加尾翼</button>
+</div></nav>
+<p class="sub" style="padding-top:9px">下压力正值向下，负值表示升力。阻力差为正表示阻力增加。切换上方方案可查看不同阶段的增量。</p>
+<div id="report"></div>
+<div class="note">
+<h2>怎样解读这组数据</h2>
+<p><strong>前轴恢复比例</strong> 取（C 前轴 − B 前轴）÷（A 前轴 − B 前轴）。100% 表示回到原车前轴载荷，超过 100% 表示高于原车。原车前轴若有升力，恢复原车水平后仍可能有升力。</p>
+<p><strong>几何与工况</strong> 保留单翼版的翼面和支架，翼展 1400 mm、弦长 300 mm、几何攻角 6°、安装高度 345 mm、支架间距 800 mm，无端板。C 在此基础上增加左右各一片前风刃，弦长 245 mm、外伸 130 mm、安装高度 400 mm、角度 9°，按各自前杠定位。三组均不装后扩散器。</p>
+<p><strong>计算口径</strong> 从归档的整车力与绕地面轴距中点的俯仰力矩复算。D = −Fz，前轴 = D/2 − My/L，后轴 = D/2 + My/L。L 为轴距。阻力取 Fx，Cd = Fx/(540 Aref)。同车型使用相同原车参考面积。数值包含整个车身、轮面和改装件的流场变化。各项差值用未舍入值计算。</p>
+<p><strong>适用范围</strong> 各组通过求解所需的网格检查，扩展检查仍有凹单元，压力残差未达到项目目标。末段波动用于检查趋势，不能作为总误差界限。结果限于当前简化车体和工况，尚未完成网格独立性、实车或实体风洞验证，不能据此判定车辆操稳表现。</p>
+</div>
+<div class="foot"><span>报告可离线查看。三维链接需在本机工作台启动后打开。</span><a href="verified.json">查看核验数据 JSON ↗</a></div>
+</main>
+<script>
+const data=[
+  {
+    "name": "Toyota GR86 (ZN8)",
+    "job_id": "flow-15d8d05b19544c",
+    "runs": [
+      {
+        "tag": "flow-gr86-001",
+        "profile": "60c885e8abaa245137a1edef839aa0fcf869fce4c30d36138af59099de5eec71",
+        "archive_sha256": "561a4c1c26adb61e1c3245ce43f26d090a4ed812b56a2dd1c5fed9d618ebcbda",
+        "source": "276db7d1eb78ee603fbceb3684f33d7069fd5044d7376170b8a14554749bc07a",
+        "body": "dfbc16a3e2480a42f15d083693fb7052393b9069c3cc7cd5854348cea32b4af3",
+        "wheels": {
+          "fl": "cb8a000a0493460690cef215e9e1353580c95acd17be542715b217fc0ca8fbc4",
+          "fr": "12cc7e795d4b7c73ae973f089e2f483af8b2227c0d0168d899d289514311b7c8",
+          "rl": "c39af5cf368f33851c718e015bf74329a056a44dc02d4887b7bf9efaeee1d1ab",
+          "rr": "9376a3c9446c7742173c9700281deada9b62a104e55301c72ce74c54acfceb92"
+        },
+        "wing_sha256": null,
+        "area": 1.96245475,
+        "wheelbase": 2.575,
+        "variant": {},
+        "params": {},
+        "values": {
+          "front_down_N": 141.64852041993785,
+          "rear_down_N": -20.63432028553786,
+          "down_N": 121.0142001344,
+          "drag_N": 358.7649958504,
+          "Cd": 0.3385451929249249,
+          "Cl": -0.1141939046590803,
+          "pitch_Nm": -208.93915740830002
+        },
+        "sd": {
+          "front_down_N": 0.538236537050328,
+          "rear_down_N": 2.927046093371728,
+          "down_N": 2.911208966764166,
+          "drag_N": 0.647707376538188,
+          "Cd": 0.0006112029358640492,
+          "Cl": 0.0027471347893396965,
+          "pitch_Nm": 3.913546205522264
+        },
+        "drift": {
+          "front_down_N": 0.39020926296552716,
+          "rear_down_N": 3.829328325334462,
+          "down_N": 4.2195375882999855,
+          "drag_N": -0.8231778802000349,
+          "Cd": -0.0007767840159635941,
+          "Cl": -0.003981726710820657,
+          "pitch_Nm": 4.427865792799992
+        },
+        "previous": {
+          "front_down_N": 141.25831115697233,
+          "rear_down_N": -24.463648610872323,
+          "down_N": 116.79466254610001,
+          "drag_N": 359.58817373060003,
+          "Cd": 0.3393219769408885,
+          "Cl": -0.11021217794825965,
+          "pitch_Nm": -213.3670232011
+        },
+        "front_quarters": [
+          141.28924943084272,
+          141.84668463717088,
+          141.2017452779029,
+          142.25640233383493
+        ],
+        "cells": 1247447,
+        "concave": 35162,
+        "pressure": 0.0027448773435,
+        "failed_loads": [
+          "Cl",
+          "Cl(r)"
+        ],
+        "residual_pass": false,
+        "tracks": 123,
+        "wall_checks": {},
+        "solver_s": 640.672
+      },
+      {
+        "tag": "flow-36db9e0dc36e4e",
+        "profile": "60c885e8abaa245137a1edef839aa0fcf869fce4c30d36138af59099de5eec71",
+        "archive_sha256": "a90f96edaf88a1c4f102a5f4b483be01ac0658f43a2de62fa03444b1b66c49fc",
+        "source": "276db7d1eb78ee603fbceb3684f33d7069fd5044d7376170b8a14554749bc07a",
+        "body": "bcd6eedaf33254fc97498161c677f565cc4ab3ffa17628defeb4322abb11223e",
+        "wheels": {
+          "fl": "cb8a000a0493460690cef215e9e1353580c95acd17be542715b217fc0ca8fbc4",
+          "fr": "12cc7e795d4b7c73ae973f089e2f483af8b2227c0d0168d899d289514311b7c8",
+          "rl": "c39af5cf368f33851c718e015bf74329a056a44dc02d4887b7bf9efaeee1d1ab",
+          "rr": "9376a3c9446c7742173c9700281deada9b62a104e55301c72ce74c54acfceb92"
+        },
+        "wing_sha256": "8af20267bf6b98667c3a221362ea4ed9384d25ef7584b8c80dc96df9ecae4919",
+        "area": 1.96245475,
+        "wheelbase": 2.575,
+        "variant": {
+          "assembly_id": "asm-7ec55769c4c778f6",
+          "parameters": {
+            "rear_wing": {
+              "span_mm": 1400,
+              "chord_mm": 300,
+              "geometric_angle_deg": 6,
+              "height_mm": 345,
+              "offset_mm": 0,
+              "spacing_mm": 800,
+              "endplates": false
+            }
+          },
+          "version": "vehicle-parts-1",
+          "baseline": "flow-gr86-001",
+          "vehicle_id": "gr86-zn8",
+          "original_body": "dfbc16a3e2480a42f15d083693fb7052393b9069c3cc7cd5854348cea32b4af3",
+          "mounts": {
+            "rear_wing": {
+              "deck_x_m": 1.7677700581550597,
+              "rear_setback_m": 0.34973000860214243,
+              "anchors": [
+                [
+                  1.7677700581550597,
+                  -0.4,
+                  0.96046987095684
+                ],
+                [
+                  1.7677700581550597,
+                  0.4,
+                  0.960711828280771
+                ]
+              ],
+              "quarter_chord_m": [
+                1.7677700581550597,
+                0,
+                1.3370171904989794
+              ],
+              "span_m": 1.4,
+              "min_pad_gap_m": 0.29316277246598355
+            }
+          }
+        },
+        "params": {
+          "rear_wing": {
+            "span_mm": 1400,
+            "chord_mm": 300,
+            "geometric_angle_deg": 6,
+            "height_mm": 345,
+            "offset_mm": 0,
+            "spacing_mm": 800,
+            "endplates": false
+          }
+        },
+        "values": {
+          "front_down_N": 104.73654307984903,
+          "rear_down_N": 167.352620995251,
+          "down_N": 272.08916407510003,
+          "drag_N": 416.73629089319996,
+          "Cd": 0.39324925684245426,
+          "Cl": -0.2567543645840987,
+          "pitch_Nm": 80.61820031608
+        },
+        "sd": {
+          "front_down_N": 0.24547223276145322,
+          "rear_down_N": 2.617453803228916,
+          "down_N": 2.7536831681670386,
+          "drag_N": 0.8028070842140171,
+          "Cd": 0.0007575613071239043,
+          "Cl": 0.002598487060342872,
+          "pitch_Nm": 3.216140742303698
+        },
+        "drift": {
+          "front_down_N": 0.5342055952893219,
+          "rear_down_N": -4.278131475289285,
+          "down_N": -3.7439258799999493,
+          "drag_N": -0.8123886450000555,
+          "Cd": -0.0007666028562781646,
+          "Cl": 0.003532920223548619,
+          "pitch_Nm": -6.1958839783699915
+        },
+        "previous": {
+          "front_down_N": 104.2023374845597,
+          "rear_down_N": 171.63075247054027,
+          "down_N": 275.8330899551,
+          "drag_N": 417.5486795382,
+          "Cd": 0.39401585969873243,
+          "Cl": -0.26028728480764735,
+          "pitch_Nm": 86.81408429445
+        },
+        "front_quarters": [
+          104.75329624760194,
+          104.53661770613009,
+          104.8934398924932,
+          104.76281847317088
+        ],
+        "cells": 1258380,
+        "concave": 37313,
+        "pressure": 0.0021552895735,
+        "failed_loads": [
+          "Cl",
+          "Cl(r)"
+        ],
+        "residual_pass": false,
+        "tracks": 124,
+        "wall_checks": {
+          "minimum_m": 0.1299974869096858,
+          "rear_wing": {
+            "0": [
+              0.363921,
+              0.991091,
+              1.29416,
+              1.360995
+            ],
+            "support_0.4": 120,
+            "support_-0.4": 122,
+            "0.5935999999999999": [
+              0.21071,
+              0.877317,
+              1.29416,
+              1.360995
+            ],
+            "-0.5935999999999999": [
+              0.210329,
+              0.877613,
+              1.29416,
+              1.360995
+            ]
+          },
+          "wall_triangles": 139852
+        },
+        "solver_s": 731.564
+      },
+      {
+        "tag": "flow-15d8d05b19544c",
+        "profile": "60c885e8abaa245137a1edef839aa0fcf869fce4c30d36138af59099de5eec71",
+        "archive_sha256": "bb1183a4fa9c79cec08fcfb24b107d43b64ac76295760c200cd88f4981c60ce8",
+        "source": "276db7d1eb78ee603fbceb3684f33d7069fd5044d7376170b8a14554749bc07a",
+        "body": "e7309486ac4a19959763c68296b49208b926c3ba6007dad12ca1557c06e312fb",
+        "wheels": {
+          "fl": "cb8a000a0493460690cef215e9e1353580c95acd17be542715b217fc0ca8fbc4",
+          "fr": "12cc7e795d4b7c73ae973f089e2f483af8b2227c0d0168d899d289514311b7c8",
+          "rl": "c39af5cf368f33851c718e015bf74329a056a44dc02d4887b7bf9efaeee1d1ab",
+          "rr": "9376a3c9446c7742173c9700281deada9b62a104e55301c72ce74c54acfceb92"
+        },
+        "wing_sha256": "8af20267bf6b98667c3a221362ea4ed9384d25ef7584b8c80dc96df9ecae4919",
+        "area": 1.96245475,
+        "wheelbase": 2.575,
+        "variant": {
+          "assembly_id": "asm-9c46293c55386df3",
+          "parameters": {
+            "rear_wing": {
+              "span_mm": 1400,
+              "chord_mm": 300,
+              "geometric_angle_deg": 6,
+              "height_mm": 345,
+              "offset_mm": 0,
+              "spacing_mm": 800,
+              "endplates": false
+            },
+            "front_canard": {
+              "chord_mm": 245,
+              "extension_mm": 130,
+              "angle_deg": 9,
+              "height_mm": 400,
+              "count": 1,
+              "side": "both"
+            }
+          },
+          "version": "vehicle-parts-1",
+          "baseline": "flow-gr86-001",
+          "vehicle_id": "gr86-zn8",
+          "original_body": "dfbc16a3e2480a42f15d083693fb7052393b9069c3cc7cd5854348cea32b4af3",
+          "mounts": {
+            "rear_wing": {
+              "deck_x_m": 1.7677700581550597,
+              "rear_setback_m": 0.34973000860214243,
+              "anchors": [
+                [
+                  1.7677700581550597,
+                  -0.4,
+                  0.96046987095684
+                ],
+                [
+                  1.7677700581550597,
+                  0.4,
+                  0.960711828280771
+                ]
+              ],
+              "quarter_chord_m": [
+                1.7677700581550597,
+                0,
+                1.3370171904989794
+              ],
+              "span_m": 1.4,
+              "min_pad_gap_m": 0.29316277246598355
+            },
+            "front_canard": {
+              "test_points": [
+                [
+                  -1.814830029964447,
+                  -0.8789959131029104,
+                  0.4
+                ],
+                [
+                  -1.814830029964447,
+                  0.8791134825628758,
+                  0.4
+                ]
+              ],
+              "station_x_m": -1.814830029964447
+            }
+          }
+        },
+        "params": {
+          "rear_wing": {
+            "span_mm": 1400,
+            "chord_mm": 300,
+            "geometric_angle_deg": 6,
+            "height_mm": 345,
+            "offset_mm": 0,
+            "spacing_mm": 800,
+            "endplates": false
+          },
+          "front_canard": {
+            "chord_mm": 245,
+            "extension_mm": 130,
+            "angle_deg": 9,
+            "height_mm": 400,
+            "count": 1,
+            "side": "both"
+          }
+        },
+        "values": {
+          "front_down_N": 147.36233657659807,
+          "rear_down_N": 173.99125279940196,
+          "down_N": 321.353589376,
+          "drag_N": 425.7264946629,
+          "Cd": 0.40173277754500525,
+          "Cl": -0.30324227327289216,
+          "pitch_Nm": 34.28472963686
+        },
+        "sd": {
+          "front_down_N": 0.4264002760642747,
+          "rear_down_N": 4.135967709763009,
+          "down_N": 3.983450417023383,
+          "drag_N": 0.5093423589021367,
+          "Cd": 0.00048063609648044787,
+          "Cl": 0.003758945286012218,
+          "pitch_Nm": 5.5688229862418615
+        },
+        "drift": {
+          "front_down_N": 0.053158975861180124,
+          "rear_down_N": 1.2363484551388524,
+          "down_N": 1.289507431000004,
+          "drag_N": 0.5416516855000282,
+          "Cd": 0.0005111244867438969,
+          "Cl": -0.001216831483158598,
+          "pitch_Nm": 1.5233564545699991
+        },
+        "previous": {
+          "front_down_N": 147.3091776007369,
+          "rear_down_N": 172.7549043442631,
+          "down_N": 320.064081945,
+          "drag_N": 425.18484297739997,
+          "Cd": 0.40122165305826135,
+          "Cl": -0.30202544178973356,
+          "pitch_Nm": 32.76137318229
+        },
+        "front_quarters": [
+          147.48774488039805,
+          147.32419446870293,
+          147.21504843030874,
+          147.42235852698252
+        ],
+        "cells": 1258570,
+        "concave": 37476,
+        "pressure": 0.003201292163,
+        "failed_loads": [],
+        "residual_pass": false,
+        "tracks": 127,
+        "wall_checks": {
+          "minimum_m": 0.1299974869096858,
+          "rear_wing": {
+            "0": [
+              0.363921,
+              0.991091,
+              1.29416,
+              1.360995
+            ],
+            "support_0.4": 120,
+            "support_-0.4": 122,
+            "0.5935999999999999": [
+              0.21071,
+              0.877317,
+              1.29416,
+              1.360995
+            ],
+            "-0.5935999999999999": [
+              0.210329,
+              0.877512,
+              1.29416,
+              1.360995
+            ]
+          },
+          "front_canard": [
+            [
+              0.374083,
+              0.421494
+            ],
+            [
+              0.374083,
+              0.421494
+            ]
+          ],
+          "wall_triangles": 140312
+        },
+        "solver_s": 721.831
+      }
+    ],
+    "changes": {
+      "BA": {
+        "front_down_N": -36.911977340088825,
+        "rear_down_N": 187.98694128078884,
+        "down_N": 151.07496394070003,
+        "drag_N": 57.971295042799966,
+        "Cd": 0.054704063917529355,
+        "Cl": -0.14256045992501842,
+        "pitch_Nm": 289.55735772438004
+      },
+      "CB": {
+        "front_down_N": 42.62579349674904,
+        "rear_down_N": 6.638631804150975,
+        "down_N": 49.26442530089997,
+        "drag_N": 8.990203769700031,
+        "Cd": 0.008483520702550984,
+        "Cl": -0.04648790868879343,
+        "pitch_Nm": -46.33347067922001
+      },
+      "CA": {
+        "front_down_N": 5.713816156660215,
+        "rear_down_N": 194.62557308493982,
+        "down_N": 200.3393892416,
+        "drag_N": 66.9614988125,
+        "Cd": 0.06318758462008034,
+        "Cl": -0.18904836861381186,
+        "pitch_Nm": 243.22388704516
+      }
+    },
+    "loss": 36.911977340088825,
+    "gain": 42.62579349674904,
+    "recovery_pct": 115.47957212916533,
+    "previous_gain": 43.10684011617718,
+    "gain_blocks": [
+      42.734448632796116,
+      42.78757676257284,
+      42.321608537815536,
+      42.65954005381164
+    ],
+    "extra_kW": 0.2697061130910009
+  },
+  {
+    "name": "Porsche Cayman S (987.2)",
+    "job_id": "job-34083e63190648",
+    "runs": [
+      {
+        "tag": "cayman-qv8oi07i",
+        "profile": "32e2bc71300c7ec6a67f6b46c48b36c1ec5073a78a299b54b695e1c090279f4f",
+        "archive_sha256": "854017d5ea8eb116b625b339db87f8916397dc6ba4ad9ef0bef93d7e158fe99c",
+        "source": "409eb324e1f0d8afd8ee293211d3e6467a973061665f5400166b46cc58ad36d8",
+        "body": "18552cd0605ecc5d640656e7b5f3e6e6eb13aebce7d9f72217e46a3c8dbdaa07",
+        "wheels": {
+          "fl": "1d1d5cb6e02b88539368cfb61f40ee3cffdb1e8b07286c00ecf0a4b47b341dd2",
+          "fr": "dc6ba79b68281b7f62502ea237ee31f462982599d535ca0e0a960a38559e996d",
+          "rl": "d9cddaefea5d5619a8c9c1e397681fdfd824070956bd33be0256e3ce9a2e447f",
+          "rr": "a6e285dd8bf155d045fa3e22b26c31b8cb103db6b9993971fdf2c838ec869328"
+        },
+        "wing_sha256": null,
+        "area": 1.992355,
+        "wheelbase": 2.415,
+        "variant": {},
+        "params": {},
+        "values": {
+          "front_down_N": -85.99620064405516,
+          "rear_down_N": -258.12794545904484,
+          "down_N": -344.1241461031,
+          "drag_N": 302.91547686760003,
+          "Cd": 0.281553531771121,
+          "Cl": 0.3198561186274348,
+          "pitch_Nm": -207.84908186410001
+        },
+        "sd": {
+          "front_down_N": 0.6336170041064833,
+          "rear_down_N": 6.912539679114118,
+          "down_N": 6.439086502262985,
+          "drag_N": 0.6157372155543678,
+          "Cd": 0.0005723147244735308,
+          "Cl": 0.005984994774249553,
+          "pitch_Nm": 8.947527389404275
+        },
+        "drift": {
+          "front_down_N": 0.015593136119790074,
+          "rear_down_N": 2.9821139237802186,
+          "down_N": 2.9977070598999944,
+          "drag_N": 0.18904494460002752,
+          "Cd": 0.00017571327938081804,
+          "Cl": -0.0027863053372442215,
+          "pitch_Nm": 3.5820738510999774
+        },
+        "previous": {
+          "front_down_N": -86.01179378017495,
+          "rear_down_N": -261.11005938282506,
+          "down_N": -347.12185316299997,
+          "drag_N": 302.726431923,
+          "Cd": 0.2813778184917402,
+          "Cl": 0.322642423964679,
+          "pitch_Nm": -211.4311557152
+        },
+        "front_quarters": [
+          -85.97469137694287,
+          -85.63047374833373,
+          -86.15399254289522,
+          -86.22564490804888
+        ],
+        "cells": 1307938,
+        "concave": 32845,
+        "pressure": 0.0026597563635,
+        "failed_loads": [
+          "Cl",
+          "Cl(r)"
+        ],
+        "residual_pass": false,
+        "tracks": 126,
+        "wall_checks": {},
+        "solver_s": 724.466
+      },
+      {
+        "tag": "cayman-dpnz8f04",
+        "profile": "32e2bc71300c7ec6a67f6b46c48b36c1ec5073a78a299b54b695e1c090279f4f",
+        "archive_sha256": "fe1a28531f7383e7f31f22379c2ce0dfc347bc67d57789ad57f95530ac30db76",
+        "source": "409eb324e1f0d8afd8ee293211d3e6467a973061665f5400166b46cc58ad36d8",
+        "body": "837933e96397256447afa9cdeaa2e05be4d7ed50c84c2ee3f377515ff8f7a57c",
+        "wheels": {
+          "fl": "1d1d5cb6e02b88539368cfb61f40ee3cffdb1e8b07286c00ecf0a4b47b341dd2",
+          "fr": "dc6ba79b68281b7f62502ea237ee31f462982599d535ca0e0a960a38559e996d",
+          "rl": "d9cddaefea5d5619a8c9c1e397681fdfd824070956bd33be0256e3ce9a2e447f",
+          "rr": "a6e285dd8bf155d045fa3e22b26c31b8cb103db6b9993971fdf2c838ec869328"
+        },
+        "wing_sha256": "dfe14becfe444ba17cbc67773f68db0ef623ec4f3dbcc09efb2dff19fe91ef1f",
+        "area": 1.992355,
+        "wheelbase": 2.415,
+        "variant": {
+          "parameters": {
+            "rear_wing": {
+              "span_mm": 1400,
+              "chord_mm": 300,
+              "geometric_angle_deg": 6,
+              "height_mm": 345,
+              "offset_mm": 0,
+              "spacing_mm": 800,
+              "endplates": false
+            }
+          },
+          "version": "cayman-variant-1",
+          "assembly_id": "asm-15d867aedce35d2a",
+          "baseline": "cayman-qv8oi07i",
+          "original_body": "18552cd0605ecc5d640656e7b5f3e6e6eb13aebce7d9f72217e46a3c8dbdaa07",
+          "mounts": {
+            "rear_wing": {
+              "anchors": [
+                [
+                  1.77,
+                  -0.4,
+                  0.834359678440193
+                ],
+                [
+                  1.77,
+                  0.4,
+                  0.8344837952191819
+                ]
+              ],
+              "quarter_chord_m": [
+                1.77,
+                0,
+                1.1898198081817466
+              ],
+              "span_m": 1.4
+            }
+          }
+        },
+        "params": {
+          "rear_wing": {
+            "span_mm": 1400,
+            "chord_mm": 300,
+            "geometric_angle_deg": 6,
+            "height_mm": 345,
+            "offset_mm": 0,
+            "spacing_mm": 800,
+            "endplates": false
+          }
+        },
+        "values": {
+          "front_down_N": -114.49459172083219,
+          "rear_down_N": -56.117530204467805,
+          "down_N": -170.61212192530002,
+          "drag_N": 352.26987313570004,
+          "Cd": 0.327427399694313,
+          "Cl": 0.1585803603954821,
+          "pitch_Nm": 70.49030178101
+        },
+        "sd": {
+          "front_down_N": 0.5459227119959285,
+          "rear_down_N": 2.403384248602558,
+          "down_N": 2.7055273397332793,
+          "drag_N": 0.697462159203841,
+          "Cd": 0.0006482763318375638,
+          "Cl": 0.00251473046436046,
+          "pitch_Nm": 2.6533962076029645
+        },
+        "drift": {
+          "front_down_N": 0.08881386193623086,
+          "rear_down_N": 1.8327661788637641,
+          "down_N": 1.921580040799995,
+          "drag_N": 0.11082869780000237,
+          "Cd": 0.00010301293156056435,
+          "Cl": -0.0017860680235384785,
+          "pitch_Nm": 2.105822422690011
+        },
+        "previous": {
+          "front_down_N": -114.58340558276842,
+          "rear_down_N": -57.95029638333157,
+          "down_N": -172.5337019661,
+          "drag_N": 352.15904443790004,
+          "Cd": 0.32732438676275244,
+          "Cl": 0.16036642841902057,
+          "pitch_Nm": 68.38447935832
+        },
+        "front_quarters": [
+          -114.11437856348819,
+          -114.36124063275942,
+          -114.50970623174204,
+          -114.99304145533914
+        ],
+        "cells": 1317950,
+        "concave": 35264,
+        "pressure": 0.002314618186,
+        "failed_loads": [],
+        "residual_pass": false,
+        "tracks": 126,
+        "wall_checks": {
+          "minimum_m": 0.16403946162945163,
+          "wall_triangles": 121709,
+          "rear_wing": {
+            "0": [
+              0.248384,
+              0.837321,
+              1.146963,
+              1.213868
+            ],
+            "-0.5935999999999999": [
+              0.237812,
+              0.796638,
+              1.146963,
+              1.213868
+            ],
+            "0.5935999999999999": [
+              0.237779,
+              0.7965,
+              1.146963,
+              1.213868
+            ],
+            "support_-0.4": 110,
+            "support_0.4": 110
+          }
+        },
+        "solver_s": 840.624
+      },
+      {
+        "tag": "cayman-l_k0qul9",
+        "profile": "32e2bc71300c7ec6a67f6b46c48b36c1ec5073a78a299b54b695e1c090279f4f",
+        "archive_sha256": "ba19d6b899b4e578e89097716f4fde906afae1d2ceb05b9613d63e54f5998772",
+        "source": "409eb324e1f0d8afd8ee293211d3e6467a973061665f5400166b46cc58ad36d8",
+        "body": "998f02b0ed575be6a3ffef0559c20dd2ff86d09052ab89802b2a45cd906507f2",
+        "wheels": {
+          "fl": "1d1d5cb6e02b88539368cfb61f40ee3cffdb1e8b07286c00ecf0a4b47b341dd2",
+          "fr": "dc6ba79b68281b7f62502ea237ee31f462982599d535ca0e0a960a38559e996d",
+          "rl": "d9cddaefea5d5619a8c9c1e397681fdfd824070956bd33be0256e3ce9a2e447f",
+          "rr": "a6e285dd8bf155d045fa3e22b26c31b8cb103db6b9993971fdf2c838ec869328"
+        },
+        "wing_sha256": "dfe14becfe444ba17cbc67773f68db0ef623ec4f3dbcc09efb2dff19fe91ef1f",
+        "area": 1.992355,
+        "wheelbase": 2.415,
+        "variant": {
+          "parameters": {
+            "rear_wing": {
+              "span_mm": 1400,
+              "chord_mm": 300,
+              "geometric_angle_deg": 6,
+              "height_mm": 345,
+              "offset_mm": 0,
+              "spacing_mm": 800,
+              "endplates": false
+            },
+            "front_canard": {
+              "chord_mm": 245,
+              "extension_mm": 130,
+              "angle_deg": 9,
+              "height_mm": 400,
+              "count": 1,
+              "side": "both"
+            }
+          },
+          "version": "cayman-variant-1",
+          "assembly_id": "asm-77ffd3f8ef3b5915",
+          "baseline": "cayman-qv8oi07i",
+          "original_body": "18552cd0605ecc5d640656e7b5f3e6e6eb13aebce7d9f72217e46a3c8dbdaa07",
+          "mounts": {
+            "rear_wing": {
+              "anchors": [
+                [
+                  1.77,
+                  -0.4,
+                  0.834359678440193
+                ],
+                [
+                  1.77,
+                  0.4,
+                  0.8344837952191819
+                ]
+              ],
+              "quarter_chord_m": [
+                1.77,
+                0,
+                1.1898198081817466
+              ],
+              "span_m": 1.4
+            },
+            "front_canard": {
+              "test_points": [
+                [
+                  -1.891,
+                  0.834,
+                  0.4
+                ],
+                [
+                  -1.891,
+                  -0.834,
+                  0.4
+                ]
+              ]
+            }
+          }
+        },
+        "params": {
+          "rear_wing": {
+            "span_mm": 1400,
+            "chord_mm": 300,
+            "geometric_angle_deg": 6,
+            "height_mm": 345,
+            "offset_mm": 0,
+            "spacing_mm": 800,
+            "endplates": false
+          },
+          "front_canard": {
+            "chord_mm": 245,
+            "extension_mm": 130,
+            "angle_deg": 9,
+            "height_mm": 400,
+            "count": 1,
+            "side": "both"
+          }
+        },
+        "values": {
+          "front_down_N": -95.64821298938612,
+          "rear_down_N": -66.20420704361386,
+          "down_N": -161.852420033,
+          "drag_N": 352.7173869251,
+          "Cd": 0.32784335430061035,
+          "Cl": 0.15043840267663883,
+          "pitch_Nm": 35.55363717952
+        },
+        "sd": {
+          "front_down_N": 0.39221888972181485,
+          "rear_down_N": 2.064132418347359,
+          "down_N": 1.8481028385908476,
+          "drag_N": 0.3280381922254344,
+          "Cd": 0.00030490456457348214,
+          "Cl": 0.001717772517476617,
+          "pitch_Nm": 2.809474577898201
+        },
+        "drift": {
+          "front_down_N": -0.8347344126538161,
+          "rear_down_N": -0.4057228445461618,
+          "down_N": -1.240457257199978,
+          "drag_N": 0.5290361557000551,
+          "Cd": 0.0004917279222978466,
+          "Cl": 0.0011529787958917126,
+          "pitch_Nm": 0.5180314684900011
+        },
+        "previous": {
+          "front_down_N": -94.81347857673231,
+          "rear_down_N": -65.7984841990677,
+          "down_N": -160.6119627758,
+          "drag_N": 352.18835076939996,
+          "Cd": 0.3273516263783125,
+          "Cl": 0.14928542388074711,
+          "pitch_Nm": 35.03560571103
+        },
+        "front_quarters": [
+          -95.29096033699254,
+          -95.92557850364017,
+          -95.38524383404223,
+          -95.99106928286956
+        ],
+        "cells": 1318025,
+        "concave": 35246,
+        "pressure": 0.001787929284,
+        "failed_loads": [],
+        "residual_pass": false,
+        "tracks": 127,
+        "wall_checks": {
+          "minimum_m": 0.16403946162945163,
+          "wall_triangles": 122157,
+          "rear_wing": {
+            "0": [
+              0.248384,
+              0.837321,
+              1.146963,
+              1.213868
+            ],
+            "-0.5935999999999999": [
+              0.237813,
+              0.796638,
+              1.146963,
+              1.213868
+            ],
+            "0.5935999999999999": [
+              0.237779,
+              0.7965,
+              1.146963,
+              1.213868
+            ],
+            "support_-0.4": 110,
+            "support_0.4": 110
+          },
+          "front_canard": [
+            [
+              0.374088,
+              0.421494
+            ],
+            [
+              0.374088,
+              0.421494
+            ]
+          ]
+        },
+        "solver_s": 823.457
+      }
+    ],
+    "changes": {
+      "BA": {
+        "front_down_N": -28.498391076777025,
+        "rear_down_N": 202.01041525457703,
+        "down_N": 173.51202417779996,
+        "drag_N": 49.354396268100004,
+        "Cd": 0.04587386792319198,
+        "Cl": -0.1612757582319527,
+        "pitch_Nm": 278.33938364511005
+      },
+      "CB": {
+        "front_down_N": 18.846378731446066,
+        "rear_down_N": -10.086676839146058,
+        "down_N": 8.75970189230003,
+        "drag_N": 0.4475137893999772,
+        "Cd": 0.0004159546062973418,
+        "Cl": -0.008141957718843268,
+        "pitch_Nm": -34.93666460149
+      },
+      "CA": {
+        "front_down_N": -9.65201234533096,
+        "rear_down_N": 191.923738415431,
+        "down_N": 182.2717260701,
+        "drag_N": 49.80191005749998,
+        "Cd": 0.04628982252948932,
+        "Cl": -0.16941771595079597,
+        "pitch_Nm": 243.40271904362
+      }
+    },
+    "loss": 28.498391076777025,
+    "gain": 18.846378731446066,
+    "recovery_pct": 66.1313780159461,
+    "previous_gain": 19.769927006036113,
+    "gain_blocks": [
+      18.823418226495647,
+      18.43566212911925,
+      19.124462397699816,
+      19.00197217246958
+    ],
+    "extra_kW": 0.013425413681999315
+  }
+];
+const labels=['A 原车','B 单尾翼','C 尾翼 + 前风刃'];
+const colors=['#75808c','#bb5b1d','#0c7776'];
+const fmt=(x,n=2)=>x.toFixed(n);
+const signed=(x,n=2)=>(x>0?'+':'')+fmt(x,n);
+const metrics=['front_down_N','rear_down_N','down_N','drag_N','Cd','Cl'];
+const names=['前轴下压力','后轴下压力','总下压力','阻力','Cd','Cl'];
+const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+function chart(car,k){
+ const values=car.runs.map(r=>r.values[k]);
+ const min=Math.min(0,...values),max=Math.max(0,...values),scale=200/(max-min||1),zero=5-min*scale;
+ const blocks=values.map((value,i)=>{
+  const x=Math.min(zero,zero+value*scale),w=Math.abs(value)*scale,y=6+i*29;
+  return `<rect x="${x}" y="${y}" width="${w}" height="16" fill="${colors[i]}"><title>${labels[i]}　${fmt(value)} N</title></rect><text x="276" text-anchor="end" y="${y+13}">${fmt(value)}</text>`;
+ }).join('');
+ return `<div class="chart"><h3>${names[metrics.indexOf(k)]} / N</h3><svg viewBox="0 0 282 92" font-size="13" fill="#263438" role="img" aria-label="${names[metrics.indexOf(k)]}三组比较"><path d="M${zero} 1 V87" stroke="#222"/>${blocks}</svg></div>`
+}
+function row(label,v,delta=false){
+ return '<tr class="'+(delta?'delta':'')+'"><td>'+label+'</td>'+metrics.map(k=>'<td>'+(delta?signed:fmt)(v[k],k.length===2?5:2)+'</td>').join('')+'</tr>'
+}
+function detail(car){
+ const rows=car.runs.map((r,i)=>`<tr><td>${labels[i][0]} · ${esc(r.tag)}</td><td>${r.cells.toLocaleString('en-US')}</td><td>${r.concave.toLocaleString('en-US')}</td><td>${r.pressure.toExponential(3)}</td><td>${fmt(r.sd.front_down_N)} / ${signed(r.drift.front_down_N)}</td><td>${fmt(r.sd.rear_down_N)} / ${signed(r.drift.rear_down_N)}</td><td>${fmt(r.sd.drag_N)} / ${signed(r.drift.drag_N)}</td><td>${r.failed_loads.join('、')||'无'}</td></tr>`).join('');
+ const a=car.runs[0],c=car.runs[2];
+ return `<details><summary>检查载荷波动、网格和原始算例</summary>
+ <p>轴距 ${a.wheelbase} m，参考面积 ${a.area} m²，前风刃的两个壁面截面已核验。组合版车底流线共 ${c.tracks} 条。</p>
+ <div class="table"><table><thead><tr><th>算例</th><th>体单元</th><th>凹单元</th><th>压力残差中位数</th><th>前轴 σ / 漂移</th><th>后轴 σ / 漂移</th><th>阻力 σ / 漂移</th><th>未达载荷阈值</th></tr></thead><tbody>${rows}</tbody></table></div>
+ <p>σ 为末 100 步样本标准差，漂移为末 100 步均值减去此前 100 步均值，单位均为 N。在上一个窗口（801–900 步）中，C − B 的前轴变化为 ${signed(car.previous_gain)} N。将末 100 步按顺序分为 4 段，每段 25 步，前轴变化依次为 ${car.gain_blocks.map(v=>signed(v)).join('、')} N。这些迭代段用于检验结论对统计窗口的敏感性。</p>
+ </details>`
+}
+function render(pair){
+ const [i,j]=pair.split('').map(ch=>'ABC'.indexOf(ch));
+ const caption=pair[0]+' − '+pair[1];
+ document.querySelector('#report').innerHTML=data.map(car=>{
+    const d=car.changes[pair],front=car.runs[2].values.front_down_N;
+    const summary=['front_down_N','rear_down_N','drag_N'].map(k=>`<div><small>${caption}　${names[metrics.indexOf(k)]}</small><div class="big ${(k==='drag_N'?d[k]<0:d[k]>0)?'teal':'warm'}">${signed(d[k])} <span>N</span></div></div>`).join('');
+    const lead=car.gain>0?'加装前风刃后，前轴追回 '+fmt(car.gain)+' N':'加装前风刃后，前轴变化 '+signed(car.gain)+' N';
+    const gap=car.changes.CA.front_down_N;
+    const tail='，'+(gap<0?'比原车少 ':'比原车多 ')+fmt(Math.abs(gap))+' N。组合版前轴'+(front<0?'仍有 '+fmt(-front)+' N 升力':'有 '+fmt(front)+' N 下压力')+'。';
+    const drag=car.changes.CB.drag_N;
+    const fluctuates=Math.abs(drag)<=Math.max(...car.runs.slice(1).flatMap(r=>[r.sd.drag_N,Math.abs(r.drift.drag_N)]));
+    const cost=fluctuates?'阻力均值变化 '+signed(drag)+' N，未超过单翼版的末段波动，风阻增减方向尚不明确。':'阻力均值变化 '+signed(drag)+' N，在 108 km/h 下对应的气动功率变化为 '+signed(car.extra_kW)+' kW。';
+    const axle=car.changes.CB.rear_down_N;
+    const back=car.runs[2].values.rear_down_N<0?'后轴升力'+(axle<0?'增加':'减少'):'后轴下压力'+(axle>0?'增加':'减少');
+    const url='http://127.0.0.1:18762/?run='+encodeURIComponent(car.runs[i].tag)+'&amp;reference='+encodeURIComponent(car.runs[j].tag)+'&amp;split=1';
+    return `<section><div class="head"><h2>${esc(car.name)}</h2><a href="${url}" target="_blank" rel="noopener">三维分屏 · ${pair[1]} 与 ${pair[0]} ↗</a></div>
+    <div class="summary">${summary}<div><small>前风刃追回单翼前轴损失</small><div class="big">${fmt(car.recovery_pct,1)}<span> %</span></div></div></div>
+    <p class="take">${lead+tail} 相对单翼版，${back} ${fmt(Math.abs(axle))} N。${cost}</p>
+    <div class="table"><table><thead><tr><th>方案</th>${names.map((name,k)=>'<th>'+name+(k<4?' / N':'')+'</th>').join('')}</tr></thead>
+    <tbody>${car.runs.map((r,i)=>row(labels[i],r.values)).join('')}${row(caption,d,true)}</tbody></table></div>
+    <div class="key">${labels.map((l,k)=>'<span style="--col:'+colors[k]+'">'+l+'</span>').join('')}<small>各图独立标尺，黑线为零</small></div>
+    <div class="charts">${['front_down_N','rear_down_N','drag_N'].map(k=>chart(car,k)).join('')}</div>
+    ${detail(car)}</section>`
+ }).join('');
+}
+document.querySelectorAll('[data-pair]').forEach(el=>el.onclick=()=>{
+ const open=[...document.querySelectorAll('details')].map(d=>d.open);
+ document.querySelectorAll('[data-pair]').forEach(b=>b.setAttribute('aria-pressed',b===el));
+ render(el.dataset.pair);
+ document.querySelectorAll('details').forEach((d,i)=>d.open=open[i]);
+});
+render('CB');
+</script>
+</body></html>
