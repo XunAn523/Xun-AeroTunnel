@@ -1,0 +1,32 @@
+"""Isolated mechanical checks. Never publish a design, mesh or solver task."""
+import json
+import sys
+import tempfile
+from pathlib import Path
+from app.spec import DATA, ROOT, BASE, decode, fitted_id, normalize
+
+def validate(vid,parts):
+    from app import geometry,fit_geometry
+    src=ROOT/'work/underbody' if vid=='cayman-987-2' else DATA/'vehicles'/vid
+    g=decode(src/'geometry.json')
+    with tempfile.TemporaryDirectory(prefix='xa-fit-') as temp:
+        # This command runs in a dedicated scientific process, separate from the workbench.
+        geometry.ASSEMBLIES=fit_geometry.ASSEMBLIES=Path(temp)
+        if vid=='cayman-987-2':
+            folder=geometry.assemble(parts)
+        else:
+            parent='geometry-'+g['stl_sha256']['body'][:14]
+            folder=Path(temp)/fitted_id(vid,g['stl_sha256']['body'],parts,parent)
+            fit_geometry.fit(src,folder,vid,parent,parts)
+        checked=decode(folder/'checks.json')
+        installed=decode(folder/'geometry.json')['variant']['mounts']
+        return dict(valid=True,mounts=installed,checks=checked['parts'],
+                    body=g['stl_sha256']['body'],result_body=checked['final_body'])
+
+if __name__=='__main__':
+    req=json.load(sys.stdin)
+    try:
+        result=validate(req['vehicle_id'],normalize(req['parts']))
+    except ValueError as exc:
+        result=dict(valid=False,error=str(exc)[:380])
+    print(json.dumps(result,ensure_ascii=False,allow_nan=False))

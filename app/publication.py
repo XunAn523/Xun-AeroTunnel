@@ -103,7 +103,7 @@ def catalog():
 def metrics(tag):
     if tag.startswith('flow-'):
         with sql() as c:
-            if c.execute("select 1 from run where id=%s and profile_id='road-speed-v1' and status='verified'",(tag,)).fetchone():
+            if c.execute("select 1 from run where id=%s and profile_id='road-speed-v1' and id in (select id from case_catalog)",(tag,)).fetchone():
                 from app.speed import point_values
                 v=point_values(c,tag)['values']
                 return dict(v,lift_N=-v['down_N'])

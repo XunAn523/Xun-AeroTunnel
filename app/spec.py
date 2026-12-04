@@ -9,16 +9,29 @@ ASSEMBLIES=DATA/'assemblies'
 RESULTS=ROOT/'results'
 VERSION='cayman-variant-1'
 BODY='18552cd0605ecc5d640656e7b5f3e6e6eb13aebce7d9f72217e46a3c8dbdaa07'
-TEMPLATES={
- 'rear_wing':{'name':'尾翼','mount':'rear_deck','fields':{
- 'span_mm':[1400,1150,1650],'chord_mm':[300,260,340],'geometric_angle_deg':[6,-6,16],
- 'height_mm':[345,245,420],'offset_mm':[0,-70,65],'spacing_mm':[800,560,950],'endplates':[False]}},
- 'rear_diffuser':{'name':'后扩散器','mount':'rear_floor','fields':{
- 'length_mm':[460,380,480],'width_mm':[1060,820,1120],'angle_deg':[12,9,17],'fins':[2,0,4]}},
- 'front_canard':{'name':'前风刃','mount':'front_bumper','fields':{
- 'chord_mm':[245,200,270],'extension_mm':[130,110,180],'angle_deg':[9,0,20],
- 'position_x_mm':[-1891,-1915,-1865],'height_mm':[400,310,440],'count':[1,1,2],'side':['both','left','right']}}
-}
+TEMPLATES=json.loads((ROOT/'app/parts.json').read_text(encoding='utf8'))
+for _key,_part in TEMPLATES.items():
+    if set(_part['fields'])!=set(_part['parameters']) or not set(_part['axes'])<=_part['fields'].keys():
+        raise ValueError('无效零件定义 '+_key)
+
+def instances(parts,disabled=()):
+    return [dict(id=TEMPLATES[k]['mount']+'/'+k,template=k,version=TEMPLATES[k]['version'],
+                 mount=TEMPLATES[k]['mount'],parameters=q,enabled=k not in disabled)
+            for k,q in normalize(parts).items()]
+
+def from_instances(items):
+    parts={};off=[];ids=set();zones=set()
+    for x in items:
+        k=x.get('template');t=TEMPLATES.get(k)
+        if not t or x.get('version')!=t['version'] or x.get('mount')!=t['mount']:
+            raise ValueError('模板版本或安装区不兼容')
+        if not isinstance(x.get('id'),str) or not x['id'] or x['id'] in ids or t['mount'] in zones:
+            raise ValueError('零件编号重复或安装区冲突')
+        if type(x.get('enabled'))!=bool:raise ValueError('启用状态无效')
+        ids.add(x['id']);zones.add(t['mount']);parts[k]=x.get('parameters')
+        if not x['enabled']:off.append(k)
+    return normalize(parts),off
+
 def decode(path):return json.loads(path.read_text(encoding='utf8'))
 def publish(path,data):
     tmp=path.with_name(path.name+'.tmp-'+uuid.uuid4().hex)
@@ -70,7 +83,7 @@ def normalize(parts):
             elif isinstance(b[0],str):valid=v in b
             else:
                 valid=type(v) in (float,int) and math.isfinite(v) and b[1]<=v<=b[2]
-                if name in ('fins','count'):valid=valid and int(v)==v
+                if TEMPLATES[k]['parameters'][name]['integer']:valid=valid and int(v)==v
                 if valid:v=round(float(v),4) if float(v)%1 else int(v)
             if not valid:raise ValueError(f'{name}={v} 超出当前模板范围 {b[1:] or ["true","false"]}')
             if name=='position_x_mm' and v==-1891:continue  # Original v1 station is implicit in existing manifests.

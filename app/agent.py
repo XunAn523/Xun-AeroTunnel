@@ -5,7 +5,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 import httpx,contextlib
 
-ALIASES={'rear_wing':r'尾翼|后翼|rear[ _-]?wing|spoiler','rear_diffuser':r'扩散器|扩散板|尾部扩散|后扰流底板|diffuser','front_canard':r'风刃|风刀|前杠小翼|前翼片|前包围小翼|鸭翼|canard'}
+ALIASES={k:t['aliases'] for k,t in TEMPLATES.items()}
 FIELD={'span_mm':'翼展|展长','chord_mm':'弦长','height_mm':'安装高度|高度','offset_mm':'偏移','spacing_mm':'支架间距|支座间距',
        'geometric_angle_deg':'几何攻角|攻角|迎角|角度','length_mm':'长度','width_mm':'宽度','position_x_mm':'纵向位置|安装位置|位置x','entry_x_mm':'入口位置|入口x','exit_height_mm':'出口高度|出口离地',
        'angle_deg':'上扬角|坡度|角度|攻角|倾角','extension_mm':'外伸量|外伸','fins':'导流片数量|导流片','count':'每侧数量|数量'}
@@ -147,7 +147,7 @@ def plan_preview(text:str,revision_id:str='')->dict:
 def resolve_run(rid):
     if not rid:return None
     asm=get('revision',rid)['assembly_id']
-    return next((r['run_id'] for r in case_list()['items'] if r['assembly_id']==asm),None)
+    return next((r['run_id'] for r in case_list()['items'] if r['assembly_id']==asm and r.get('profile_id')!='road-speed-v1'),None)
 async def execute(c,plan,call,turn,view_id):
     base=c.get("baseline") or BASE
     action=plan['action'];rid=c['active_revision_id'];tag=resolve_run(rid) if rid else c['run_id']
@@ -182,7 +182,7 @@ async def execute(c,plan,call,turn,view_id):
         await call('view_set_mode',mode=plan['mode'],view_id=view_id)
         return '已切换图层。'
     if action=='compare' and plan.get('rank'):
-        items=(await call('case_list',vehicle_id=c.get('vehicle_id') or 'cayman-987-2'))['items']
+        items=[r for r in (await call('case_list',vehicle_id=c.get('vehicle_id') or 'cayman-987-2'))['items'] if r.get('profile_id')!='road-speed-v1']
         if len(items)<2:return '暂无已求解的改装方案。'
         rows=[]
         for r in items:

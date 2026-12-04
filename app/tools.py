@@ -31,7 +31,7 @@ def op(desc):
         return fn
     return register
 Project=str
-Kind=Literal['rear_wing','rear_diffuser','front_canard']
+Kind=Literal[tuple(TEMPLATES)]
 Mode=Literal['solve','mesh']
 @op('查看工作台默认项目、支持的车型和工具')
 def project_get()->dict:
@@ -50,8 +50,8 @@ def baseline_get(vehicle_id:str='cayman-987-2')->dict:
 @op('列出可比较的已完成算例')
 def case_list(vehicle_id:str='')->dict:
     if PG:
-        from app.vehicles import vehicle_list
-        return {'items':[r for v in vehicle_list()['items'] if not vehicle_id or v['vehicle_id']==vehicle_id for r in v['runs']]}
+        from app.fleet import directory
+        return {'items':directory([vehicle_id] if vehicle_id else None)}
     return {'items':res.runs()}
 @op('复核文件、归档、工况及基线一致性')
 def case_verify(run_id:str=BASE)->dict:
@@ -156,6 +156,9 @@ def job_list()->dict:
             for payload,stage,step,name in c.execute("""select j.payload,j.stage,j.step,v.name from job j join vehicle v on v.id=j.vehicle_id
                 where j.state='running' and not exists(select 1 from record r where r.kind='job' and r.id=j.id)"""):
                 jobs.insert(0,dict(payload,stage=stage,step=step,name=name,mode='solve'))
+        dependencies={d['job_id']:d for d in all_of('pending_fit')}
+        for j in jobs:
+            if j['job_id'] in dependencies:j['followup']=dependencies[j['job_id']]
     return {'items':jobs}
 @op('按游标读取任务日志。cursor=-1 从末尾读取')
 def job_log(job_id:str,cursor:int=-1,stage:str='')->dict:
@@ -173,16 +176,67 @@ def dataset_get()->dict:
     return status()
 
 if PG:
+    @op('跨车型迁移零件设计，重新求安装点，临时校验实体、轮胎和离地间隙。不建网、不排队、不保存修订')
+    def assembly_transfer(vehicle_id:str,source_run:str='',parts:dict|None=None,disabled:list[str]|None=None,items:list[dict]|None=None)->dict:
+        from app.vehicles import restore,lookup
+        from app.fleet import directory
+        if sum([bool(source_run),parts is not None,items is not None])!=1:raise ValueError('请选择一个来源方案、草稿或零件实例列表')
+        if items is not None:
+            if disabled:raise ValueError('实例已包含启用状态')
+            parts,disabled=from_instances(items)
+        if source_run:
+            rows=directory(run_ids=[source_run])
+            if not rows:raise ValueError('来源算例不存在或尚未发布')
+            parts=rows[0]['parameters']
+        cfg=normalize(parts)
+        if set(disabled or [])-cfg.keys():raise ValueError('无效的停用件')
+        enabled={k:v for k,v in cfg.items() if k not in (disabled or [])}
+        if not enabled:raise ValueError('请选择至少一个启用的零件')
+        car=lookup(vehicle_id)
+        if vehicle_id!='cayman-987-2':restore(vehicle_id)
+        out=run_py('app.refit',payload=pack(dict(vehicle_id=vehicle_id,parts=enabled)))
+        result=json.loads(out.strip().splitlines()[-1])
+        return dict(vehicle_id=vehicle_id,name=car['name'],source_run=source_run,parts=cfg,
+                    instances=items if items is not None else instances(cfg,disabled or []),
+                    disabled=disabled or [],engineering_release=False,**result)
+
+    @op('检查自包含车模尺寸方向和轮位。上传后只读试配，尚未登记车型')
+    def vehicle_calibrate(artifact_id:str,spec:dict)->dict:
+        from app import objects
+        import tempfile
+        h,name,kind,size=objects.info(artifact_id)
+        ext=Path(name).suffix.lower()
+        if kind!='vehicle_upload' or size>104857600 or ext not in ('.glb','.obj','.stl'):raise ValueError('请上传有效单文件车模')
+        from app.vehicles import VehicleSpec
+        opt=VehicleSpec.model_validate(dict(spec,front='-X',up='+Z')).model_dump(exclude_none=True)
+        with tempfile.TemporaryDirectory() as temp:
+            src=Path(temp)/('vehicle'+ext)
+            src.write_bytes(objects.read(artifact_id))
+            out=run_py('app.orientation',str(src),payload=pack(opt))
+        return json.loads(out.strip().splitlines()[-1])
+
+    @op('只读多车型多方案多速度对比。默认全部已发布记录。schemes 按车型传方案编号列表，references 按车型传参照编号，stock 为原车。缺失不补算')
+    def fleet_matrix(vehicle_ids:list[str]|None=None,speeds_kmh:list[float]|None=None,schemes:dict[str,list[str]]|None=None,
+                     references:dict[str,str]|None=None,pins:list[str]|None=None,preview_budget:bool=False)->dict:
+        from app.fleet import matrix
+        return matrix(vehicle_ids,speeds_kmh,schemes,references,pins,preview_budget)
+
     @op('查看 P6 训练批次、合格数据和按车型分组验证。指定 tag 可查原始警告及复算日志')
     def training_get(tag:str='')->dict:
         from app.campaign import status
         return status(tag)
 
-    @op('提交低优先级数值复算和改装采样，默认包含所选车型全部历史零偏航工况。vehicles 为空值时覆盖所有车型')
-    def training_submit(vehicles:list[str]|None=None,kind:Literal['rear_wing','wing_lhs','front_canard','rear_diffuser','combined']='rear_wing',
+    @op('只读预检明确选中的车型与训练预算，返回计划编号，不提交任务')
+    def training_plan(vehicles:list[str],kind:Literal['rear_wing','wing_lhs','front_canard','rear_diffuser','combined']='rear_wing',
                         count:int=4,seed:int=86,speeds:list[float]|None=None,include_history:bool=True)->dict:
         from app.campaign import create
-        return create(vehicles,kind,count,seed,speeds,include_history)
+        return create(vehicles,kind,count,seed,speeds,include_history,preview=True)
+
+    @op('按预检编号和明确车型提交一次固定范围批次，不自动补点')
+    def training_submit(plan_id:str,vehicles:list[str],kind:Literal['rear_wing','wing_lhs','front_canard','rear_diffuser','combined']='rear_wing',
+                        count:int=4,seed:int=86,speeds:list[float]|None=None,include_history:bool=True)->dict:
+        from app.campaign import create
+        return create(vehicles,kind,count,seed,speeds,include_history,plan_id=plan_id)
 
     @op('在本阶段完成后暂停、恢复或取消训练批次，不终止求解器')
     def training_control(action:Literal['pause','resume','cancel'])->dict:
@@ -190,9 +244,9 @@ if PG:
         return {'state':control(action)}
 
     @op('只在验证达标且参数位于插值区间时估计风阻和前后轴下压力，属于代理模型估计，非 CFD 实测')
-    def surrogate_predict(vehicle_id:str,parts:dict,speed_kmh:float)->dict:
+    def surrogate_predict(vehicle_id:str,parts:dict,speed_kmh:float,version:str='')->dict:
         from app.surrogate import predict
-        return predict(vehicle_id,parts,speed_kmh)
+        return predict(vehicle_id,parts,speed_kmh,version)
 
 @op('预检零偏航车速序列，返回复用、共享和新算点数')
 def study_plan(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',backend:Literal['auto','cpu','petsc','ogl']='auto')->dict:
@@ -239,7 +293,7 @@ def job_retry(job_id:str,idempotency_key:str='')->dict:
 @op('获取末百步载荷和几何信息')
 def result_get(run_id:str=BASE)->dict:
     if PG:
-        with sql() as c:r=c.execute("select diagnostics from run where id=%s and status='verified'",(run_id,)).fetchone()
+        with sql() as c:r=c.execute("select diagnostics from run where id=%s and id in (select id from case_catalog)",(run_id,)).fetchone()
         if not r:raise ValueError('算例未发布')
         return dict(values=res.values(run_id),summary=r[0])
     return {'values':res.values(run_id),'summary':res.summary(run_id)}

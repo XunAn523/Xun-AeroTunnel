@@ -69,7 +69,9 @@ def audit(loc):
     for number,(k,info) in enumerate(variant['mounts'].items(),1):
         print('Wall check',number,'/',len(variant['mounts']),k,flush=True)
         q=variant['parameters'][k]
-        if k=='rear_wing':
+        from app.spec import TEMPLATES
+        mesh=TEMPLATES[k]['mesh']
+        if mesh=='wing':
             x,_,z=info['quarter_chord_m']
             w={}
             for y in [0,-info['span_m']*.424,info['span_m']*.424]:
@@ -84,13 +86,13 @@ def audit(loc):
                 for sign in [-1,1]:
                     need(np.any((pts[:,1]*sign>info['span_m']/2-.05)&(pts[:,2]>z+.052)&(pts[:,0]>x-.07)),'端板')
             record[k]=w
-        elif k=='front_canard':
+        elif mesh=='canards':
             record[k]=[]
             for x,y,z in info['test_points']:
                 hits=ray(x,y)
                 need(sum(abs(v-z)<.065 for v in hits)>=2,'前风刃 '+str([x,y,z,hits]))
                 record[k].append(hits)
-        elif k=='rear_diffuser':
+        elif mesh=='diffuser':
             x0,x1=info['ramp_x'];y=info['sample_y']
             ramp=[]
             for x in np.linspace(x0+.035,x1-.045,6):
@@ -102,6 +104,7 @@ def audit(loc):
                 hits=ray(x0+.115,fy)
                 need(hits and hits[0]<ramp[1]-.021,'导流片 Y='+str(fy))
             record[k]=ramp
+        else:raise ValueError('未注册的网格检查 '+k)
     print(record,flush=True)
     encode(loc/'part_checks.json',record)
     return record

@@ -19,7 +19,7 @@ def path(tag):
 def summary(tag,allow_pending=False):
     if imported(tag) and PG and not allow_pending:
         from app.database import sql
-        with sql() as c:r=c.execute("select diagnostics from run where id=%s and (id in (select id from vehicle_load) or (profile_id='road-speed-v1' and status='verified'))",(tag,)).fetchone()
+        with sql() as c:r=c.execute("select diagnostics from run where id=%s and id in (select id from case_catalog)",(tag,)).fetchone()
         if not r:raise ValueError('车辆算例尚未发布')
         return r[0]
     p=path(tag)
@@ -97,7 +97,7 @@ def values(tag):
 def quality(tag):
     m=summary(tag)
     return {k:m[k] for k in ['cells','loads_pass','residual_pass','median_residuals','checkMesh_fv','checkMesh_allGeometry','max_flux_error_100','engineering_release','face_plane_diagnostic','step_window','stats','area_m2','mesh_clearance_m']}
-def explain(a,b,delta):
+def explain(a,b,delta,speed_mps=30):
     d=delta['down_N']
     if abs(d)<.005:s='整车下压力无可显示变化'
     elif a['down_N']>=0 and b['down_N']<0:s=f'整车转为净升力 {abs(b["down_N"]):.2f} N'
@@ -107,7 +107,7 @@ def explain(a,b,delta):
         d=delta[key]
         return name+('无可显示变化' if abs(d)<.005 else ('增载' if d>0 else '减载')+f' {abs(d):.2f} N')
     return (s+'。'+axle('前轴','front_down_N')+'，'+axle('后轴','rear_down_N')+'。'
-            f'阻力变化 {delta["drag_N"]:+.2f} N，气动功率变化 {delta["drag_N"]*30:+.0f} W。'
+            f'阻力变化 {delta["drag_N"]:+.2f} N，气动功率变化 {delta["drag_N"]*speed_mps:+.0f} W。'
             '仅供趋势筛选。基准存在升力波动、残差和网格检查警告，未做实车验证。')
 def compare(a,b):
     if PG and os.getenv('AERO_SCIENCE')!='1':
@@ -123,7 +123,13 @@ def compare(a,b):
     proofs=[verify(k) for k in dict.fromkeys([a,b] if fleet else [BASE,a,b])]
     if not fleet and len({o['profile'] for o in proofs})!=1:raise ValueError('INCOMPARABLE_RUNS 工况或建网规则不同')
     ma,mb=summary(a),summary(b)
-    if fleet and any(m['speed_mps']!=30 or m['dynamic_pressure_Pa']!=540 or m['step_window']!=[901,1000] or m.get('yaw_deg',0)!=0 for m in (ma,mb)):raise ValueError('INCOMPARABLE_RUNS')
+    if fleet:
+        from app.fleet import directory,incompatibility
+        rows={r['run_id']:r for r in directory(run_ids=[a,b])}
+        if not {a,b}<=rows.keys():raise ValueError('INCOMPARABLE_RUNS 未发布')
+        reason=incompatibility(rows[a],rows[b])
+        if reason:raise ValueError('INCOMPARABLE_RUNS '+reason+'。请使用方案对比并列查看')
+    velocity=ma['speed_mps']
     A,B=values(a),values(b)
     delta={k:B[k]-A[k] for k in FIELDS}
     stations=[]
@@ -132,10 +138,10 @@ def compare(a,b):
         stations.append({'x_m':s['x_m'],'available':ok,'delta_speed_mps':t['mean_speed_mps']-s['mean_speed_mps'] if ok else None,
                          'delta_partial_Q_m3s':t['partial_Q_m3s']-s['partial_Q_m3s'] if ok else None})
     obj=dict(comparison_id=a+'--'+b,reference=a,candidate=b,reference_name=label(ma),candidate_name=label(mb),
-           A=A,B=B,delta=delta,power_change_W=delta['drag_N']*30,stations=stations,proof=proofs,condition=PROFILE,status='QUALITY_WARNING',
-           diagnostics={'A':quality(a),'B':quality(b)},explanation=explain(A,B,delta))
+           A=A,B=B,delta=delta,power_change_W=delta['drag_N']*velocity,speed_kmh=round(velocity*3.6,1),stations=stations,proof=proofs,condition=PROFILE,status='QUALITY_WARNING',
+           diagnostics={'A':quality(a),'B':quality(b)},explanation=explain(A,B,delta,velocity))
     if fleet:
-        obj.update(reference_name=vehicle_label(ma),candidate_name=vehicle_label(mb),condition='road-108-v1')
+        obj.update(reference_name=vehicle_label(ma),candidate_name=vehicle_label(mb),condition=ma.get('profile_id') or 'road-108-v1')
         if ma.get('vehicle_id')==mb.get('vehicle_id'):
             obj['explanation']=vehicle_label(mb)+' 相对 '+label(ma)+'。'+obj['explanation']
         else:obj['explanation']='各车独立计算，差值包含车身和几何处理差异。'+obj['explanation']
@@ -159,7 +165,7 @@ def compare(a,b):
     return obj
 def report(c):
     s=['<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>XunAeroTunnel · 对比</title><style>body{font:15px/1.8 Segoe UI,Microsoft YaHei,sans-serif;max-width:1070px;margin:auto;padding:4vw;color:#202224}h1{font-size:26px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:8px;border-bottom:1px solid #ddd}td:first-child,th:first-child{text-align:left}th{background:#f4f4f4}p{border-left:3px solid #b45309;padding-left:16px}div{overflow:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><b>XunAeroTunnel　/　风洞对比</b>']
-    s.append(f'<h1>{html.escape(c["candidate_name"])} 相对 {html.escape(c["reference_name"])} · 108 km/h</h1><p>{html.escape(c["explanation"])}</p>')
+    s.append(f'<h1>{html.escape(c["candidate_name"])} 相对 {html.escape(c["reference_name"])} · {c.get("speed_kmh",108):g} km/h</h1><p>{html.escape(c["explanation"])}</p>')
     s.append('A '+c['reference']+'　 B '+c['candidate']+'　 ·　 第 901–1000 步　·　下压力正值向下，负值表示减载。')
     s.append('<div><table><tr><th>指标<th>A<th>B<th>Δ B − A<th>σ A<th>σ B<th>漂移 A<th>漂移 B')
     for k,name in FIELDS.items():

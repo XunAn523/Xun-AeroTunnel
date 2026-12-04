@@ -40,7 +40,7 @@ def view_set_station(x_m:float=0,view_id:str='')->dict:
     v=current(view_id);st=station_get(x_m,v.get('run_id',BASE))
     return {**send(v['view_id'],'station',{'index':st['index']}),'station':st}
 @op('控制数据面板、左右分屏、全屏请求和 Agent 栏')
-def view_set_layout(tab:Literal['loads','under','lines','parts','speeds','jobs','history']='loads',split:bool|None=None,
+def view_set_layout(tab:Literal['loads','under','lines','parts','speeds','fleetLab','jobs','history']='loads',split:bool|None=None,
                     fullscreen:bool|None=None,chat:bool|None=None,view_id:str='')->dict:
     return send(view_id,'layout',dict(tab=tab,split=split,fullscreen=fullscreen,chat=chat))
 @op('让当前前端保存真实三维视图并返回 PNG 引用')

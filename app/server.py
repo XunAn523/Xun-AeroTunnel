@@ -49,6 +49,7 @@ async def index_completed():
         except Exception:
             await asyncio.sleep(4);continue
         for i in items:
+            if i.get('profile_id')=='road-speed-v1':continue
             try:await asyncio.to_thread(link_case,i['run_id'])
             except Exception as e:event('index_error',i['run_id'],{'error':str(e)})
         await asyncio.sleep(15)
@@ -164,7 +165,7 @@ async def agent_tools():
 
 @app.get('/ui/{name}')
 def asset(name:str):
-    if name not in ('compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
+    if name not in ('fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
     f=ROOT/'viewer'/('build' if name in ('app.js','preview.js') else '')/name
     return FileResponse(f)
 @app.get('/data/{tag}')

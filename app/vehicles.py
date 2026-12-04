@@ -1,7 +1,7 @@
 """Vehicle registry, imports and single-slot road-car simulation jobs (V2 only)."""
 from app.tools import op
 from app.store import DATA,ROOT,BASE,sql,once,now,uid,get,put,run_py,stopping,job_update
-from app.spec import sha,digest,encode,decode
+from app.spec import sha,digest,encode,decode,TEMPLATES
 from app.database import J
 from app import objects,results as res
 from pydantic import BaseModel,ConfigDict,Field,model_validator
@@ -27,6 +27,9 @@ class VehicleSpec(BaseModel):
     rear_track_mm:float=Field(ge=1250,le=1870)
     diameter_mm:float=Field(ge=510,le=815)
     tyre_mm:float=Field(ge=155,le=355)
+    rear_diameter_mm:float|None=Field(default=None,ge=510,le=815)
+    rear_tyre_mm:float|None=Field(default=None,ge=155,le=355)
+    aliases:list[str]|None=Field(default=None,max_length=12)
     clearance_mm:float=Field(ge=75,le=245)
     overhang_mm:float=Field(ge=480,le=1230)
     credit:str=Field(default='',max_length=150)
@@ -35,7 +38,9 @@ class VehicleSpec(BaseModel):
     def dimensions(self):
         if self.up[1]==self.front[1]:raise ValueError('车头轴和向上轴应垂直')
         if not 390<self.length_mm-self.wheelbase_mm-self.overhang_mm<1490:raise ValueError('请检查总长、轴距与前悬')
-        if max(self.front_track_mm,self.rear_track_mm)+self.tyre_mm>self.width_mm+130:raise ValueError('轮距或胎宽过大')
+        if self.aliases:
+            if any(not re.fullmatch(r'[\w. -]{2,40}',x) or not x.strip(' .-_') for x in self.aliases):raise ValueError('车型别名应为 2–40 位名称或代号')
+        if max(self.front_track_mm+self.tyre_mm,self.rear_track_mm+(self.rear_tyre_mm or self.tyre_mm))>self.width_mm+130:raise ValueError('轮距或胎宽过大')
         if re.search(r'[<>\x00-\x1f]',self.name+self.credit+self.source):raise ValueError('名称或出处包含特殊字符')
         if self.source and (urlparse(self.source).scheme!='https' or not urlparse(self.source).hostname):raise ValueError('来源请使用 HTTPS 网址')
         return self
@@ -48,17 +53,25 @@ def lookup(vid):
 
 @op('获取单车原始参数、方向、模型出处和网格几何证据')
 def vehicle_get(vehicle_id:str)->dict:
-    return lookup(vehicle_id)
+    row=lookup(vehicle_id)
+    if vehicle_id==STOCK:row['geometry']=decode(ROOT/'work/underbody/geometry.json')
+    return row
 
 @op('列出车型、各车基线和独立的已核验算例。载荷正值向下')
 def vehicle_list()->dict:
     with sql() as c:
         items={}
         for vid,name,spec,area in c.execute("select id,name,spec,(geometry->>'area_m2')::float8 from vehicle order by created_at,id"):
-            items[vid]=dict(vehicle_id=vid,name=name,spec=spec,area_m2=area,runs=[],baseline_id=None,templates=True)
+            items[vid]=dict(vehicle_id=vid,name=name,spec=spec,area_m2=area,runs=[],baseline_id=None,
+                            templates={k:dict(zone=t['zone'],state='unchecked',verified_runs=[]) for k,t in TEMPLATES.items()})
         for vid,tag,aid,m,down in c.execute("""select r.vehicle_id,r.id,r.assembly_id,r.diagnostics,l.down_n from vehicle_load l
               join run r on r.id=l.id order by r.id<>%s,r.verified_at desc""",(BASE,)):
             item=items[vid]
+            for k in m.get('variant',{}).get('parameters',{}):
+                if k in item['templates'] and k in m.get('part_checks',{}):
+                    slot=item['templates'][k]
+                    slot.update(state='verified_history')
+                    slot['verified_runs'].append(tag)
             if not aid and not item['baseline_id']:item['baseline_id']=tag
             item['runs'].append(dict(run_id=tag,name=res.label(m) if vid==STOCK else item['name']+' · '+res.label(m),assembly_id=aid,baseline_id=m.get('variant',{}).get('baseline',BASE if vid==STOCK else tag),
                                     parameters=m.get('variant',{}).get('parameters',{}),vehicle_id=vid,steps=1000,down_N=down))
@@ -90,7 +103,7 @@ def bootstrap():
 import_lock=threading.Lock()
 @op('导入已上传的自包含 GLB、OBJ 或 STL。spec 使用毫米，包含车头 front、向上 up、车长宽高、轴距、前后轮距、轮胎直径与宽、离地和前悬。')
 def vehicle_import(artifact_id:str,spec:VehicleSpec)->dict:
-    spec=spec.model_dump()
+    spec=spec.model_dump(exclude_none=True)
     h,name,kind,size=objects.info(artifact_id)
     ext=Path(name).suffix.lower()
     if kind!='vehicle_upload' or size>104857600 or ext not in ('.glb','.stl','.obj'):raise ValueError('请上传有效单文件车模')
@@ -122,44 +135,74 @@ def restore(vid):
     return g
 
 @op('串行提交单车三维风洞求解，已有有效结果时复用。通过 job_get 查询进度。')
-def vehicle_solve(vehicle_id:str,idempotency_key:str='',force_recompute:bool=False)->dict:
+def vehicle_solve(vehicle_id:str,idempotency_key:str='',force_recompute:bool=False,followup:dict|None=None)->dict:
     v=lookup(vehicle_id)
+    if followup is not None:
+        from app.spec import normalize
+        cfg=normalize(followup.get('parts'))
+        off=followup.get('disabled',[])
+        if not isinstance(off,list) or set(off)-cfg.keys() or not cfg.keys()-set(off) or force_recompute:
+            raise ValueError('需要有效的原车后续装配计划')
+        followup=dict(parts=cfg,disabled=sorted(set(off)))
+    def chain(c,job):
+        if followup is None:return job
+        if job.get('run_id'):raise ValueError('原车已完成，请刷新后直接提交装配')
+        jid=job['job_id']
+        old=get('pending_fit',jid,c,True)
+        if old and old['config']!=followup:raise ValueError('已有其他后续装配，请先等待原车完成')
+        if not old:put('pending_fit',jid,dict(job_id=jid,vehicle_id=vehicle_id,config=followup,state='waiting'),c)
+        return dict(job,followup=followup)
     def start(c):
         if stopping(c):raise ValueError('SERVICE_STOPPING')
+        c.execute("select id from vehicle where id=%s for update",(vehicle_id,))
         row=c.execute("""select payload from job where vehicle_id=%s and assembly_id is null and not (payload ? 'speed_key') and state in ('queued','leased','running')""",(vehicle_id,)).fetchone()
-        if row:return dict(row[0],deduplicated=True)
+        if row:return chain(c,dict(row[0],deduplicated=True))
         row=c.execute("""select r.id from run r join vehicle_load l on l.id=r.id where r.vehicle_id=%s
                           and r.assembly_id is null order by r.verified_at desc limit 1""",(vehicle_id,)).fetchone()
         if row and not force_recompute:
-            return dict(vehicle_id=vehicle_id,run_id=row[0],cached=True,stage='completed',step=1000,values=res.values(row[0]))
+            return chain(c,dict(vehicle_id=vehicle_id,run_id=row[0],cached=True,stage='completed',step=1000,values=res.values(row[0])))
         if vehicle_id==STOCK:raise ValueError('Cayman 原厂基线已冻结，改装方案请使用 run_submit')
         jid=uid('flow')
         job=dict(job_id=jid,vehicle_id=vehicle_id,name=v['name'],stage='queued',created=now(),updated=now(),mode='solve',
                  assembly_id=None,revision_id=None,compare_to=None,step=0,run_id=None,cached=False)
-        return put('job',jid,job,c)
-    return once(idempotency_key,['vehicle',vehicle_id,force_recompute],start)
+        return chain(c,put('job',jid,job,c))
+    return once(idempotency_key,['vehicle',vehicle_id,force_recompute]+([followup] if followup else []),start)
+
+def resume_fit():
+    # Only the single worker consumes these dependencies. Replays use the same idempotency key.
+    from app.fit_jobs import configuration_apply
+    with sql() as c:
+        row=c.execute("""select p.data,j.state,j.run_id from record p join job j on j.id=p.id
+            where p.kind='pending_fit' and p.data->>'state'='waiting'
+              and j.state in ('completed','failed','cancelled','interrupted') order by p.updated limit 1""").fetchone()
+    if not row:return False
+    plan,state,tag=row
+    if state!='completed' or not tag:
+        plan.update(state='skipped',error='原车未完成，已停止后续装配')
+    else:
+        try:
+            result=configuration_apply(plan['vehicle_id'],reference=tag,idempotency_key='follow-'+plan['job_id'],**plan['config'])
+            plan.update(state='submitted',next_job_id=result.get('job_id'),run_id=result.get('run_id'))
+        except ValueError as e:
+            if 'SERVICE_STOPPING' in str(e):return False
+            plan.update(state='failed',error=str(e)[:256])
+    put('pending_fit',plan['job_id'],plan)
+    return True
 
 @op('并列对比 2 至 16 台车的已完成算例，按输入顺序以第一台为参照。每台车均独立求解')
 def vehicle_compare(run_ids:list[str])->dict:
-    if not 2<=len(run_ids)<=16 or len(set(run_ids))!=len(run_ids):raise ValueError('请选择 2 至 16 个不同算例')
-    from app.publication import require_evidence
-    require_evidence(run_ids)
-    rows=[]
-    for tag in run_ids:
-        m=res.summary(tag)
-        if m['speed_mps']!=30 or m['dynamic_pressure_Pa']!=540 or m['step_window']!=[901,1000] or m.get('yaw_deg',0)!=0:raise ValueError('工况不一致')
-        val=res.values(tag)
-        a=rows[0]['values'] if rows else val
-        rows.append(dict(run_id=tag,name=res.vehicle_label(m),area_m2=m['area_m2'],wheelbase_m=m['wheelbase_m'],
-                        values=val,delta={k:val[k]-a[k] for k in res.FIELDS}))
-    return dict(rows=rows,reference=run_ids[0],speed_mps=30,yaw_deg=0,step_window=[901,1000],engineering_release=False)
-
+    from app.fleet import compare
+    return compare(run_ids)
 
 def verify_run(tag,full=False,pending=False):
     folder=res.path(tag)
     if not pending:
         with sql() as c:
+            speed_row=c.execute("select manifest_sha from run where id=%s and profile_id='road-speed-v1' and id in (select id from case_catalog)",(tag,)).fetchone()
             row=c.execute('select manifest_sha from vehicle_load where id=%s',(tag,)).fetchone()
+        if speed_row:
+            from app.fleet import verify_speed
+            return verify_speed(tag,speed_row[0])
         if not row or sha(objects.cache(folder/'checksums.json'))!=row[0]:raise ValueError('未发布或清单不一致')
     sums=decode(folder/'checksums.json')
     if set(sums)!={'case.zip','geometry.zip','scene.json','summary.json','iterations.csv','underbody.csv'}:raise ValueError('证据不完整')
@@ -276,19 +319,33 @@ def vehicle_batch(vehicle_ids:list[str],idempotency_key:str='')->dict:
     return {'items':[vehicle_solve(vid,'fleet-'+digest([idempotency_key,vid]) if idempotency_key else '') for vid in vehicle_ids]}
 
 def mentioned(items,text):
-    normalize=lambda s:re.sub(r'[\W_]+','',s).lower()
-    query=normalize(text)
+    def norm(s):return re.sub(r'[\W_]+','',s).lower()
+    q=norm(text)
     named=[]
-    for v in items:
-        names=[v['name']]
-        if v['vehicle_id']==GR:names.extend(['gr86','zn8'])
-        if v['vehicle_id']==STOCK:names.extend(['cayman','987.2','保时捷'])
-        if any(normalize(n) and normalize(n) in query for n in names):named.append(v)
+    for car in items:
+        aliases=[car['name'],car['vehicle_id'],*(car.get('spec',{}).get('aliases') or [])]
+        if car['vehicle_id']==GR:aliases+=['gr86','zn8']
+        if car['vehicle_id']==STOCK:aliases+=['cayman','987.2']
+        if any(norm(n) and norm(n) in q for n in aliases):named.append(car)
+    return named
+
+def resolve_mentions(items,text):
+    named=mentioned(items,text)
+    for pattern in (r'保时捷|porsche',r'丰田|toyota'):
+        if re.search(pattern,text,re.I) and not any(re.search(pattern,c['name'],re.I) or
+            (c['vehicle_id']==STOCK if 'porsche' in pattern else c['vehicle_id']==GR) for c in named):
+            raise ValueError('品牌不足以确定目标，请选择已登记的具体车型')
+    # Specific model numbers must not silently fall back to a selected car or brand.
+    for token in re.findall(r'(?i)(?:保时捷|porsche|丰田|toyota)\s*([a-z-]*\d+(?:\.\d+)?)|(?<![a-z0-9/])((?:[a-z]{1,6}-?\d{1,4}[a-z]?|911|718))(?![a-z0-9]|\s*(?:km|mm|°|度|公里))',text,re.I):
+        key=''.join(token).lower().replace(' ','').replace('-','')
+        if key in {'cp0','p6','p7','p8','p9','p10','co2','v2','3d'} or re.fullmatch(r'(?:cd|cl|cp|[xyz]|kph|kmh|v24)\d+',key):continue
+        if not any(key in re.sub(r'[- ]','',' '.join([c['name'],c['vehicle_id'],*(c.get('spec',{}).get('aliases') or [])]).lower()) for c in named):
+            raise ValueError('没有唯一匹配的登记车型 '+key+'，请先选择或导入该车型')
     return named
 
 def select_for_edit(chat,text):
     if not re.search('尾翼|前风刃|风刀|扩散器|加装|改装|预览|翼展|攻角|三件|组合',text):return
-    targets=mentioned(vehicle_list()['items'],text)
+    targets=resolve_mentions(vehicle_list()['items'],text)
     if len(targets)>1:raise ValueError('请指定一台要装配的车。')
     if not targets:return
     car=targets[0]
@@ -319,7 +376,7 @@ def car_answer(chat,text):
     selected=res.imported(current)
     all_cars=bool(re.search('多车|所有车|各车|这两台|两台车|两辆车|两款车',text))
     items=vehicle_list()['items']
-    named=mentioned(items,text)
+    named=resolve_mentions(items,text)
     if not (selected or all_cars or any(v['vehicle_id']!=STOCK for v in named)):return None
     if re.search(r'侧风|偏航[1-9]|(?<!\d)(?!108\s*(?:km|公里)|30\s*m/s)\d+(?:\.\d+)?\s*(?:km/?h|公里每小时|m/s)',text,re.I):
         return '当前仅支持零偏航。请在「车速曲线」选择车型、装配和车速。',[]

@@ -343,6 +343,8 @@ def publish_point(j,cond):
         put('speed_mesh',j['setup']['key'],dict(run_id=jid),c)
         d=get('job',jid,c);d.update(stage='completed',step=1000,run_id=jid,updated=now())
         put('job',jid,d,c)
+    from app.knowledge import executor,seed_results
+    executor.submit(seed_results,True,True)
 
 def run_point(j):
     from app.worker import tail
@@ -433,33 +435,45 @@ def run_point(j):
 def speed_answer(chat,text):
     """Exact speed queries only. Never imply that a missing point was solved."""
     targets=re.findall(r'(?<![\d.-])(\d+(?:\.\d+)?)\s*(km/?h|kph|公里每小时|m/s)',text,re.I)
-    if not targets or not re.search('下压力|前轴|后轴|风阻|阻力|载荷|升力|工况|曲线',text):return
+    if not targets or not re.search('下压力|前轴|后轴|风阻|阻力|载荷|升力|工况|曲线|对比|比较',text):return
     if re.search('偏航|侧风|安全|实测|实车|原理|公式|定义|为什么|如何计算',text):return
+    if len(targets)==1:
+        group=re.search(r'(?<![a-zA-Z0-9.])((?:\d+(?:\.\d+)?\s*[,，、和]\s*)+\d+(?:\.\d+)?)\s*(km/?h|kph|公里每小时|m/s)',text,re.I)
+        if group:targets=[(n,group[2]) for n in re.split(r'\s*[,，、和]\s*',group[1])]
     if len(targets)==1 and re.search(r'[\d.]\s*[,，、和至到]\s*\d',text):
         return '多档车速请在「车速曲线」中查看，或在每个数字后写明 km/h。',[]
     speeds=[float(n)*(3.6 if u.lower()=='m/s' else 1) for n,u in targets]
-    if all(s==108 for s in speeds):return
-    if re.search('加装|安装|添加|拆除|修改|改为|提交|求解|启动|计算|跑一下|调整',text):
+    if all(s==108 for s in speeds) and not re.search('多车|两车|所有车|各车|两台|两款|对比|比较',text):return
+    if re.search('加装|安装|添加|拆除|修改|改为|提交|求解|启动|计算|跑一下|调整',re.sub(r'(?:不再|不|无需|不要|别)(?:重新|额外|新增)?(?:求解|计算|提交)','',text)):
         return '请在右侧「改装装配」确认组合，点「多车速」输入车速并提交。当前没有启动新任务。',[]
     import app.vehicles as vehicles
     items=vehicles.vehicle_list()['items']
-    cars=vehicles.mentioned(items,text)
-    if len(cars)>1 or re.search('多车|所有车型',text):return '请分别选择车型查看车速曲线。',[]
+    cars=vehicles.resolve_mentions(items,text)
+    if len(cars)>1 or re.search('多车|两车|所有车|各车|两台|两款',text):
+        from app.fleet import answer
+        return answer(cars if len(cars)>1 else items,speeds,text)
     vid=cars[0]['vehicle_id'] if cars else chat.get('vehicle_id') or STOCK
     car=next((x for x in items if x['vehicle_id']==vid),None)
     if not car:return
-    run=next((r for r in car['runs'] if r['run_id']==chat.get('run_id')),None)
+    from app.fleet import directory
+    history=directory([vid])
+    run=next((r for r in history if r['run_id']==chat.get('run_id')),None)
     active=run['parameters'] if run else {}
     if chat.get('active_revision_id') and chat.get('vehicle_id',STOCK)==vid:
         active=get('revision',chat['active_revision_id'])['active']
     wanted={k for k,s in [('rear_wing','尾翼|后翼|单翼'),('rear_diffuser','扩散'),('front_canard','风刃|风刀')] if re.search(s,text)}
     if wanted and (set(active)!=wanted or not vehicles.matches_parameters(active,text)):
-        matches={digest(r['parameters']):r['parameters'] for r in car['runs'] if set(r['parameters'])==wanted and vehicles.matches_parameters(r['parameters'],text)}
+        matches={digest(r['parameters']):r['parameters'] for r in history if set(r['parameters'])==wanted and vehicles.matches_parameters(r['parameters'],text)}
         if len(matches)!=1:return '请在「车速曲线」中选择对应的装配版本，当前无法唯一匹配参数。',[]
         active=next(iter(matches.values()))
     if '原车' in text and not wanted and not re.search('比较|对比|相对|差值',text):active={}
     if not active and re.search('改装|装配|攻角|翼展',text):return '请先选定要查看的装配。',[]
-    try:s=plan(vid,speeds,active,[],'')
+    try:
+        configs=[{},normalize(active)] if active else [{}]
+        s=dict(candidate_index=len(configs)-1,series=[dict(name=res.label({'variant':{'parameters':p}})) for p in configs],
+               points=[dict(index=i,kmh10=t,run_id=next((r['run_id'] for r in history if
+                       r['parameters']==cfg and r['speed_kmh']==t/10),None))
+                       for t in ticks(speeds) for i,cfg in enumerate(configs)])
     except ValueError as e:return str(e),[]
     show_all=bool(re.search('比较|对比|相对|差值|原车',text))
     lines=[car['name']+' · 零偏航 · 末 100 步均值，下压力正值向下。'];refs=[]
