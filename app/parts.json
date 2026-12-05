@@ -323,5 +323,137 @@
         "integer": false
       }
     }
+  },
+  "custom_stl": {
+    "name": "自定义 STL",
+    "mount": "custom",
+    "fields": {
+      "artifact_id": [
+        ""
+      ],
+      "sha256": [
+        ""
+      ],
+      "mount_zone": [
+        "deck",
+        "roof",
+        "front",
+        "rear"
+      ],
+      "units": [
+        "mm",
+        "m",
+        "cm",
+        "in"
+      ],
+      "up": [
+        "+Z",
+        "+Y",
+        "+X",
+        "-Z",
+        "-Y",
+        "-X"
+      ],
+      "downstream": [
+        "+X",
+        "-X",
+        "+Y",
+        "-Y",
+        "+Z",
+        "-Z"
+      ],
+      "scale_pct": [
+        100,
+        25,
+        200
+      ],
+      "gap_mm": [
+        180,
+        20,
+        480
+      ],
+      "offset_mm": [
+        0,
+        -300,
+        300
+      ],
+      "lateral_mm": [
+        0,
+        -600,
+        600
+      ],
+      "angle_deg": [
+        0,
+        -35,
+        35
+      ]
+    },
+    "version": 1,
+    "aliases": "自定义STL",
+    "wheel_clearance_mm": 10,
+    "ground_clearance_mm": 100,
+    "builder": "stl",
+    "zone": "车身安装面",
+    "symmetry": "自动支架",
+    "mesh": "stl",
+    "preview": "stl",
+    "axes": [],
+    "parameters": {
+      "artifact_id": {
+        "label": "文件",
+        "integer": false,
+        "unit": ""
+      },
+      "sha256": {
+        "label": "校验码",
+        "integer": false,
+        "unit": ""
+      },
+      "mount_zone": {
+        "label": "安装面",
+        "integer": false,
+        "unit": ""
+      },
+      "units": {
+        "label": "源单位",
+        "integer": false,
+        "unit": ""
+      },
+      "up": {
+        "label": "向上轴",
+        "integer": false,
+        "unit": ""
+      },
+      "downstream": {
+        "label": "向车尾轴",
+        "integer": false,
+        "unit": ""
+      },
+      "scale_pct": {
+        "label": "缩放",
+        "integer": false,
+        "unit": "%"
+      },
+      "gap_mm": {
+        "label": "连接高度",
+        "integer": false,
+        "unit": "mm"
+      },
+      "offset_mm": {
+        "label": "纵向或高度偏移",
+        "integer": false,
+        "unit": "mm"
+      },
+      "lateral_mm": {
+        "label": "横向偏移",
+        "integer": false,
+        "unit": "mm"
+      },
+      "angle_deg": {
+        "label": "俯仰角",
+        "integer": false,
+        "unit": "°"
+      }
+    }
   }
 }

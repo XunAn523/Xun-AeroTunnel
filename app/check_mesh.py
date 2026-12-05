@@ -86,6 +86,12 @@ def audit(loc):
                 for sign in [-1,1]:
                     need(np.any((pts[:,1]*sign>info['span_m']/2-.05)&(pts[:,2]>z+.052)&(pts[:,0]>x-.07)),'端板')
             record[k]=w
+        elif mesh=='stl':
+            from scipy.spatial import cKDTree
+            dist=cKDTree(pts).query(info['test_points'])[0]
+            fraction=float(np.mean(dist<.025))
+            need(fraction>=.75,'自定义 STL 表面 '+str(round(fraction*100))+'%')
+            record[k]={'wall_fraction':fraction,'points':len(dist)}
         elif mesh=='canards':
             record[k]=[]
             for x,y,z in info['test_points']:

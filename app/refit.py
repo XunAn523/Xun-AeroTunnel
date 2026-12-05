@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 from app.spec import DATA, ROOT, BASE, decode, fitted_id, normalize
 
-def validate(vid,parts):
+def validate(vid,parts,preview=False):
     from app import geometry,fit_geometry
     src=ROOT/'work/underbody' if vid=='cayman-987-2' else DATA/'vehicles'/vid
     g=decode(src/'geometry.json')
@@ -20,13 +20,18 @@ def validate(vid,parts):
             fit_geometry.fit(src,folder,vid,parent,parts)
         checked=decode(folder/'checks.json')
         installed=decode(folder/'geometry.json')['variant']['mounts']
-        return dict(valid=True,mounts=installed,checks=checked['parts'],
+        extra={}
+        if preview and 'custom_stl' in parts:
+            import base64,trimesh
+            mesh=trimesh.load_mesh(folder/'custom_stl.stl')
+            extra['triangles']=base64.b64encode(mesh.triangles.astype('<f4').tobytes()).decode()
+        return dict(**extra,valid=True,mounts=installed,checks=checked['parts'],
                     body=g['stl_sha256']['body'],result_body=checked['final_body'])
 
 if __name__=='__main__':
     req=json.load(sys.stdin)
     try:
-        result=validate(req['vehicle_id'],normalize(req['parts']))
+        result=validate(req['vehicle_id'],normalize(req['parts']),req.get('preview',False))
     except ValueError as exc:
         result=dict(valid=False,error=str(exc)[:380])
     print(json.dumps(result,ensure_ascii=False,allow_nan=False))

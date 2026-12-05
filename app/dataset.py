@@ -2,6 +2,7 @@
 import csv,io,json,hashlib,math,time,zipfile,logging,asyncio
 from collections import Counter
 from app.spec import TEMPLATES,digest
+TEMPLATES={k:v for k,v in TEMPLATES.items() if k!='custom_stl'}
 from app.database import sql
 from app.pgstore import get,put
 from app import objects
@@ -36,6 +37,7 @@ def make_row(raw):
     model=d['source_sha256']
     cond=d.get('condition') or {}
     parts=params or {}
+    if 'custom_stl' in parts:raise ValueError('当前训练特征不包含自定义 STL')
     if bool(aid)!=bool(parts) or parts!=((d.get('variant') or {}).get('parameters') or {}) or cond.get('parts',parts)!=parts:
         raise ValueError('装配参数不符')
     if d.get('vehicle_id',vid)!=vid or len(model)!=64 or len(manifest)!=64:raise ValueError('来源不全')

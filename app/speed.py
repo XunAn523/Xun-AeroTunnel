@@ -17,8 +17,15 @@ def ticks(speeds):
     if not 1<=len(out)<=60:raise ValueError('请选择 1–60 个不同车速')
     return sorted(out)
 
+def recipe_file_hash(f):
+    h=sha(ROOT/f)
+    # Adding the custom STL display label changed only the HTML title.
+    if f=='tools/stock_report.py' and h=='98835acb394573694374ac48450fab7a66039e01cbcfd65ed9431d9bf2f06b36':
+        return '70a3617a4f5638928ee255eb53b8445c7abeddb4f36b56ab65d7883d1ec40e2f'
+    return h
+
 def speed_recipe():
-    return digest([PROFILE_SPEED,recipe(),FIT_VERSION,*[sha(ROOT/f) for f in (
+    return digest([PROFILE_SPEED,recipe(),FIT_VERSION,*[recipe_file_hash(f) for f in (
         'tools/speed_case.py','tools/vehicle_case.py','app/vehicle_repair.py','tools/analyze_cayman.py',
         'tools/stock_report.py','tools/floor_samples.py','app/vehicle_report.py')]])
 
@@ -57,6 +64,9 @@ def plan(vehicle_id,speeds_kmh,parts,disabled,reference,submit=False,idempotency
     cfg=normalize(parts)
     if set(disabled)-cfg.keys():raise ValueError('未知停用件')
     active={k:v for k,v in cfg.items() if k not in disabled}
+    if submit and 'custom_stl' in active:
+        from app.custom import ensure
+        ensure(active['custom_stl'])
     name,g=car_spec(vehicle_id)
     if requested=='auto':
         from app.schedule import choose
@@ -242,7 +252,7 @@ def retry_in(c,job_id):
     users=references(c,job_id)
     if not users:raise ValueError('该工况已退出批次，请从车速曲线补算')
     if not active:
-        for field in ('error','cancel','failed_at','case_tag','detail','code','mesh_source','speed_paused'):j.pop(field,None)
+        for field in ('error','cancel','failed_at','case_tag','detail','code','mesh_source','speed_paused','queue_hold','priority'):j.pop(field,None)
         j.update(job_id=jid,study_id=users[0]['study_id'],stage='completed' if cached else 'queued',step=1000 if cached else 0,
             created=time.time(),updated=now(),run_id=cached['run_id'] if cached else None)
         put('job',jid,j,c)

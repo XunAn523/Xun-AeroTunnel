@@ -98,6 +98,10 @@ def inspect_assembly(folder,meta):
             a=radians(q['geometric_angle_deg'])
             rotation[:3,:3]=[[cos(a),0,-sin(a)],[0,1,0],[sin(a),0,cos(a)]]
         rotation[:3,3]=[x,y,z]
+        if k=='custom_stl':
+            rotation=np.asarray(mount['source_to_world']).copy()
+            rotation[:3,:3]/=mount['scale']
+            rotation[:3,3]=mount['origin_m']
         record['parts'][k]=dict(wheel_aabb_lower_bound_m=gaps,ground_clearance_m=ground,watertight=True,
             bounds_m=part.bounds.tolist(),mount_frame=rotation.tolist(),stl_sha256=sha(f),
             boolean=['subtract_ramp_cutter','union'] if k=='rear_diffuser' else ['union'])
@@ -106,6 +110,9 @@ def inspect_assembly(folder,meta):
     encode(folder/'checks.json',record)
 def build_part(name,shell,body,q,info,adaptive):
     builder=TEMPLATES[name]['builder']
+    if builder=='stl':
+        from app.stl_mount import mount
+        return body,mount(shell,body,q,info)
     if adaptive:
         from app.fit_geometry import wing_mount,canard_mount,diffuser_mount
         if builder=='diffuser':return diffuser_mount(shell,body,q,info)
@@ -131,10 +138,11 @@ def assemble(parts):
     spec=decode(src/'geometry.json')
     if sha(src/'body.stl')!=BODY:raise ValueError('原车哈希变化')
     body=trimesh.load_mesh(src/'body.stl')
+    original=body.copy() if "custom_stl" in parts else body
     meta={'parameters':parts,'version':VERSION,'assembly_id':target.name,'baseline':BASE,'original_body':BODY,'mounts':{}}
     for name,q in parts.items():
         loc=meta['mounts'][name]={}
-        body,items=build_part(name,body,body,q,loc,False)
+        body,items=build_part(name,original if name=="custom_stl" else body,body,q,loc,False)
         piece=trimesh.boolean.union(items,engine='manifold')
         piece.export(tmp/(name+'.stl'))
         body=trimesh.boolean.union([body,piece],engine='manifold')

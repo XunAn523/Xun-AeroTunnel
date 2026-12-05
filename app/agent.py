@@ -5,7 +5,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 import httpx,contextlib
 
-ALIASES={k:t['aliases'] for k,t in TEMPLATES.items()}
+ALIASES={k:t['aliases'] for k,t in TEMPLATES.items() if k!="custom_stl"}
 FIELD={'span_mm':'翼展|展长','chord_mm':'弦长','height_mm':'安装高度|高度','offset_mm':'偏移','spacing_mm':'支架间距|支座间距',
        'geometric_angle_deg':'几何攻角|攻角|迎角|角度','length_mm':'长度','width_mm':'宽度','position_x_mm':'纵向位置|安装位置|位置x','entry_x_mm':'入口位置|入口x','exit_height_mm':'出口高度|出口离地',
        'angle_deg':'上扬角|坡度|角度|攻角|倾角','extension_mm':'外伸量|外伸','fins':'导流片数量|导流片','count':'每侧数量|数量'}
@@ -34,7 +34,7 @@ def parse(text,active=None,advice=None):
     mode='mesh' if mesh else 'preview' if preview else 'solve'
     grouped=bool(re.search('三件|全套|三个都|套件组合',t))
     hits=sorted((m.start(),k) for k,expr in ALIASES.items() if (m:=re.search(expr,t)))
-    keys=list(TEMPLATES) if grouped else [k for _,k in hits]
+    keys=list(ALIASES) if grouped else [k for _,k in hits]
     edit=bool(re.search('换成|改成|调整|改为|调到|改到|变成|改一下|修改|改小|改大|增加到',t))
     if not keys and re.search('车底|底盘|测站|后轴附近',t):
         x=re.search(r'x\s*=?\s*([-+]?\d+\.?\d*)',t)

@@ -101,7 +101,7 @@ async def protect(r:Request,nxt):
         navigation=uri=='/' and r.method=='GET' and r.headers.get('sec-fetch-mode')=='navigate'
         if not navigation and r.headers.get('sec-fetch-site','none') not in ('same-origin','none'):return JSONResponse({'error':'Local only'},403)
         if uri not in ('/','/health','/favicon.ico') and not secrets.compare_digest(r.cookies.get('xa','').encode(),SESSION.encode()):return JSONResponse({'error':'Open the local workbench first'},401)
-    if int(r.headers.get('content-length',0))>(10000000 if uri=='/api/ack' else 104857600 if uri=='/api/vehicle-upload' else 52428800 if uri=='/api/upload' else 300000):return JSONResponse({'error':'Request too large'},413)
+    if int(r.headers.get('content-length',0))>(10000000 if uri=='/api/ack' else 12582912 if uri=='/api/part-upload' else 104857600 if uri=='/api/vehicle-upload' else 52428800 if uri=='/api/upload' else 300000):return JSONResponse({'error':'Request too large'},413)
     response=await nxt(r)
     if uri=='/':response.set_cookie('xa',SESSION,httponly=True,samesite='strict',path='/')
     response.headers.update({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Cache-Control':'no-cache'})
@@ -165,9 +165,15 @@ async def agent_tools():
 
 @app.get('/ui/{name}')
 def asset(name:str):
-    if name not in ('fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
+    if name not in ('engineering.js','engineering.css','custom.js','center.js','fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
     f=ROOT/'viewer'/('build' if name in ('app.js','preview.js') else '')/name
     return FileResponse(f)
+@app.get('/api/pressure')
+def pressure(reference:str,candidate:str):
+    from app.engineering import report
+    if not PG:raise HTTPException(404)
+    try:return report(reference,candidate,True)
+    except ValueError as e:return JSONResponse({'error':str(e)},422)
 @app.get('/data/{tag}')
 def scene(tag:str):return JSONResponse(packed(tag))
 @app.get('/assembly/{aid}/{name}')
@@ -228,6 +234,24 @@ def ack(data:dict):
         data['url']='/capture/'+cid+'.png'
         if PG:data['artifact_id']=objects.register(target/(cid+'.png'),'capture')
     return put('ack',cid,data)
+@app.post('/api/part-upload')
+async def upload_part(request:Request,name:str):
+    from app.custom import register
+    if not PG:raise HTTPException(404)
+    raw=bytearray()
+    async for b in request.stream():
+        if len(raw)+len(b)>12582912:return JSONResponse({'error':'零件超过 12 MiB'},413)
+        raw.extend(b)
+    try:return await asyncio.to_thread(register,bytes(raw),name)
+    except ValueError as exc:return JSONResponse({'error':str(exc)},422)
+
+@app.post('/api/part-preview')
+def part_preview(vehicle_id:str,parts:dict):
+    from app.custom import preview
+    if not PG:raise HTTPException(404)
+    try:return preview(vehicle_id,parts)
+    except ValueError as exc:return JSONResponse({'error':str(exc)},422)
+
 @app.post('/api/vehicle-upload')
 async def vehicle_upload(request:Request,name:str):
     if not PG or not name or len(name)>135 or Path(name).name!=name or Path(name).suffix.lower() not in ('.glb','.obj','.stl'):

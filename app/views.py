@@ -11,7 +11,7 @@ def send(view_id,action,args):
     view=current(view_id);cmd=uid('vc')
     data=dict(id=cmd,view_id=view['view_id'],action=action,args=args,ts=now())
     put('viewCommand',cmd,data)
-    for i in range(100):
+    for i in range(340 if action=='pressure' else 100):
         ack=get('ack',cmd,missing=True)
         if ack:return ack
         time.sleep(.085)
@@ -40,8 +40,18 @@ def view_set_station(x_m:float=0,view_id:str='')->dict:
     v=current(view_id);st=station_get(x_m,v.get('run_id',BASE))
     return {**send(v['view_id'],'station',{'index':st['index']}),'station':st}
 @op('控制数据面板、左右分屏、全屏请求和 Agent 栏')
-def view_set_layout(tab:Literal['loads','under','lines','parts','speeds','fleetLab','jobs','history']='loads',split:bool|None=None,
+def view_set_layout(tab:Literal['loads','under','lines','parts','speeds','fleetLab','engineering','jobs','history']='loads',split:bool|None=None,
                     fullscreen:bool|None=None,chat:bool|None=None,view_id:str='')->dict:
     return send(view_id,'layout',dict(tab=tab,split=split,fullscreen=fullscreen,chat=chat))
+if PG:
+    @op('打开指定的双三维压力视图。difference=true 将 B 切换为差值，仅同车同工况可用')
+    def view_compare_pressure(reference:str,candidate:str,difference:bool=False,view_id:str='')->dict:
+        from app.fleet import directory,incompatibility
+        rows={r['run_id']:r for r in directory(run_ids=[reference,candidate])}
+        if len(rows)!=2:raise ValueError('需要两份不同的已发布算例')
+        a,b=rows[reference],rows[candidate]
+        if difference and (a['vehicle_id']!=b['vehicle_id'] or incompatibility(a,b)):raise ValueError('该组合仅支持并列查看')
+        return send(view_id,'pressure',dict(reference=reference,candidate=candidate,difference=difference))
+
 @op('让当前前端保存真实三维视图并返回 PNG 引用')
 def view_capture(view_id:str='')->dict:return send(view_id,'capture',{})

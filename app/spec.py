@@ -1,6 +1,6 @@
 """Immutable Cayman reference and typed part parameters (mm and degrees)."""
 from pathlib import Path
-import json,hashlib,math,copy,os,uuid,time
+import re,json,hashlib,math,copy,os,uuid,time
 ROOT=Path(__file__).resolve().parents[1]
 BASE='cayman-qv8oi07i'
 PROFILE='cayman-108-v1'
@@ -79,7 +79,9 @@ def normalize(parts):
         q=out[k]={}
         for name,b in fields.items():
             v=p.get(name,b[0])
-            if type(b[0])==bool:valid=type(v)==bool
+            if k=='custom_stl' and name in ('artifact_id','sha256'):
+                valid=isinstance(v,str) and re.fullmatch('file-[0-9a-f]{32}' if name=='artifact_id' else '[0-9a-f]{64}',v)
+            elif type(b[0])==bool:valid=type(v)==bool
             elif isinstance(b[0],str):valid=v in b
             else:
                 valid=type(v) in (float,int) and math.isfinite(v) and b[1]<=v<=b[2]
@@ -88,6 +90,7 @@ def normalize(parts):
             if not valid:raise ValueError(f'{name}={v} 超出当前模板范围 {b[1:] or ["true","false"]}')
             if name=='position_x_mm' and v==-1891:continue  # Original v1 station is implicit in existing manifests.
             q[name]=v
+        if k=='custom_stl' and q['up'][1]==q['downstream'][1]:raise ValueError('向上轴和向车尾轴必须垂直')
     return out
 def assembly_id(parts):return 'asm-'+digest([VERSION,BODY,normalize(parts)])[:16]
 WING={'rear_wing':{}}

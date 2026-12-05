@@ -143,6 +143,9 @@ def vehicle_solve(vehicle_id:str,idempotency_key:str='',force_recompute:bool=Fal
         off=followup.get('disabled',[])
         if not isinstance(off,list) or set(off)-cfg.keys() or not cfg.keys()-set(off) or force_recompute:
             raise ValueError('需要有效的原车后续装配计划')
+        if 'custom_stl' in cfg and 'custom_stl' not in off:
+            from app.custom import ensure
+            ensure(cfg['custom_stl'])
         followup=dict(parts=cfg,disabled=sorted(set(off)))
     def chain(c,job):
         if followup is None:return job

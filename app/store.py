@@ -111,6 +111,12 @@ def change(action,design_id,expected_revision,kind,params,enabled=True,key=''):
 def env():
     return {**os.environ,'AERO_SCIENCE':'1','PYTHONIOENCODING':'utf-8','PYTHONPATH':str(Path(os.environ['LOCALAPPDATA'])/'AeroTunnel/post-libs')}
 def run_py(module,*args,payload='',timeout=240):
+    if PG and module in ('app.geometry','app.fit_geometry','app.refit') and payload:
+        cfg=json.loads(payload)
+        if module=='app.refit':cfg=cfg['parts']
+        if 'custom_stl' in cfg:
+            from app.custom import ensure
+            ensure(cfg['custom_stl'])
     r=subprocess.run([PY,'-m',module,*args],cwd=ROOT,env=env(),input=payload,text=True,capture_output=True,
                      encoding='utf8',errors='replace',timeout=timeout,creationflags=0x8000000)
     if r.returncode:raise ValueError((r.stderr or r.stdout).strip().splitlines()[-1][:350])
