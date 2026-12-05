@@ -1,5 +1,9 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[仿真任务中心](http://127.0.0.1:18762/?tab=jobs)　[双视图与工程报告](http://127.0.0.1:18762/?tab=engineering)　[导入自定义 STL](http://127.0.0.1:18762/?tab=parts)　[P10–P12 操作与验证](docs/v2/p10-p12.md)
+
+在「改装装配」中选择 **自定义 STL → 导入 / 件库**，指定模型单位、轴向和安装区域。系统按当前车型重新定位支架，几何检查完成后显示预览。每套方案支持一个自定义实体与模板件组合。进入「压力对比」可选择已发布 A、B 算例，查看原始 Cp、匹配区域 ΔCp 和分区压差，导出带来源与质量警告的离线工程报告。
+
 [GR86 单尾翼与原车实算](docs/gr86-wing.md)　[导入车型与批量求解](docs/vehicles.md)　[下压力数据与质量检查](docs/vehicle-results.md)　[查看 GR86 与 Cayman 对比](http://127.0.0.1:18762/?run=flow-gr86-001&reference=cayman-qv8oi07i&split=1)
 
 [直接调试 GR86 装配](http://127.0.0.1:18762/?run=flow-gr86-001&tab=parts)　[三维实时装配](docs/v2/assembly-editor.png)　[扩散器近景](docs/v2/assembly-detail.png)　[零件组合与底栏高度操作](docs/v2/operations.md#改装装配与底栏高度)
@@ -29,7 +33,7 @@
 [使用说明](docs/workbench-guide.md)　[改装试算数据与限制](docs/workbench-results.md)　[验收与开发说明](docs/workbench-acceptance.md)　[改装报告总表](results/agent-plan/summary.html)　[打开单翼算例](http://127.0.0.1:18762/?run=cayman-dpnz8f04)
 
 - 2011 Cayman S 保留原基线，支持单独或组合装配尾翼、后扩散器、前风刃。新导入车型目前支持整车求解。
-- 手动参数、中文 Agent 与 71 项 MCP 工具共用操作目录。预览、建网和求解相互区分。已核验的同装配同工况结果可复用。
+- 本机 V2 注册 95 个 MCP 工具，其中 84 个可由对话 Agent 调用，另 11 个由工作台管理。预览、建网和求解相互区分。已核验的同装配同工况结果可复用。
 - Cayman S 在 108 km/h 下，单片尾翼使整车升力减少 173.51 N，后轴增载 202.01 N，前轴减载 28.50 N，阻力增加 49.35 N。改装车仍有 170.61 N 净升力。**仅作试算趋势筛选，残差与网格检查有警告，未经实车验证。**
 
 [![单翼工作台](results/agent-plan/wing-mvp.png)](results/agent-plan/wing-comparison.png)

@@ -10,8 +10,9 @@ export function software(){
   const $=k=>document.getElementById(k),root=$('stage'),c=document.createElement('canvas');
   root.replaceChildren(c);
   c.style.width=c.style.height='100%';
-  const ctx=c.getContext('2d'),original=array(data.wall.x,Int16Array),originalIdx=array(data.wall.i,Uint32Array),cp=data.meta.preview?new Float32Array(original.length/3):array(data.wall.cp);
+  const ctx=c.getContext('2d'),original=array(data.wall.x,Int16Array),originalIdx=array(data.wall.i,Uint32Array),rawCp=data.meta.preview?new Float32Array(original.length/3):array(data.wall.cp);
   let yaw=-2.23,pitch=.34,zoom=1,ox=0,oy=0,start,spin=false,queued=false;
+  let cp=rawCp,pressureSpan=0;
   let live=null,pos=original,idx=originalIdx,pts=new Float32Array(pos.length);
   let previewPos,previewIdx,previewPts,faces=0;
   const outlines=new WeakMap();
@@ -109,7 +110,7 @@ export function software(){
             }
             Z[k]=zz;pixels[k]=tint;continue;
           }
-          Z[k]=zz;const val=fa*(1-l-h)+fb*l+fc*h;pressures[k]=val;pixels[k]=mode==="cp"?lut[Math.max(0,Math.min(255,Math.round((1.5+val)*102)))]:0xffe9e1dc}
+          Z[k]=zz;const val=fa*(1-l-h)+fb*l+fc*h;pressures[k]=val;pixels[k]=mode==="cp"?(Number.isFinite(val)?lut[Math.max(0,Math.min(255,Math.round(pressureSpan?153+val/pressureSpan*(val<0?153:102):(1.5+val)*102)))]:0xffb2aba5):0xffe9e1dc}
       }
     }
 
@@ -252,7 +253,7 @@ export function software(){
     if(live||!probe?.pressures||start||mode!=='cp')return;
     const r=root.getBoundingClientRect(),x=e.clientX-r.x,y=e.clientY-r.y;
     const v=probe.pressures[Math.floor(y*probe.ratio)*probe.W+Math.floor(x*probe.ratio)],tip=$('tip');
-    tip.style.display=Number.isFinite(v)?'block':'none';tip.style.left=Math.min(x+10,r.width-180)+'px';tip.style.top=y+8+'px';tip.textContent='Cp '+v.toFixed(3)+' / '+Math.round(v*(data.meta.dynamic_pressure_Pa??540))+' Pa'
+    tip.style.display=Number.isFinite(v)?'block':'none';tip.style.left=Math.min(x+10,r.width-180)+'px';tip.style.top=y+8+'px';tip.textContent=(pressureSpan?'ΔCp ':'Cp ')+v.toFixed(3)+' / '+Math.round(v*(data.meta.dynamic_pressure_Pa??540))+' Pa'
   });
   root.onpointerleave=()=>$('tip').style.display='none';
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;indicators(mode,selected);redraw()});
@@ -268,6 +269,9 @@ export function software(){
     const ox=(si*x-co*y)*scale,oy=((z-.59)*Math.cos(pitch)-(co*x+si*y)*Math.sin(pitch))*scale;
     return {yaw,pitch,zoom,ox,oy};
   }
-  window.tunnel={renderAssembly,airflow:()=>({renderer:'Canvas',reference:data.meta.speed_mps||30,frames,seconds,active:!live&&$('motion').checked&&!spin&&!!counts().reduce((a,b)=>a+b,0)}),framePart,camera:()=>({yaw,pitch,zoom,ox,oy,spin}),setCamera:s=>{if(s.yaw!==undefined){({yaw,pitch,zoom,ox,oy}=s);redraw()}},capture:()=>c.toDataURL()};
+  window.tunnel={difference:(values,span)=>{
+    if(values&&values.length!==rawCp.length)throw Error('压力网格版本不一致');
+    cp=values||rawCp;pressureSpan=values?span:0;$('tip').style.display='none';redraw()
+  },renderAssembly,airflow:()=>({renderer:'Canvas',reference:data.meta.speed_mps||30,frames,seconds,active:!live&&$('motion').checked&&!spin&&!!counts().reduce((a,b)=>a+b,0)}),framePart,camera:()=>({yaw,pitch,zoom,ox,oy,spin}),setCamera:s=>{if(s.yaw!==undefined){({yaw,pitch,zoom,ox,oy}=s);redraw()}},capture:()=>c.toDataURL()};
   new ResizeObserver(redraw).observe(root);redraw();
 }

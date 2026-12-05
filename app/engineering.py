@@ -2,7 +2,7 @@
 from functools import lru_cache
 import json,tempfile,threading
 from pathlib import Path
-from app.store import run_py
+from app.store import run_py,sql
 from app.fleet import directory,delta,incompatibility
 
 _lock=threading.Lock()
@@ -22,7 +22,11 @@ def report(reference,candidate,dense=False):
     rows={x['run_id']:x for x in directory(run_ids=ids)}
     if len(rows)!=2:raise ValueError('请选择已核验且载荷完整的算例')
     a,b=map(rows.get,ids)
-    require_evidence(ids)
+    require_evidence(ids,include_base=False)
+    with sql() as c:
+        for tag,diag in c.execute('select id,diagnostics from run where id=any(%s::text[])',(ids,)):
+            rows[tag]['checks']={k:diag.get(k) for k in ('cells','checkMesh_fv','checkMesh_allGeometry','residual_pass','loads_pass','median_residuals','peak_nonorthogonality_deg','peak_skewness')}
+            rows[tag]['source_sha256']=diag.get('source_sha256')
     reason='不同车型，仅并列显示' if a['vehicle_id']!=b['vehicle_id'] else incompatibility(a,b)
     if not reason and a['dynamic_pressure_Pa']!=b['dynamic_pressure_Pa']:reason='动压不同'
     field=None;changes=None

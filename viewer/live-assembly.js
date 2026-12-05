@@ -147,6 +147,13 @@ export function assemblyPreview(wall,fixed){
   return parts=>{
     const pieces={},warnings=[];
     for(const [name,p] of Object.entries(parts)){
+      if(name==='custom_stl'){
+        if(p.geometry){
+          const raw=atob(p.geometry);
+          pieces[name]=new Float32Array(Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer)
+        }else warnings.push(p.warning||'等待 STL 安装检查');
+        continue
+      }
       const key=JSON.stringify(p);
       if(cache.get(name)?.key!==key){
         const out=[];

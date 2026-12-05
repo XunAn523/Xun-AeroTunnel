@@ -85,8 +85,8 @@ def comparison(d,existing=False):
             values(%s,%s,%s,%s,%s,%s) on conflict(id) do update set values_json=excluded.values_json,proof=excluded.proof""",
             (key,d['reference'],d['candidate'],VERSION,J(d),J(d['proof'])))
         attach(c,'comparison',key,folder)
-def require_evidence(tags):
-    for tag in set([BASE,*tags]):
+def require_evidence(tags,*,include_base=True):
+    for tag in (set(tags)|({BASE} if include_base else set())):
         metrics(tag)
         with sql() as c:
             files=dict(c.execute("""select role,sha from run_file f join artifact a on a.id=f.artifact_id

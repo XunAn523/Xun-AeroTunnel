@@ -93,7 +93,9 @@ function setResultsOpen(open){
 $('toggleResults').onclick=()=>setResultsOpen(q('.results').classList.contains('folded'));
 function selectTab(t){setResultsOpen(true);const before=tab;tab=t;all('.tabs button[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===t);b.setAttribute('aria-pressed',String(b.dataset.tab===t))});all('.pane').forEach(b=>b.hidden=b.id!==t);
  if(modern&&t!=='parts'&&liveEdit)showLiveEdit(null);
+ if(before==='engineering'&&t!==before)engineeringUI.close();
  speedUI.tabChanged(before,t);
+ if(t==='engineering'&&before!==t){sizeDock();return engineeringUI.open().catch(showError)}
  if(t==='fleetLab')fleetUI.open().catch(showError);
  if(t==='history')renderHistory().catch(showError);if(t==='jobs')renderJobs();if(t==='parts')renderParts();sizeDock()}
 function option(e,k,t){let o=node('option',t);o.value=k;e.append(o)}
@@ -255,12 +257,13 @@ window.frameReady=(w,id)=>{
     queued=requestAnimationFrame(()=>{
         queued=0;if(!windows().includes(w))return;
         camera=w.tunnel.camera();spin=camera.spin;$('spin').classList.toggle('active',spin);
-        if(split)for(let other of windows())if(other!==w)other.tunnel.setCamera(camera);
+        if(split&&engineeringUI.linked())for(let other of windows())if(other!==w)other.tunnel.setCamera(camera);
     })
  }
  for(const name of ['pointermove','wheel','pointerup'])doc.addEventListener(name,e=>{if(e.buttons||name!=='pointermove'){propagate();if(name!=='pointermove')setTimeout(propagate,480)}});
  doc.addEventListener('dblclick',()=>setCamera({preset:'home'}));
  if(modern&&tab==='parts')connectDraft(w);
+ if(tab==="engineering")engineeringUI.ready(w,id);
  showCounts();announce()
 };
 let version=0;
@@ -488,7 +491,7 @@ function transcript(){
         section.append(node('b',templates[k].name));
         for(let [f,z] of Object.entries(fields)){
            const v=({true:'开',false:'关',left:'左侧',right:'右侧',both:'双侧'})[z.value]??z.value;
-           section.append(add(node('div',null,'pair'),node('span',fieldNames[f]),node('span',v+(f.endsWith('mm')?' mm':f.endsWith('deg')?'°':'')+'　'+z.source)))
+           section.append(add(node('div',null,'pair'),node('span',templates[k].parameters?.[f]?.label||fieldNames[f]||f),node('span',v+(f.endsWith('mm')?' mm':f.endsWith('deg')?'°':'')+'　'+z.source)))
         }
       }
       turn.append(section)
@@ -621,6 +624,7 @@ async function receive(cmd){
  try{
    switch(cmd.action){
      case 'case':if(modern&&!runs.some(r=>r.run_id===a.run_id)){await fleetUI.focus(a.run_id);break}if(modern)ref=stockTag(a.run_id);await caseSelect(a.run_id);break;
+     case 'pressure':await engineeringUI.select([a.reference,a.candidate],a.difference);break;
      case 'mode':setMode(a.mode);break;
      case 'camera':setCamera(a);break;
      case 'layers':setLayers(a);break;
@@ -628,7 +632,7 @@ async function receive(cmd){
      case 'layout':
         selectTab(a.tab);
         if(a.chat!=null&&a.chat===$('left').inert)$('toggleChat').click();
-        if(a.split!==null){split=a.split;draw()}
+        if(a.split!==null&&a.tab!=='engineering'){split=a.split;draw()}
         if(a.fullscreen===true&&!document.fullscreenElement)reply.status='user_gesture_required';
         if(!a.fullscreen&&a.fullscreen!==null&&document.fullscreenElement)await document.exitFullscreen();
         break;
@@ -636,7 +640,7 @@ async function receive(cmd){
         if(!windows().length)throw Error('视图加载中');
         reply.image=windows().at(-1).tunnel.capture();break
    }
-   if(cmd.action==='case'||cmd.action==='layout')for(let i=0;i<45&&windows().length!==(split?2:1);i++)await new Promise(r=>setTimeout(r,110));
+   if(cmd.action==='case'||cmd.action==='layout'||cmd.action==='pressure')for(let i=0;i<45&&windows().length!==(split?2:1);i++)await new Promise(r=>setTimeout(r,110));
    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));await announce()
  }catch(err){reply.status='error';reply.error=err.message}
  await post('/api/ack',reply)
@@ -697,7 +701,8 @@ async function init(){
     await caseSelect(id)
   }
  else if(saved){try{await openChat(saved)}catch{await caseSelect(BASE)}}else await caseSelect(BASE);
- const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
+ q('[data-tab=engineering]').hidden=!modern;
+ const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
  const stream=new EventSource('/api/events?view_id='+viewId);
  if(modern){agentEvents(stream);agentBridge.events(stream)}
  stream.addEventListener('viewCommand',e=>receive(JSON.parse(e.data)).catch(showError));

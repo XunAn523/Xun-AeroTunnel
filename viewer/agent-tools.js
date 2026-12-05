@@ -80,6 +80,11 @@ const agentBridge=(()=>{
        const v=x[f.key];
        data[f.key]=v??(f.type==='object'?{}:f.type.startsWith('[')?[]:f.type==='integer'||f.type==='number'?0:f.type==='boolean'?false:f.type.includes('|')?f.type.split('|')[0]:'')
     }
+    if(['engineering_report','pressure_compare','view_compare_pressure'].includes(t.name)){
+       const pair=speedUI.scene()?.ids;
+       data.reference=pair?.length===2?pair[0]:ref;
+       data.candidate=pair?.at(-1)||active
+    }
     if(t.name==='configuration_apply')data.preview=true;
     if(t.name==='training_submit'||t.name==='training_plan'){delete data.plan_id;data.vehicles=[car.vehicle_id]}
     if(t.name==='assembly_transfer')data.parts=parts();
@@ -122,9 +127,12 @@ const agentBridge=(()=>{
     const direct=message.startsWith('/mcp');
     if(id)return {confirm_turn:id};
     if(externalToken||provider!=='codex'&&!direct)return {};
-    const ctx={vehicle_id:vehicleOf(active).vehicle_id,run_id:(fleetUI.scene()?null:speedUI.scene()?.ids.at(-1))||(isRun(active)?active:''),reference:ref,
+    const ctx={vehicle_id:vehicleOf(active).vehicle_id,run_id:((engineeringUI.scene()||fleetUI.scene())?null:speedUI.scene()?.ids.at(-1))||(isRun(active)?active:''),reference:ref,
           study_id:tab==='speeds'?$('studyHistory')?.value:'',parts:parts()};
-    if(fleetUI.scene())ctx.inspected_run=fleetUI.scene().run_id;
+    if(fleetUI.scene()||engineeringUI.scene()){
+       ctx.inspected_run=speedUI.scene()?.ids.at(-1);
+       if(speedUI.scene()?.ids.length===2)ctx.inspected_reference=speedUI.scene().ids[0]
+    }
     return {provider:direct?'local':provider,agent_context:ctx}
  }
  function trace(turn,t){
@@ -143,6 +151,7 @@ const agentBridge=(()=>{
        }else card.append(node('small',conversation.messages.some(x=>x.approved_turn===t.id)?'已确认，执行结果见后续消息':'已失效'))
        turn.append(card)
     }
+    if(t.engineering_pair)turn.append(action('查看压力与报告 ›',()=>engineeringUI.select(t.engineering_pair),'sourceLink'));
     if(t.study_link)turn.append(action('查看车速曲线 ›',()=>speedUI.openStudy(t.study_link),'sourceLink'));
     if(t.job_link)turn.append(action('打开任务日志 ›',async()=>logs(await tool('job_get',{job_id:t.job_link})),'sourceLink'));
     if(t.download)turn.append(link('打开结果文件 ↗',t.download))

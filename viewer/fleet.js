@@ -103,6 +103,7 @@ const fleetUI=(()=>{
    detail.replaceChildren(node('b',r.vehicle+' · '+name(s)+' · '+p.speed_kmh+' km/h'),
       node('span','前轴 '+signed(r.values.front_down_N)+' N　后轴 '+signed(r.values.rear_down_N)+' N　风阻 '+fmt(r.values.drag_N)+' N'),
       action('核验与来源 ↗',()=>source(s,p)),action('返回当前车',()=>{speedUI.resetView();paint()}));
+   if(both)detail.append(action('压力差与报告',()=>engineeringUI.select(ids)));
    if(both&&p.delta)detail.append(node('small','相对参照 · 前轴 '+signed(p.delta.front_down_N)+' N　后轴 '+signed(p.delta.rear_down_N)+' N　风阻 '+signed(p.delta.drag_N)+' N'));
    if(r.warning)detail.append(node('small','有质量警告','flWarning'));
  }

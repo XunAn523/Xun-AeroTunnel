@@ -208,7 +208,7 @@ function boot(){
     dst.width=src.width;dst.height=src.height;
     const c=dst.getContext('2d');c.fillStyle='#faf8f4';c.fillRect(0,0,dst.width,dst.height);c.drawImage(src,0,0);
     c.font='bold '+Math.round(18*ren.getPixelRatio())+'px Microsoft YaHei';c.fillStyle='#355174';
-    c.fillText((m.vehicle_name||new URLSearchParams(location.search).get('label')||'2011 Cayman S')+'   /   '+(assembly.visible?'装配草稿 · 未计算':(mode==='cp'?'Cp':'Surface Mesh')+'   /   '+roadKmh+' km/h   ·   试算'),25,43);
+    c.fillText((m.vehicle_name||new URLSearchParams(location.search).get('label')||'2011 Cayman S')+'   /   '+(assembly.visible?'装配草稿 · 未计算':(mode==='cp'?(pressureSpan?'ΔCp B − A':'Cp'):'Surface Mesh')+'   /   '+roadKmh+' km/h   ·   试算'),25,43);
     const a=document.createElement('a');a.download='XunAero-'+(assembly.visible?'draft':mode)+'.png';a.href=dst.toDataURL();a.click()
   };
   let pointer=null;
@@ -224,7 +224,7 @@ function boot(){
       const {a,b,c}=h.face,weights=h.barycoord||new V(1/3,1/3,1/3);
       const v=cp[a]*weights.x+cp[b]*weights.y+cp[c]*weights.z;
       tip.style.left=Math.min(stage.clientWidth-172,x+14)+'px';tip.style.top=y+10+'px';
-      tip.textContent='Cp '+v.toFixed(3)+'  /  '+((m.dynamic_pressure_Pa??540)*v).toFixed(0)+' Pa';
+      tip.textContent=!Number.isFinite(v)?'未匹配':(pressureSpan?'ΔCp ':'Cp ')+v.toFixed(3)+'  /  '+((m.dynamic_pressure_Pa??540)*v).toFixed(0)+' Pa';
     }
   }
   let pending=false,damping=false;
@@ -250,7 +250,27 @@ function boot(){
       cam.position.sub(control.target).multiplyScalar(ratio).add(control.target);control.update();
     }
     ren.setSize(stage.clientWidth,stage.clientHeight);invalidate()}
-  window.tunnel={renderAssembly,airflow:()=>({...trails.info(),maxFps}),budget:fps=>{maxFps=fps===30?30:60},
+  const rawCp=cp,grey=new T.Color('#a5abb2');
+  let pressureSpan=0;
+  function difference(values,span){
+    if(values&&values.length!==rawCp.length)throw Error('压力网格版本不一致');
+    if(wall.geometry!==surface)wall.geometry.dispose();
+    wall.geometry=surface;cp=rawCp;pressureSpan=values?span:0;
+    if(values){
+      const flat=surface.toNonIndexed(),buf=flat.attributes.color.array,idx=surface.index.array;
+      cp=new Float32Array(idx.length);
+      for(let i=0;i<idx.length;i+=3){
+        const ok=Number.isFinite(values[idx[i]]+values[idx[i+1]]+values[idx[i+2]]);
+        for(let j=i;j<i+3;j++){
+          const v=cp[j]=ok?values[idx[j]]:NaN;
+          (ok?ramp('cp',.6+v/span*(v<0?.6:.4)):grey).toArray(buf,3*j)
+        }
+      }
+      wall.geometry=flat
+    }
+    $('tip').style.display='none';invalidate()
+  }
+  window.tunnel={difference,renderAssembly,airflow:()=>({...trails.info(),maxFps}),budget:fps=>{maxFps=fps===30?30:60},
     framePart:({target,direction,width,height})=>{
       const dist=Math.max(height,width/cam.aspect)*.5/Math.tan(cam.fov*Math.PI/360);
       const eye=new V(...direction).normalize().multiplyScalar(dist).add(new V(...target));

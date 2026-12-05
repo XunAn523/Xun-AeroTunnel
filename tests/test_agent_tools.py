@@ -114,7 +114,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         from app import agent,views
         self.assertSetEqual(set(agent.OPS),bridge.ALLOWED|bridge.HOST_ONLY)
         self.assertFalse(bridge.CONFIRM & (bridge.VIEW|bridge.READ))
-        self.assertEqual(len(bridge.ALLOWED),76)
+        self.assertEqual(len(bridge.ALLOWED),84)
         self.assertTrue({'training_plan','fleet_matrix','assembly_transfer','vehicle_calibrate'}<=bridge.READ)
         self.assertTrue({'compute_get','dataset_get'}<=bridge.READ)
         self.assertEqual(len(bridge.HOST_ONLY),11)
