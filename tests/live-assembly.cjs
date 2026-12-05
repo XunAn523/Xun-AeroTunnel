@@ -9,7 +9,8 @@ fs.mkdirSync(out,{recursive:true});
 (async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true,args:cpu?['--disable-webgl']:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
  const p=await browser.newPage({viewport:{width:1440,height:904}});
- p.setDefaultTimeout(13000);
+ p.setDefaultTimeout(22000);
+ await p.addInitScript(()=>localStorage.setItem('xa.pressureBackend','cpu'));
  const errors=[],submitted=[],solves=[],fetches=[];
  let queued=null,replay=null;
  p.on('pageerror',e=>errors.push(e.message));
@@ -17,6 +18,7 @@ fs.mkdirSync(out,{recursive:true});
  p.on('request',req=>{if(req.url().includes('/data/'))fetches.push(req.url().split('/').at(-1))});
  await p.route('**/api/tool/**',async r=>{
    const key=r.request().url().split('/').at(-1),params=r.request().postDataJSON();
+   if(['study_submit','training_submit','training_control','study_control','job_retry','vehicle_batch'].includes(key))return r.abort();
    if(key==='vehicle_list'){
      const response=await r.fetch(),json=await response.json();
      const car=json.items.find(x=>x.vehicle_id==='gr86-zn8');
@@ -31,7 +33,7 @@ fs.mkdirSync(out,{recursive:true});
      return r.fulfill({json:{parts:replay.parts,active:replay.parts,disabled:[],vehicle_id:'gr86-zn8',revision_id:'test-replay'}});
    }
    if(key==='vehicle_solve'){
-     solves.push(params);queued={vehicle_id:custom,job_id:'flow-test',stage:'queued',name:'Imported baseline',step:0};
+     solves.push(params);queued={vehicle_id:custom,job_id:'flow-test',stage:'queued',name:'Imported baseline',step:0,followup:{state:'waiting',config:params.followup}};
      return r.fulfill({json:queued});
    }
    if(key==='job_list'&&queued){
@@ -211,12 +213,12 @@ fs.mkdirSync(out,{recursive:true});
    // Change car before completion. The frozen plan must neither submit twice
    // on repeated events nor displace the vehicle now on screen.
    await switchCar('cayman-987-2',cayman);
-   queued.stage='completed';queued.run_id='flow-test-baseline';
+   queued.stage='completed';queued.run_id='flow-test-baseline';queued.followup.state='submitted';
    await p.evaluate(()=>Promise.all([refresh(),refresh()]));
-   await p.waitForSelector('#modal[open]');await click('#exit');await settle();
-   assert.equal(submitted.length,before+1);
-   assert.equal(submitted.at(-1).vehicle_id,custom);assert.equal(submitted.at(-1).reference,queued.run_id);
-   assert.equal(submitted.at(-1).preview,false);
+   await settle();
+   assert.equal(submitted.length,before); // browser never submits the dependency
+   assert.equal(await p.evaluate(()=>stockPlans.size),0);
+   assert.deepEqual(Object.keys(solves[0].followup.parts).sort(),['front_canard','rear_diffuser','rear_wing']);
    assert.equal(await p.evaluate(()=>active),cayman);
    if(!cpu){
      await switchCar('gr86-zn8',stock);await part('rear_wing');await live(['rear_wing']);

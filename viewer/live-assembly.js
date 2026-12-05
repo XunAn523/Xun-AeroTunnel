@@ -6,9 +6,9 @@ const rad=Math.PI/180;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const mean=a=>a.reduce((s,n)=>s+n,0)/a.length;
 const spread=a=>Math.max(...a)-Math.min(...a);
-const wingSection=[[0,0,0],[.03,-.052,.038],[.1,-.103,.064],[.22,-.144,.074],[.37,-.154,.071],
-  [.55,-.144,.062],[.73,-.116,.054],[.91,-.073,.044],[1,-.046,.043]];
-const bladeSection=[[-.5,-.015],[-.39,-.027],[.33,-.025],[.5,-.017],[.5,.017],[-.39,.025],[-.5,.015]];
+import registry from '../app/parts.json';
+const wingSection=registry.rear_wing.profile;
+const bladeSection=registry.front_canard.profile;
 
 // Index the unmodified vehicle once. A vertical or sideways ray only needs the
 // triangles overlapping its X bin, even while dragging the mounting position.
@@ -66,7 +66,7 @@ function box(out,x,y,z,dx,dy,dz){
   prism(out,[[a,l],[b,l],[b,h],[a,h]],y-dy/2,y+dy/2);
 }
 function deck(s,p,fixed){
-  const x0=(fixed?1.77:s.rear-clamp(.082*s.length,.30,.44))+p.offset_mm*.001;
+  const x0=(fixed?1.77:s.rear-clamp(registry.rear_wing.setback*s.length,.30,.44))+p.offset_mm*.001;
   const radius=p.spacing_mm*.0005;
   let fallback;
   for(let step=0;step<=(fixed?0:8);step++){
@@ -103,7 +103,7 @@ function wing(out,s,p,fixed){
 }
 function canards(out,s,p,fixed){
   const pos=p.position_x_mm??-1891;
-  const x=fixed?pos*.001:s.front+.078*s.length+(pos+1891)*.001;
+  const x=fixed?pos*.001:s.front+registry.front_canard.setback*s.length+(pos+1891)*.001;
   const c=p.chord_mm*.001,slope=Math.tan(p.angle_deg*rad);
   let warning;
   for(const sign of {both:[-1,1],left:[-1],right:[1]}[p.side]){
@@ -123,7 +123,7 @@ function canards(out,s,p,fixed){
   return {warning};
 }
 function diffuser(out,s,p,fixed){
-  const end=fixed?2.06:s.rear-.058,start=end-p.length_mm*.001,r=p.width_mm*.0005;
+  const end=fixed?2.06:s.rear-registry.rear_diffuser.setback_m,start=end-p.length_mm*.001,r=p.width_mm*.0005;
   const slope=Math.tan(p.angle_deg*rad);
   let entry=.2,warning;
   if(!fixed){
@@ -140,7 +140,7 @@ function diffuser(out,s,p,fixed){
   }
   return {cut:[start,fixed?2.22:end+.16,r,entry,slope],warning};
 }
-const builders={rear_wing:wing,front_canard:canards,rear_diffuser:diffuser};
+const builders={wing,canards,diffuser};
 
 export function assemblyPreview(wall,fixed){
   const stock=surface(wall),cache=new Map();
@@ -151,7 +151,7 @@ export function assemblyPreview(wall,fixed){
       if(cache.get(name)?.key!==key){
         const out=[];
         try{
-          const meta=builders[name](out,stock,p,fixed);
+          const meta=builders[registry[name].preview](out,stock,p,fixed);
           cache.set(name,{key,vertices:new Float32Array(out),...meta});
         }catch(err){
           cache.set(name,{key,warning:err.message});

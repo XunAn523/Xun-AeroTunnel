@@ -191,18 +191,20 @@ const computeUI=(()=>{
    if(!d.models?.length){root.textContent='同一车型和零件组合至少需要 3 组独立样本才能交叉验证。';return}
    for(const m of d.models){
      const el=document.createElement('div');
-     el.textContent=m.name+' · '+m.groups+' 组 · '+(m.approved?'允许区间插值':'仅验证')+'\n系数 MAE（阻力 / 前升力 / 后升力）\n'+m.mae.map(x=>x.toFixed(4)).join(' / ');root.append(el);
+     el.textContent=m.name+' · '+m.groups+' 组 · '+(m.approved?'允许区间插值 · '+(m.release||'').slice(0,8):'仅验证')+'\n系数 MAE（阻力 / 前升力 / 后升力）\n'+m.mae.map(x=>x.toFixed(4)).join(' / ');root.append(el);
      if(!m.approved)continue;
      const axis=m.axes[0],bounds=m.bounds[axis];
      const input=document.createElement('input');input.type='number';input.min=bounds[0];input.max=bounds[1];input.step='0.1';input.value=((bounds[0]+bounds[1])/2).toFixed(1);
      const line=document.createElement('label'),go=document.createElement('button'),out=document.createElement('div');
-     line.textContent=axis==='kmh'?'车速 km/h':'尾翼攻角 °';line.append(input);
+     const [partName,fieldName]=axis.split('.');
+     const meta=templates[partName]?.parameters?.[fieldName];
+     line.textContent=axis==='kmh'?'车速 km/h':(templates[partName]?.name||partName)+' '+(meta?.label||fieldName)+' '+(meta?.unit||'');line.append(input);
      go.textContent='区间估计';go.onclick=async()=>{
        if(!input.value||!input.reportValidity())return;
        const parts=structuredClone(m.parts),v=Number(input.value);
        if(axis!=='kmh'){const [part,field]=axis.split('.');parts[part][field]=v}
        try{
-         const r=await trainingAPI('surrogate_predict',{vehicle_id:m.vehicle_id,parts,speed_kmh:axis==='kmh'?v:m.bounds.kmh[0]});
+         const r=await trainingAPI('surrogate_predict',{vehicle_id:m.vehicle_id,version:m.release||'',parts,speed_kmh:axis==='kmh'?v:m.bounds.kmh[0]});
          const x=r.loads_N;
          out.textContent='代理估计 · 风阻 '+x.drag_N.toFixed(1)+' N，前轴 '+x.front_down_N.toFixed(1)+' N，后轴 '+x.rear_down_N.toFixed(1)+' N。下压力为正。'
        }catch(e){out.textContent=e.message}
@@ -233,7 +235,7 @@ const computeUI=(()=>{
      models6(d);
      const cars=typeof fleet==='undefined'?[]:fleet;
      const ids=cars.map(x=>x.vehicle_id).join();
-     if(carIDs!==ids){carIDs=ids;find('p6Car').replaceChildren(new Option('全部已注册车型',''),...cars.map(x=>new Option(x.name,x.vehicle_id)))}
+     if(carIDs!==ids){carIDs=ids;find('p6Car').replaceChildren(new Option('全部已注册车型',''),...cars.map(x=>new Option(x.name,x.vehicle_id)));find('p6Car').value=find('vehicle').value||cars[0]?.vehicle_id||''}
      if(tag){
        const row=await trainingAPI('training_get',{tag}),m=row.quality;
        const lines=[row.source?'原算例 '+row.source+' · '+issues(row.original.reasons):'新增样本 '+row.tag];
@@ -258,9 +260,14 @@ const computeUI=(()=>{
  }
  p6.ontoggle=()=>{position();refresh6()};
  find('p6List').onchange=e=>{selectedTag=e.target.value;refresh6()};
- find('p6Go').onclick=()=>{
+ find('p6Go').onclick=async()=>{
    const car=find('p6Car').value,speeds=find('p6Speed').value.trim().split(/[,，\s]+/).map(Number);
-   change6('training_submit',{vehicles:car?[car]:null,kind:find('p6Design').value,count:Number(find('p6N').value),speeds,include_history:find('p6Old').checked})
+   const args={vehicles:car?[car]:fleet.map(x=>x.vehicle_id),kind:find('p6Design').value,count:Number(find('p6N').value),speeds,include_history:find('p6Old').checked};
+   try{
+     const p=await trainingAPI('training_plan',args);
+     if(confirm(p.names.join('、')+' · '+p.speeds_kmh.join(' / ')+' km/h\n共 '+p.size+' 组，复用 '+p.reused+'，新算 '+p.new+'，不自动补点。确认提交？'))
+       await change6('training_submit',{...args,plan_id:p.plan_id})
+   }catch(e){write('p6Error',e.message)}
  };
  find('p6Pause').onclick=()=>change6('training_control',{action:active6?.state==='paused'?'resume':'pause'});
  find('p6Stop').onclick=()=>{if(confirm('取消未开始的采样和复算？正在运行的阶段会正常结束。'))change6('training_control',{action:'cancel'})};

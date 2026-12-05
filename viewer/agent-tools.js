@@ -81,6 +81,9 @@ const agentBridge=(()=>{
        data[f.key]=v??(f.type==='object'?{}:f.type.startsWith('[')?[]:f.type==='integer'||f.type==='number'?0:f.type==='boolean'?false:f.type.includes('|')?f.type.split('|')[0]:'')
     }
     if(t.name==='configuration_apply')data.preview=true;
+    if(t.name==='training_submit'||t.name==='training_plan'){delete data.plan_id;data.vehicles=[car.vehicle_id]}
+    if(t.name==='assembly_transfer')data.parts=parts();
+    if(t.name==='fleet_matrix')data.speeds_kmh=[90,108];
     if(t.name==='view_set_layout')data.tab='speeds';
     return data
  }
@@ -119,8 +122,9 @@ const agentBridge=(()=>{
     const direct=message.startsWith('/mcp');
     if(id)return {confirm_turn:id};
     if(externalToken||provider!=='codex'&&!direct)return {};
-    const ctx={vehicle_id:vehicleOf(active).vehicle_id,run_id:speedUI.scene()?.ids.at(-1)||(isRun(active)?active:''),reference:ref,
+    const ctx={vehicle_id:vehicleOf(active).vehicle_id,run_id:(fleetUI.scene()?null:speedUI.scene()?.ids.at(-1))||(isRun(active)?active:''),reference:ref,
           study_id:tab==='speeds'?$('studyHistory')?.value:'',parts:parts()};
+    if(fleetUI.scene())ctx.inspected_run=fleetUI.scene().run_id;
     return {provider:direct?'local':provider,agent_context:ctx}
  }
  function trace(turn,t){

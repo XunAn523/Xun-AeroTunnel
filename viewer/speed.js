@@ -79,7 +79,7 @@ const speedUI=(()=>{
    root.replaceChildren();
    for(const [vid,plan] of stockPlans){
      const name=fleet.find(v=>v.vehicle_id===vid)?.name||vid;
-     root.append(node('p',name+(plan.submitting?' 正在提交改装方案…':' 正在计算原车，完成后将自动提交改装方案。请保持此页打开。'),'minor'))
+     root.append(node('p',name+(plan.submitting?' 正在提交改装方案…':' 正在计算原车，完成后将自动提交改装方案。计划已保存，可关闭页面。'),'minor'))
    }
    if(!jobs.length)root.append(node('p','暂无计算任务。','minor'));
    const rank=j=>end(j)?2:j.stage==='queued'?1:0;
@@ -93,7 +93,7 @@ const speedUI=(()=>{
      line.append(action('日志',()=>logs(j)));
      if(!end(j))line.append(action(j.cancel?'取消中':'取消',async()=>{await tool('job_cancel',{job_id:j.job_id});await refresh()}));
      if(terminal.includes(j.stage)&&!j.speed_key)line.append(action('重试',()=>retry(j.job_id)));
-     root.append(line);if(j.error)root.append(node('p',j.error,'warn jobError'))
+     root.append(line);if(j.followup?.error)root.append(node('p','后续装配 · '+j.followup.error,'warn jobError'));if(j.error)root.append(node('p',j.error,'warn jobError'))
    }
  }
  async function retry(job_id){
@@ -161,6 +161,7 @@ const speedUI=(()=>{
  function resetView(restore=true){
    if(!savedScene)return;
    scene=null;
+   if(fleetUI.scene()){fleetUI.clear();drawFleet()}
    const prev=savedScene;savedScene=null;
    split=prev.split;$('files').disabled=prev.files;
    q('.right').classList.remove('studyView');
@@ -170,7 +171,7 @@ const speedUI=(()=>{
    if(restore){setMode(prev.mode);draw()}
  }
  function tabChanged(before,t){
-   if(before==='speeds'&&t!=='speeds'){++epoch;resetView()}
+   if(['speeds','fleetLab'].includes(before)&&before!==t){++epoch;resetView()}
    if(before==='jobs'&&t!=='jobs'){reading=null;++readNo}
    if(t==='speeds'&&available)init().catch(showError)
  }
@@ -452,12 +453,16 @@ const speedUI=(()=>{
        labels[item.run_id]=(pair?(item===p?'B · ':'A · '):'')+batch.series[item.index].name+' · '+item.kmh10/10+' km/h'
     }
     readout(p);
+    showScene(ids,labels,p.run_id,p.kmh10/10,batch.series[p.index].name);
+ }
+ function showScene(ids,labels,tag,speed,name,dual=false){
+    const pair=ids.length===2;
     if(!savedScene)savedScene={split,mode,dual:$('dual').disabled,files:$('files').disabled,flow:$('flow').disabled,low:$('lowFlow').disabled,foot:$('foot').textContent,peek:$('loadPeek').textContent};
-    scene={labels,ids};
+    scene={labels,ids};if(dual)split=pair;
     q('.right').classList.add('studyView');
     $('files').disabled=false;$('dual').disabled=!pair;$('flow').disabled=$('lowFlow').disabled=false;
-    txt('foot','OpenFOAM v2412　/　'+p.run_id+'　 ·　 '+p.kmh10/10+' km/h　 ·　 0°　 ·　 第 901–1000 步均值');
-    txt('loadPeek',p.kmh10/10+' km/h · '+batch.series[p.index].name);
+    txt('foot','OpenFOAM v2412　/　'+tag+'　 ·　 '+speed+' km/h　 ·　 0°　 ·　 第 901–1000 步均值');
+    txt('loadPeek',speed+' km/h · '+name);
     setMode('cp');draw()
  }
  function paint(){
@@ -546,6 +551,6 @@ const speedUI=(()=>{
         node('p','新算 '+plan.counts.new+'　复用 '+plan.counts.cached+'　队列共用 '+plan.counts.shared+'。新工况独立求解 1,000 步。'),
         node('p',plan.backend==='cpu'?(plan.scheduling?.reason||'使用 CPU 基准'):'GPU 后端仍在试验中，结果请与 CPU 基准复核。','minor'),button)
  }
- return {single,install,change,quality,tasks,openLog,openStudy,status,tabChanged,init,resetView,enabled:()=>available,scene:()=>scene,
+ return {single,showScene,install,change,quality,tasks,openLog,openStudy,status,tabChanged,init,resetView,enabled:()=>available,scene:()=>scene,
    fromDraft:()=>{forceNew=true;selectTab('speeds')}}
 })();

@@ -94,6 +94,7 @@ $('toggleResults').onclick=()=>setResultsOpen(q('.results').classList.contains('
 function selectTab(t){setResultsOpen(true);const before=tab;tab=t;all('.tabs button[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===t);b.setAttribute('aria-pressed',String(b.dataset.tab===t))});all('.pane').forEach(b=>b.hidden=b.id!==t);
  if(modern&&t!=='parts'&&liveEdit)showLiveEdit(null);
  speedUI.tabChanged(before,t);
+ if(t==='fleetLab')fleetUI.open().catch(showError);
  if(t==='history')renderHistory().catch(showError);if(t==='jobs')renderJobs();if(t==='parts')renderParts();sizeDock()}
 function option(e,k,t){let o=node('option',t);o.value=k;e.append(o)}
 function fillChoices(){
@@ -619,7 +620,7 @@ async function receive(cmd){
  const a=cmd.args,reply={view_id:viewId,id:cmd.id,status:'applied'};
  try{
    switch(cmd.action){
-     case 'case':if(modern)ref=stockTag(a.run_id);await caseSelect(a.run_id);break;
+     case 'case':if(modern&&!runs.some(r=>r.run_id===a.run_id)){await fleetUI.focus(a.run_id);break}if(modern)ref=stockTag(a.run_id);await caseSelect(a.run_id);break;
      case 'mode':setMode(a.mode);break;
      case 'camera':setCamera(a);break;
      case 'layers':setLayers(a);break;
@@ -677,7 +678,7 @@ async function updateJob(j){
  if(!chatting&&(conversation?.jobs.includes(j.job_id)||!cid&&relevant))transcript()
 }
 async function init(){
- const health=await fetch('/health').then(r=>r.json());model=health.model;initAgent(health);speedUI.install(health);if(modern)await refreshFolders();
+ const health=await fetch('/health').then(r=>r.json());model=health.model;initAgent(health);speedUI.install(health);q('[data-tab=fleetLab]').hidden=!health.capabilities.includes('fleet_matrix');if(modern)await refreshFolders();
  agentBridge.init(health);
  if(modern){
    storageOK=health.storage;
@@ -696,7 +697,7 @@ async function init(){
     await caseSelect(id)
   }
  else if(saved){try{await openChat(saved)}catch{await caseSelect(BASE)}}else await caseSelect(BASE);
- const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds'].includes(initial))selectTab(initial);
+ const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
  const stream=new EventSource('/api/events?view_id='+viewId);
  if(modern){agentEvents(stream);agentBridge.events(stream)}
  stream.addEventListener('viewCommand',e=>receive(JSON.parse(e.data)).catch(showError));
