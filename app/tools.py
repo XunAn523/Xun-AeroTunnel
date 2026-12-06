@@ -31,7 +31,7 @@ def op(desc):
         return fn
     return register
 Project=str
-Kind=Literal[tuple(TEMPLATES)]
+Kind=str
 Mode=Literal['solve','mesh']
 @op('查看工作台默认项目、支持的车型和工具')
 def project_get()->dict:
@@ -111,11 +111,11 @@ def design_restore(design_id:str,expected_revision:int,revision_id:str,idempoten
         if d['revision']!=expected_revision or old['design_id']!=design_id:raise ValueError('STALE_REVISION')
         return revision(c,d['name'],old['parts'],revision_id,old['disabled'],d)
     return once(idempotency_key,['restore',design_id,expected_revision,revision_id],apply)
-@op('生成参数化零件定义，单个模板为一个可编辑部件。支持 rear_wing.v1、rear_diffuser.v1、front_canard.v1、custom_stl.v1')
+@op('创建独立实例。支持 rear_wing、rear_diffuser、front_canard、custom_stl。重复实例可用 front_canard__b.v1 等，后缀限小写字母和数字')
 def part_add(design_id:str,expected_revision:int,template_id:str,parameters:dict|None=None,mount_id:str='',idempotency_key:str='',project_id:Project='')->dict:
     if project_id and get('design',design_id).get('vehicle_id','cayman-987-2')!=project_id:raise ValueError('车型与版本不符')
     k=template_id.removesuffix('.v1')
-    if k not in TEMPLATES or (mount_id and mount_id!=TEMPLATES[k]['mount']):raise ValueError('INVALID_MOUNT')
+    if template_key(k) not in TEMPLATES or (mount_id and mount_id!=TEMPLATES[k]['mount']):raise ValueError('INVALID_MOUNT')
     return change('add',design_id,expected_revision,k,parameters if parameters is not None else {},key=idempotency_key)
 @op('仅更新选中的参数，单位 mm 和度')
 def part_update(design_id:str,expected_revision:int,part_id:Kind,parameters:dict,idempotency_key:str='')->dict:
@@ -176,6 +176,49 @@ def dataset_get()->dict:
     return status()
 
 if PG:
+    @op('只读工程复盘。selection 可传 vehicle_ids、schemes、speeds_kmh、references、pins。mode 为 stock、fixed 或 previous。example=true 选原车、尾翼和尾翼加风刃')
+    def study_review(selection:dict|None=None)->dict:
+        from app.projects import review
+        return review(selection or {})
+
+    @op('保存工程项目快照。新项目不传 project_id，更新需要 expected_version。绝不补算')
+    def project_snapshot_save(name:str,selection:dict,notes:str='',project_id:str='',expected_version:int=0,idempotency_key:str='')->dict:
+        from app.projects import save
+        return save(name,selection,notes,project_id,expected_version,idempotency_key)
+
+    @op('列出工程项目与当前版本，支持查询归档')
+    def project_snapshot_list(archived:bool=False)->dict:
+        return dict(items=[x for x in all_of('engineering_head') if x.get('archived',False)==archived])
+
+    @op('读取固定的工程复盘版本，不替换历史算例。version 为 0 时取最新')
+    def project_snapshot_get(project_id:str,version:int=0)->dict:
+        from app.projects import load
+        return load(project_id,version)
+
+    @op('归档或恢复工程项目，不删除历史数据')
+    def project_snapshot_archive(project_id:str,expected_version:int,archived:bool,idempotency_key:str='')->dict:
+        from app.projects import archive
+        return archive(project_id,expected_version,archived,idempotency_key)
+
+    @op('将固定版本的跨车型工程报告导出到本机对象存储，支持 html、csv、json')
+    def project_report(project_id:str,version:int=0,format:Literal['html','csv','json']='html')->dict:
+        from app.projects import publish
+        return publish(project_id,version,format)
+
+    @op('在多辆已登记车上分别试装一份组合。仅检查几何，不提交求解。支持模板名__实例号')
+    def assembly_validate(vehicle_ids:list[str],parts:dict,disabled:list[str]|None=None)->dict:
+        from app.garage import validate
+        return validate(vehicle_ids,parts,disabled or [])
+
+    @op('保存独立的多件装配套件，保留启停、名称与锁定状态。不计算')
+    def assembly_kit_save(vehicle_id:str,name:str,parts:dict,disabled:list[str]|None=None,labels:dict|None=None,locked:list[str]|None=None,idempotency_key:str='')->dict:
+        from app.garage import save
+        return save(vehicle_id,name,parts,disabled or [],labels or {},locked or [],idempotency_key)
+
+    @op('读取可复用装配套件，可选 kit_id')
+    def assembly_kit_list(kit_id:str='')->dict:
+        return dict(items=[get('assembly_kit',kit_id)] if kit_id else all_of('assembly_kit'))
+
     @op('读取已验证的自定义 STL 件库，包含原始包围盒、artifact_id 和 sha256，配合 assembly_transfer 使用')
     def custom_part_list()->dict:
         return dict(items=all_of('custom_part'))
@@ -188,6 +231,11 @@ if PG:
         if kind not in ('vehicle_upload','custom_part') or not name.lower().endswith('.stl') or size>12582912:raise ValueError('请选择已上传的 STL 零件')
         return register(objects.read(artifact_id),name)
 
+    @op('同车载荷分段与稳定性诊断。末100步对半复核，保留质量警告。跨车仅并列')
+    def comparison_diagnostics(reference:str,candidate:str)->dict:
+        from app.diagnostics import read
+        return read(reference,candidate)
+
     @op('两份已核验算例的工程报告，返回前后轴载荷、压力分区、结论、质量与来源。跨车或工况不匹配仅并列')
     def engineering_report(reference:str,candidate:str)->dict:
         from app.engineering import report
@@ -196,7 +244,7 @@ if PG:
     @op('同车同工况末步壁面 ΔCp 与压差统计，按 B 三角面匹配面积加权')
     def pressure_compare(reference:str,candidate:str)->dict:
         r=engineering_report(reference,candidate)
-        return {k:r[k] for k in ('pressure','reason','method','quality_warning','engineering_release')}
+        return {k:r[k] for k in ('pressure','pressure_error','reason','method','quality_warning','engineering_release')}
 
     @op('列出已发布且载荷完整的可对比算例，含车型、速度与方案')
     def engineering_cases()->dict:
@@ -204,9 +252,9 @@ if PG:
         return dict(items=[{k:r[k] for k in ('vehicle_id','run_id','name','scheme','speed_kmh','backend','warning','baseline_id')} for r in directory()])
 
     @op('查询所有车型仿真队列、依赖、阶段耗时和设备负载')
-    def task_center()->dict:
+    def task_center(offset:int=0,limit:int=100,detail_id:str='')->dict:
         from app.center import snapshot
-        return snapshot()
+        return snapshot(offset,limit,detail_id)
 
     @op('调整排队中单项任务，hold 暂停、resume 恢复、promote 优先、normal 普通。不会打断运行中的任务')
     def job_control(job_id:str,action:Literal['hold','resume','promote','normal'],idempotency_key:str='')->dict:
@@ -215,7 +263,7 @@ if PG:
 
     @op('跨车型迁移零件设计，重新求安装点，临时校验实体、轮胎和离地间隙。不建网、不排队、不保存修订')
     def assembly_transfer(vehicle_id:str,source_run:str='',parts:dict|None=None,disabled:list[str]|None=None,items:list[dict]|None=None)->dict:
-        from app.vehicles import restore,lookup
+        from app.vehicles import restore,vehicle_get
         from app.fleet import directory
         if sum([bool(source_run),parts is not None,items is not None])!=1:raise ValueError('请选择一个来源方案、草稿或零件实例列表')
         if items is not None:
@@ -229,12 +277,12 @@ if PG:
         if set(disabled or [])-cfg.keys():raise ValueError('无效的停用件')
         enabled={k:v for k,v in cfg.items() if k not in (disabled or [])}
         if not enabled:raise ValueError('请选择至少一个启用的零件')
-        car=lookup(vehicle_id)
-        if vehicle_id!='cayman-987-2':restore(vehicle_id)
+        car=vehicle_get(vehicle_id)
+        if not car['profile']['fixed']:restore(vehicle_id)
         out=run_py('app.refit',payload=pack(dict(vehicle_id=vehicle_id,parts=enabled)))
         result=json.loads(out.strip().splitlines()[-1])
         return dict(vehicle_id=vehicle_id,name=car['name'],source_run=source_run,parts=cfg,
-                    instances=items if items is not None else instances(cfg,disabled or []),
+                    geometry_version=car['profile']['geometry_version'],instances=items if items is not None else instances(cfg,disabled or []),
                     disabled=disabled or [],engineering_release=False,**result)
 
     @op('检查自包含车模尺寸方向和轮位。上传后只读试配，尚未登记车型')
@@ -393,7 +441,8 @@ def comparison_get(comparison_id:str)->dict:
     if PG:
         with sql() as c:r=c.execute("select values_json from comparison where id=%s",(comparison_id,)).fetchone()
         if not r:raise ValueError("对比不存在")
-        return r[0]
+        from app.diagnostics import enrich
+        return enrich(r[0])
     return decode(comp_path(comparison_id)/'compare.json')
 @op('从结构化结果解读净下压力、前后轴与风阻代价')
 def comparison_explain(comparison_id:str)->dict:

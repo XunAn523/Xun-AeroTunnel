@@ -1,13 +1,13 @@
 const centerUI=(()=>{
- let data,stamp=0,busy=false,error='',opened='',filter={text:'',car:'',state:''};
+ let page=0,data,stamp=0,busy=false,error='',opened='',filter={text:'',car:'',state:''};
  const states={running:'运行中',queued:'排队',paused:'暂停',blocked:'受阻',failed:'异常',done:'完成',cancelled:'已取消'};
  const time=s=>s==null?'—':s<60?s+' 秒':s<3600?Math.floor(s/60)+' 分 '+s%60+' 秒':Math.floor(s/3600)+' 时 '+Math.floor(s/60)%60+' 分';
  const active=()=>modern&&tab==='jobs'&&!$('logBody');
  async function load(force=false){
    if(busy||!active()||(!force&&Date.now()-stamp<4500))return;
-   busy=true;
-   try{data=await tool('task_center');error=''}catch(e){error=e.message}
-   finally{stamp=Date.now();busy=false;if(active())renderJobs()}
+   busy=true;const target=opened;
+   try{data=await tool('task_center',{detail_id:opened,limit:500});error=''}catch(e){error=e.message}
+   finally{stamp=Date.now();busy=false;if(active()){renderJobs();if(target!==opened)load(true)}}
  }
  setInterval(()=>load(),5000);
  function mount(root){
@@ -18,7 +18,7 @@ const centerUI=(()=>{
      car.id='tcCar';state.id='tcState';
      [text,car,state].forEach(el=>el.setAttribute('aria-label',el.placeholder||(el===car?'按车型筛选':'按任务状态筛选')));
      option(state,'','全部状态');for(const [k,v] of Object.entries(states))option(state,k,v);state.value=filter.state;
-     const change=()=>{filter={text:text.value,car:car.value,state:state.value};root.scrollTop=0;renderJobs()};
+     const change=()=>{page=0;filter={text:text.value,car:car.value,state:state.value};root.scrollTop=0;renderJobs()};
      text.oninput=car.onchange=state.onchange=change;
      const stats=node('div',null,'tcStats');stats.id='tcStats';
      head.append(add(node('div',null,'tcBar'),text,car,state,action('刷新',()=>load(true))),stats);
@@ -50,7 +50,16 @@ const centerUI=(()=>{
      if(![t.vehicle,j.name,j.job_id,j.run_id,j.study_id,j.backend,j.assembly_id].join(' ').toLowerCase().includes(filter.text.trim().toLowerCase()))continue;
      out.push(j)
    }
-   return [...byId.values(),...out]
+   const list=out;
+   for(const j of byId.values())if(!filter.text&&!filter.car&&!filter.state)list.push(j);
+   const pages=Math.ceil(list.length/12);
+   page=Math.min(page,Math.max(0,pages-1));
+   if(pages>1){
+     const prev=action('‹',()=>{page--;renderJobs()}),next=action('›',()=>{page++;renderJobs()});
+     prev.disabled=page===0;next.disabled=page>=pages-1;
+     $('tcStats').append(prev,node('span',(page+1)+' / '+pages),next)
+   }
+   return list.slice(page*12,page*12+12)
  }
  async function change(j,kind,batch=false){
    await tool(batch?'study_control':'job_control',{[batch?'study_id':'job_id']:batch?j.study_id:j.job_id,action:kind,idempotency_key:crypto.randomUUID()});
@@ -59,7 +68,7 @@ const centerUI=(()=>{
  function details(line,j){
    const t=data?.items.find(t=>t.job_id===j.job_id);
    if(!t)return;
-   const more=action((opened===j.job_id?'▾ ':'▸ ')+t.backend.toUpperCase()+' · '+time(t.elapsed_s??t.age_s),()=>{opened=opened===j.job_id?'':j.job_id;renderJobs()},'tcMore');
+   const more=action((opened===j.job_id?'▾ ':'▸ ')+t.backend.toUpperCase()+' · '+time(t.elapsed_s??t.age_s),()=>{opened=opened===j.job_id?'':j.job_id;renderJobs();load(true)},'tcMore');
    more.title='展开阶段耗时、依赖与批次';more.setAttribute('aria-expanded',String(opened===j.job_id));line.prepend(more);
    if(j.stage==='queued'){
      line.querySelector('.jobPhase').firstChild.textContent=t.reason||('#'+t.position+(t.priority?' 优先':' 排队'));
@@ -67,7 +76,7 @@ const centerUI=(()=>{
    }
    if(opened!==j.job_id)return;
    const sub=node('div',null,'tcDetail');
-   const info=[t.vehicle,j.job_id,j.study_id,j.base_point&&'初始基线 '+j.base_point,j.mesh_source&&'网格 '+j.mesh_source,new Date(j.created*1000).toLocaleString(),t.elapsed_s!=null?'执行 '+time(t.elapsed_s):'总历时 '+time(t.age_s),t.estimate_s?'同车同后端执行中位数 '+time(t.estimate_s)+'（'+t.history_count+' 项）':''];
+   const info=[t.vehicle,({cached:'命中结果',reuse:'复用网格',fresh:'独立建网'})[t.mesh_route],j.job_id,j.study_id,j.base_point&&'初始基线 '+j.base_point,j.mesh_source&&'网格 '+j.mesh_source,new Date(j.created*1000).toLocaleString(),t.elapsed_s!=null?'执行 '+time(t.elapsed_s):'总历时 '+time(t.age_s),t.estimate_s?'同车同后端执行中位数 '+time(t.estimate_s)+'（'+t.history_count+' 项，范围 '+t.estimate_range_s.map(time).join(' ～ ')+'）':''];
    sub.append(node('div',info.filter(Boolean).join('　·　')));
    if(j.study_id&&j.stage==='queued')sub.append(action(j.speed_paused?'恢复批次':'暂停批次',()=>change(j,j.speed_paused?'resume':'pause',true)));
    if(t.wait_estimate_s>0)sub.append(node('span','预计排队 '+time(t.wait_estimate_s)+'（按历史耗时估算）'));

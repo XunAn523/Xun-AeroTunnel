@@ -105,6 +105,17 @@ function boot(){
   const accent=new T.MeshLambertMaterial({color:0xff751c,emissive:0x662603,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
   const outline=new T.LineBasicMaterial({color:0x8d390d,transparent:true,opacity:.86});
   const planes=Array.from({length:6},()=>new T.Plane());
+  const other=accent.clone();other.color.setHex(0x179f9c);other.emissive.setHex(0x033d42);
+  let press;
+  stage.addEventListener('pointerdown',e=>{press=[e.clientX,e.clientY]});
+  stage.addEventListener('pointerup',e=>{
+    if(!assembly.visible||!press||Math.hypot(e.clientX-press[0],e.clientY-press[1])>4)return;
+    const b=stage.getBoundingClientRect();
+    ray.setFromCamera(new T.Vector2(2*(e.clientX-b.left)/b.width-1,1-2*(e.clientY-b.top)/b.height),cam);
+    const hit=ray.intersectObjects([...partMeshes.values(),body].filter(Boolean),false)[0];
+    if(hit&&e.shiftKey&&hit.object===body)window.parent.mountDraftPoint?.(hit.point.toArray());
+    else if(hit?.object.userData.partKey)window.parent.selectDraftPart?.(hit.object.userData.partKey)
+  });
   let body;
   function renderAssembly(model){
     const live=!!model;
@@ -135,10 +146,11 @@ function boot(){
         assembly.remove(mesh);partMeshes.delete(name);
       }
       for(const [name,vertices] of Object.entries(pieces)){
-        if(partMeshes.has(name))continue;
+        const material=model.selected&&model.selected!==name?other:accent;
+        if(partMeshes.has(name)){partMeshes.get(name).material=material;continue}
         const g=new T.BufferGeometry();
         g.setAttribute('position',new T.BufferAttribute(vertices,3));g.computeVertexNormals();
-        const part=new T.Mesh(g,accent);
+        const part=new T.Mesh(g,material);part.userData.partKey=name;
         part.add(new T.LineSegments(new T.EdgesGeometry(g,16),outline));
         partMeshes.set(name,part);assembly.add(part);
       }
@@ -296,8 +308,9 @@ window.tunnel.detailCamera=name=>{
   return vertices?window.tunnel.framePart(detailView(name,vertices)):null;
 };
 window.tunnel.prepareAssembly=(wall,fixed)=>{buildDraft=assemblyPreview(wall,fixed)};
-window.tunnel.setAssembly=parts=>{
+window.tunnel.setAssembly=(parts,selected)=>{
   const geometry=parts?buildDraft(parts):null;
+  if(geometry)geometry.selected=selected;
   lastModel=geometry;
   window.tunnel.renderAssembly(geometry);
   if(!geometry)return null;

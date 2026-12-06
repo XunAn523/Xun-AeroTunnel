@@ -45,6 +45,19 @@ fs.mkdirSync(out,{recursive:true});
    }
    return r.continue();
  });
+ // This vehicle exists only inside the UI fixture. Route its dry geometry check to
+ // the same fit engine on a temporary body, without registering a vehicle.
+ await p.route('**/api/part-preview?vehicle_id='+custom,async r=>{
+   const child=require('node:child_process').execFile;
+   const path=require('node:path');
+   const job=await new Promise((resolve,reject)=>{
+     const proc=child(process.env.AERO_PYTHON||'F:/Anaconda/python.exe',['-m','tests.scaled_preview'],{
+       env:{...process.env,AERO_SCIENCE:'1',PYTHONPATH:path.join(process.env.LOCALAPPDATA,'AeroTunnel/post-libs'),PYTHONIOENCODING:'utf-8'},
+       maxBuffer:12582912,windowsHide:true},(err,out,stderr)=>err?reject(Error(stderr)):resolve(JSON.parse(out)));
+     proc.stdin.end(r.request().postData())
+   });
+   assert.ok(job.valid);return r.fulfill({json:job})
+ });
  // Different length and ID, no verified baseline. Decode/repack only the test
  // response, leaving the real GR86 geometry and the vehicle registry untouched.
  await p.route('**/data/'+custom,async r=>{

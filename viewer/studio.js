@@ -96,7 +96,7 @@ function selectTab(t){setResultsOpen(true);const before=tab;tab=t;all('.tabs but
  if(before==='engineering'&&t!==before)engineeringUI.close();
  speedUI.tabChanged(before,t);
  if(t==='engineering'&&before!==t){sizeDock();return engineeringUI.open().catch(showError)}
- if(t==='fleetLab')fleetUI.open().catch(showError);
+ if(t==='fleetLab'){sizeDock();return fleetUI.open().catch(showError)}
  if(t==='history')renderHistory().catch(showError);if(t==='jobs')renderJobs();if(t==='parts')renderParts();sizeDock()}
 function option(e,k,t){let o=node('option',t);o.value=k;e.append(o)}
 function fillChoices(){
@@ -105,7 +105,7 @@ function fillChoices(){
    el.replaceChildren();
    for(let [i,r] of runs.entries()){
       if(modern&&r.vehicle_id!==vehicleOf(active)?.vehicle_id&&!(id==='reference'&&r.run_id===ref))continue;
-      const name=isFleet(r.run_id)?(id==='choice'?r.name.replace(vehicleOf(r.run_id).name+' · ',''):r.name):((id==='reference'||isFleet(active))?'Cayman · ':'')+r.name;
+      const name=isFleet(r.run_id)?(id==='choice'?r.name.replace(vehicleOf(r.run_id).name+' · ',''):r.name):((id==='reference'||isFleet(active))?(vehicleOf(r.run_id)?.name||'历史车型')+' · ':'')+r.name;
       option(el,r.run_id,name+(i?' / '+r.run_id.slice(-4).replace(/^-/,''):''))
    }
    if(id==='choice'&&!isRun(active))option(el,active,isFleet(active)?title(active)+' · 几何预览':active.startsWith('asm-')?'装配预览':'求解网格');
@@ -133,12 +133,12 @@ function renderAxles(data,changes){
 }
 function renderLoads(){
  const compare=active!==ref&&!!result&&!!comparison;
- const delta=compare?comparison.delta:null;
+ const delta=compare&&!comparison.diagnostic?.reason?comparison.delta:null;
  // An unsolved imported car may use the default run as a camera reference only.
  const hasReference=!modern||result||vehicleOf(ref)?.vehicle_id===vehicleOf(active)?.vehicle_id;
  const baseline=hasReference?info[ref]?.values:null;
  const data=result?.values||baseline;
- const items=compare?[['A  参照',baseline],['B  当前',data],['Δ  B − A',delta]]:data?[[result?'当前':'参照',data]]:[];
+ const items=compare?[['A  参照',baseline],['B  当前',data],...(delta?[[ 'Δ  B − A',delta]]:[])]:data?[[result?'当前':'参照',data]]:[];
  const root=$('loads');
  root.classList.toggle('comparing',compare);
  root.classList.toggle('noResult',!data);
@@ -159,7 +159,9 @@ function renderLoads(){
  q('.loadReference').hidden=!hasReference;
  txt('hint',!result?(baseline?'当前版本未求解，仅显示参照':'当前车型未求解'):'下压力为正时向下');
  txt('loadPeek',result?'下压力 '+fmt(data.down_N)+' N　·　阻力 '+fmt(data.drag_N)+' N':'待求解');
- renderAxles(result?delta||data:null,compare);
+ q('#loads .qaWhy')?.remove();
+ if(compare&&comparison.diagnostic)$('hint').after(reviewUI.why(comparison.diagnostic));
+ renderAxles(result?delta||data:null,!!delta);
  $('dual').disabled=active===ref||!hasReference;
 }
 function updateReadout(i=3){
@@ -688,7 +690,7 @@ async function init(){
    storageOK=health.storage;
    setInterval(async()=>{try{const h=await fetch('/health').then(r=>r.json());storageOK=h.storage; if(!storageOK)txt('topState','原件服务不可用')}catch{txt('topState','工作台连接中断')}},15000)
  }
- templates=await tool('template_list');await refresh();await loadResult(BASE);
+ templates=garageUI.registry(await tool('template_list'));await refresh();await loadResult(BASE);
  const id=new URLSearchParams(location.search).get('run'),saved=localStorage.getItem('chatId');
  if(id&&runs.some(r=>r.run_id===id)){
     const run=runs.find(r=>r.run_id===id);
@@ -703,6 +705,10 @@ async function init(){
  else if(saved){try{await openChat(saved)}catch{await caseSelect(BASE)}}else await caseSelect(BASE);
  q('[data-tab=engineering]').hidden=!modern;
  const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
+ if(initial==='projects'&&modern){
+   const p=new URLSearchParams(location.search);await selectTab('fleetLab');
+   await reviewUI.launch(p.get('project')?{project_id:p.get('project'),version:Number(p.get('version'))||0}:undefined)
+ }
  const stream=new EventSource('/api/events?view_id='+viewId);
  if(modern){agentEvents(stream);agentBridge.events(stream)}
  stream.addEventListener('viewCommand',e=>receive(JSON.parse(e.data)).catch(showError));

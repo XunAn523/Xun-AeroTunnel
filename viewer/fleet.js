@@ -87,7 +87,7 @@ const fleetUI=(()=>{
    }
    menu.append(action('原车快览与待算车型 ↗',compareCars));
    root.replaceChildren(menu,right);menu.scrollTop=before;
-   paint()
+   if(!reviewUI.restore())paint()
  }
  function inspect(s,p){
    if(!p.run)return;
@@ -103,7 +103,7 @@ const fleetUI=(()=>{
    detail.replaceChildren(node('b',r.vehicle+' · '+name(s)+' · '+p.speed_kmh+' km/h'),
       node('span','前轴 '+signed(r.values.front_down_N)+' N　后轴 '+signed(r.values.rear_down_N)+' N　风阻 '+fmt(r.values.drag_N)+' N'),
       action('核验与来源 ↗',()=>source(s,p)),action('返回当前车',()=>{speedUI.resetView();paint()}));
-   if(both)detail.append(action('压力差与报告',()=>engineeringUI.select(ids)));
+   if(both)detail.append(reviewUI.why(p.diagnostic),action('压力差与报告',()=>engineeringUI.select(ids)));
    if(both&&p.delta)detail.append(node('small','相对参照 · 前轴 '+signed(p.delta.front_down_N)+' N　后轴 '+signed(p.delta.rear_down_N)+' N　风阻 '+signed(p.delta.drag_N)+' N'));
    if(r.warning)detail.append(node('small','有质量警告','flWarning'));
  }
@@ -120,6 +120,7 @@ const fleetUI=(()=>{
    const list=visible(),xs=cols();
    if(inspected&&speedUI.scene())speedUI.resetView();
    const bar=node('div',null,'flFlex flBar');
+   const rev=action('项目复盘',()=>reviewUI.launch(selection()),'revLaunch');rev.id='reviewProjects';bar.append(rev);
    for(const [id,label] of [['chart','曲线'],['loads','数据'],['grid','覆盖']]){
      const btn=action(label,()=>{view=id;paint()},id===view?'flOn':'');btn.ariaPressed=String(id===view);bar.append(btn)
    }
@@ -279,5 +280,15 @@ const fleetUI=(()=>{
     }
     throw Error('未找到该工况')
  }
- return {open,focus,scene:()=>inspected,clear:()=>{inspected=null}}
+ function selection(){
+    const schemes={},refs={},livePins=new Set();
+    for(const s of visible()){
+       (schemes[s.vehicle_id]??=[]).push(s.scheme_id);
+       refs[s.vehicle_id]=s.reference;
+       for(const p of points(s)){if(p.run)livePins.add(p.run.run_id);if(p.reference_id)livePins.add(p.reference_id)}
+    }
+    if(!Object.keys(schemes).length||!cols().length)throw Error('请选择需要复盘的车型、方案与车速');
+    return {schemes,references:refs,mode:'fixed',speeds_kmh:cols(),pins:[...livePins],view:{metric,relative}}
+ }
+ return {open,focus,selection,redraw:paint,scene:()=>inspected,clear:()=>{inspected=null}}
 })();

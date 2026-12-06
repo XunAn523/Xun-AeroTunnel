@@ -1,6 +1,6 @@
 """Fleet-independent vehicle profile and immutable reusable assembly kits."""
-from app.spec import decode,ROOT,digest,normalize,instances,imported_parts
-from app.store import sql,get,put,once,uid,now,all_of
+from app.spec import decode,ROOT,digest,normalize,instances
+from app.store import put,once,uid,now
 
 def profile(vid,spec,g):
     from app.vehicles import STOCK
@@ -16,7 +16,7 @@ def profile(vid,spec,g):
         h=[w['radius_m'],w['width_m']/2,w['radius_m']]
         boxes[k]=[[round(a+s*b,6) for a,b in zip(w['center_m'],h)] for s in [-1,1]]
     return dict(geometry_version=digest([g.get('stl_sha256'),g.get('wheelbase_m'),g.get('area_m2')]),
-        source_sha256=g.get('source_sha256'),dimensions=g.get('actual_m'),bounds=g.get('body_bounds_m'),
+        source_sha256=g.get('source_sha256'),dimensions=g.get('actual_m'),clearance_m=(g.get('actual_m') or {}).get('clearance'),bounds=g.get('body_bounds_m'),
         frame='X 向后 · Z 向上 · m',front_center= axle(('fl','fr')),rear_center=axle(('rl','rr')),
         wheel_boxes=boxes,credit=spec.get('credit') or '本地导入',source=spec.get('source') or '',
         mounts=['deck','roof','front','rear','left','right'],fixed=vid==STOCK,can_preview=bool(g.get('stl_sha256')),

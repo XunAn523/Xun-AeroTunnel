@@ -1,0 +1,44 @@
+.revRow,.revFoot,.kitToolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#fleetLab .revRow,.revFoot{padding:7px 10px;border-bottom:1px solid #dce2e6;font-size:12px}
+#fleetLab .revRow :is(button,select),#fleetLab .revTable button,.qaWhy,.kitToolbar button,#fleetLab button.revLaunch{height:26px;line-height:24px;white-space:nowrap;padding:0 7px;border:1px solid #cfd8de;color:#334454;background:white;font-size:12px;cursor:pointer}
+#fleetLab .revRow select{max-width:170px}
+#fleetLab .revSwitch{background:#f7f9fa;color:#41586b}
+#fleetLab .revRow button.revPrimary,#fleetLab button.revLaunch{color:white;background:#17384a;border-color:#17384a}
+#fleetLab .revRow button:hover,#fleetLab .revTable button:hover,.qaWhy:hover,#parts .kitToolbar button:hover,#fleetLab button.revLaunch:hover{background:#e4f1f4;color:#08657c}
+#fleetLab .revRow button:disabled{opacity:.5;cursor:default}
+.revScroll,.qaDetail{min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.revTable{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap;font-size:12px;line-height:1.55;font-variant-numeric:tabular-nums;text-align:right}
+.revTable :is(td,th){padding:5px 9px;border-bottom:1px solid #e0e6eb;color:#203341}
+.revTable :is(td,th):first-child{text-align:left}
+.revTable th{font-weight:500;background:#eef3f6;position:sticky;top:0;z-index:2;color:#576776}
+.revTable tr:hover td{background:#eef7fa}
+#fleetLab .revTable .revLink{background:transparent;border:none;color:#0c5876;padding:0}
+.revFoot{border-top:1px solid #dce2e6;gap:12px;color:#647380;max-height:74px;overflow:auto;overflow-wrap:anywhere}
+.revFoot b{color:#193d56}
+.qaDetail{font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.qaDetail summary{cursor:pointer;color:#105774}
+.qaDetail .revRow{padding:7px 0;border-bottom:1px solid #e0e6eb}
+.qaDetail .revRow span{flex:1}
+.qaDetail code{font-size:11px;color:#748393}
+#modal:has(.qaDetail){width:min(740px,94vw);max-width:94vw}
+.revisionForm{display:grid;gap:8px}
+.revisionForm textarea{box-sizing:border-box;resize:vertical;padding:8px;font:inherit;border:1px solid #cfd8de}
+#parts .kitToolbar{padding:0 7px 6px;gap:0;grid-column:1/-1}
+#parts .kitToolbar button{flex:1;height:24px;font-size:11px;color:#425a68;background:white;border:1px solid #dce3ea;padding:0 4px}
+#parts .kitToolbar button+button{border-left:0}
+#parts .fitTitle{flex-wrap:wrap;gap:4px 8px;padding:5px 12px}
+#parts .fitTitle b,#parts .partPick>span>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:135px}
+#parts #instanceManage{color:#076687;font-weight:500}
+#parts .kitList .partSwitch:disabled{cursor:default;opacity:.45}
+#parts .fitEditor:has(.stlForm){overflow:auto}
+#parts .stlForm{padding-bottom:9px;border-bottom:1px solid #edf0f2}
+#fleetLab .flMain:has(.revScroll){grid-template-rows:auto auto minmax(110px,1fr) auto}
+.right .results #fleetLab.pane:not([hidden]):has(.revScroll){grid-template-columns:minmax(0,1fr)}
+#fleetLab:has(.revScroll)>:not(.flMain){display:none}
+
+#parts .kitItem.collision{background:#fff2e8;box-shadow:inset 3px 0 #be421f}
+#parts .kitItem.collision .partPick{color:#ad3818}
+.revTable .warn{color:#b64913}
+
+#fleetLab .revTable button.revPrompt{border:none;background:transparent;color:#b64d13}
+#fleetLab .revTable button.revPrompt:hover{text-decoration:underline}

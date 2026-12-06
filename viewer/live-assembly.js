@@ -147,7 +147,8 @@ export function assemblyPreview(wall,fixed){
   return parts=>{
     const pieces={},warnings=[];
     for(const [name,p] of Object.entries(parts)){
-      if(name==='custom_stl'){
+      const base=name.split('__')[0];
+      if(base==='custom_stl'||(base!=='rear_diffuser'&&p.geometry)){
         if(p.geometry){
           const raw=atob(p.geometry);
           pieces[name]=new Float32Array(Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer)
@@ -158,7 +159,7 @@ export function assemblyPreview(wall,fixed){
       if(cache.get(name)?.key!==key){
         const out=[];
         try{
-          const meta=builders[registry[name].preview](out,stock,p,fixed);
+          const meta=builders[registry[base].preview](out,stock,p,fixed);
           cache.set(name,{key,vertices:new Float32Array(out),...meta});
         }catch(err){
           cache.set(name,{key,warning:err.message});
@@ -175,6 +176,7 @@ export function assemblyPreview(wall,fixed){
 
 // A manually requested detail view. Edits themselves never move the camera.
 export function detailView(name,xyz){
+  name=name.split('__')[0];
   const lo=[Infinity,Infinity,Infinity],hi=lo.map(()=>-Infinity);
   for(let i=0;i<xyz.length;i++) {
     const axis=i%3;
