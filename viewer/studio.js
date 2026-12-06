@@ -31,15 +31,28 @@ const q=(s)=>document.querySelector(s);
 const dock=q('.results'),grip=$('dockGrip');
 const heightKey=()=> 'xunaero.dockHeight.'+tab;
 function dockBounds(){
- const stage=$('viewer'),st=getComputedStyle(stage);
- const minView=stage.classList.contains('split')&&matchMedia('(max-width:640px)').matches?380:205;
+ const frame=q('.right'),stage=$('viewer');
  const chrome=['.top','.modes','.tools','.tabs','.right footer'].reduce((n,sel)=>n+q(sel).offsetHeight,0);
- const min=tab==='parts'?154:88,max=Math.max(min,q('.right').clientHeight-chrome-Math.max(minView,parseFloat(st.minHeight)||0));
- return {min,max}
+ const available=Math.max(0,frame.clientHeight-chrome);
+ const vertical=stage.classList.contains('split')&&getComputedStyle(stage).flexDirection==='column';
+ const minView=Math.round(Math.min(vertical?360:340,Math.max(104,available*(vertical?.55:.34))));
+ const min=Math.round(Math.min(tab==='parts'?165:88,Math.max(72,available*.42)));
+ return {min,max:Math.max(min,available-minView),available}
 }
-function sizeDock(height=Number(localStorage.getItem(heightKey()))){
- const {min,max}=dockBounds(),h=Math.round(Math.max(min,Math.min(max,height)));
+function rememberDock(h,key=heightKey()){
+ localStorage.setItem(key,String(h));
+ localStorage.setItem(key+'.available',String(dockBounds().available))
+}
+function sizeDock(height){
+ const {min,max,available}=dockBounds();
+ if(height===undefined){
+    const saved=Number(localStorage.getItem(heightKey()));
+    const initial=Number(localStorage.getItem(heightKey()+'.available'));
+    height=saved*(initial>0?available/initial:1)
+ }
+ const h=Math.round(Math.max(min,Math.min(max,height)));
  dock.classList.toggle('customHeight',height>0);
+ dock.style.setProperty('--pane-limit',max+'px');
  if(height>0)dock.style.setProperty('--pane-height',h+'px');else dock.style.removeProperty('--pane-height');
  grip.setAttribute('aria-controls',tab);
  grip.setAttribute('aria-valuemin',dock.classList.contains('folded')?0:min);
@@ -50,7 +63,7 @@ function sizeDock(height=Number(localStorage.getItem(heightKey()))){
  return h
 }
 function resetDock(){
- localStorage.removeItem(heightKey());sizeDock(0)
+ localStorage.removeItem(heightKey());localStorage.removeItem(heightKey()+'.available');sizeDock(0)
 }
 grip.ondblclick=resetDock;
 grip.onkeydown=e=>{
@@ -60,7 +73,7 @@ grip.onkeydown=e=>{
  if(dock.classList.contains('folded'))setResultsOpen(true);
  const {min,max}=dockBounds();
  const height=e.key==='End'?max:e.key==='Home'?min:$(tab).offsetHeight+(e.key==='ArrowUp'?16:-16);
- localStorage.setItem(heightKey(),String(sizeDock(height)))
+ rememberDock(sizeDock(height))
 };
 grip.onpointerdown=e=>{
  if(e.button!==0||!e.isPrimary)return;
@@ -79,10 +92,11 @@ grip.onpointerdown=e=>{
  grip.onlostpointercapture=()=>{
    grip.onpointermove=null;grip.onlostpointercapture=null;
    q('main').classList.remove('sizingDock');
-   if(saved)localStorage.setItem(key,String(saved))
+   if(saved)rememberDock(saved,key)
  }
 };
-new ResizeObserver(()=>{if(!grip.onpointermove)sizeDock()}).observe(q('.right'));
+const dockObserver=new ResizeObserver(()=>{if(!grip.onpointermove)sizeDock()});
+ for(const sel of ['.right','.right .top','.right .modes','.right .tools','.right .tabs','.right footer'])dockObserver.observe(q(sel));
 function setResultsOpen(open){
  const b=$('toggleResults');
  q('.results').classList.toggle('folded',!open);
@@ -149,6 +163,7 @@ function renderLoads(){
     for(const k of Object.keys(labels)){
        const n=values?.[k];
        const cell=node('td',(change?signed:fmt)(n,k.length===2?4:2));
+       cell.dataset.metric=labels[k]+(k.endsWith('_N')?' N':'');
        if(change&&n)cell.dataset.sign=n>0?'plus':'minus';
        tr.append(cell)
     }

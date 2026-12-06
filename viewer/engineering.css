@@ -1,27 +1,27 @@
-.right .results #jobs.pane:has(#tcList),.right .results #engineering.pane:not([hidden]){height:clamp(285px,37vh,436px);max-height:46vh;min-height:0;padding:0;overflow:auto;color:#243444;font:12px/1.45 system-ui;font-variant-numeric:tabular-nums;scrollbar-width:thin}
-.tcHead{position:sticky;top:0;z-index:3;background:white}
-.tcBar,.tcStats,.engBar{display:flex;gap:8px;align-items:center;padding:6px 12px;border-bottom:1px solid #dce2e6}
-.tcStats{flex-wrap:wrap;background:#f7f9fa;color:#596677;gap:5px 15px;font-size:11px}
-.tcStats .running{color:#087163}.tcStats .failed{color:#b44c15}
+.right .results #jobs.pane:has(#tcList),.right .results #engineering.pane:not([hidden]){height:clamp(285px,37vh,436px);max-height:46vh;min-height:0;padding:0;overflow:auto;color:var(--ui-text,#243444);font:12px/1.45 system-ui;font-variant-numeric:tabular-nums;scrollbar-width:thin}
+.tcHead{position:sticky;top:0;z-index:3;background:var(--ui-panel,white)}
+.tcBar,.tcStats,.engBar{display:flex;gap:8px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--ui-edge,#dce2e6)}
+.tcStats{flex-wrap:wrap;background:var(--ui-tint,#f7f9fa);color:var(--ui-muted,#596677);gap:5px 15px;font-size:11px}
+.tcStats .running{color:var(--ui-good,#087163)}.tcStats .failed{color:var(--ui-accent,#b44c15)}
 #tcList{min-width:620px}
-#tcList .listline{display:flex;align-items:center;gap:6px;padding:4px 10px;min-height:38px;border-bottom:1px solid #e3e7eb}
+#tcList .listline{display:flex;align-items:center;gap:6px;padding:4px 10px;min-height:38px;border-bottom:1px solid var(--ui-edge,#e3e7eb)}
 #tcList .listline .jobName{min-width:65px;flex:1}
-#tcList .tcMore{min-width:136px;text-align:left;color:#336080}
-#tcList .tcDetail{background:#f6f9fb;border-bottom:1px solid #dee4e9;padding:7px 15px;color:#43586c}
-#tcList .tcDetail button{border-left:2px solid #83b4c5;background:white;margin:6px 5px 0 0;padding:5px}
-#engineering :is(button,select),.tcBar :is(input,select,button),.stlForm :is(input,select,button){font:inherit;padding:0 8px;height:28px;min-width:0;border-radius:0;background:white;color:#29394a;border:1px solid #d3dce3;white-space:nowrap}
+#tcList .tcMore{min-width:136px;text-align:left;color:var(--ui-link,#336080)}
+#tcList .tcDetail{background:var(--ui-tint,#f6f9fb);border-bottom:1px solid var(--ui-edge,#dee4e9);padding:7px 15px;color:var(--ui-link,#43586c)}
+#tcList .tcDetail button{border-left:2px solid var(--ui-edge-strong,#83b4c5);background:var(--ui-panel,white);margin:6px 5px 0 0;padding:5px}
+#engineering :is(button,select),.tcBar :is(input,select,button),.stlForm :is(input,select,button){font:inherit;padding:0 8px;height:28px;min-width:0;border-radius:0;background:var(--ui-panel,white);color:var(--ui-text,#29394a);border:1px solid var(--ui-edge,#d3dce3);white-space:nowrap}
 .tcBar :is(input,select){flex:1}#tcText{flex:1.6}
-#engineering button.on{background:#263c50;color:white;border-color:#263c50}
+#engineering button.on{background:var(--ui-solid,#263c50);color:white;border-color:var(--ui-edge-strong,#263c50)}
 #engineering button:disabled{opacity:.5}
 #engA,#engB{flex:1;width:0}#engineering .engBar{flex-wrap:wrap}
-.engStatus{color:#627587;font-size:11px}
+.engStatus{color:var(--ui-link,#627587);font-size:11px}
 .engTables{display:grid;grid-template-columns:1fr 1.15fr;gap:16px;padding:5px 12px 0}
 .engTables table{width:100%;border-collapse:collapse;white-space:nowrap;font:inherit}
-.engTables :is(th,td){text-align:right;padding:3px 6px;border-bottom:1px solid #e1e7ea;height:auto}
-.engTables th{color:#506174;background:#f4f7f9;font-weight:500}
+.engTables :is(th,td){text-align:right;padding:3px 6px;border-bottom:1px solid var(--ui-edge,#e1e7ea);height:auto}
+.engTables th{color:var(--ui-link,#506174);background:var(--ui-tint,#f4f7f9);font-weight:500}
 .engTables :is(th,td):first-child{text-align:left}
 .engNote,#engineering details,#engineering>p,.engBody>p{margin:5px 12px}
-#engineering details{cursor:pointer;color:#607487}
+#engineering details{cursor:pointer;color:var(--ui-link,#607487)}
 @container (max-width:790px){.engTables{grid-template-columns:1fr;gap:8px}.engStatus{display:none}#tcList .listline .mono{display:none}}
 @media(max-width:800px){.engTables{grid-template-columns:1fr;overflow:auto}}
 

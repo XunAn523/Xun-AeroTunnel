@@ -1,0 +1,390 @@
+/* Theme tokens are inherited by every workbench panel. Light uses the original
+   component palettes. Scientific pressure and velocity scales keep their colors. */
+:root {color-scheme:light;--scene-bg:#fafaf9;--chrome-top:clamp(42px,5.2dvh,58px);--chrome-modes:clamp(36px,4.45dvh,48px);--chrome-foot:clamp(22px,2.65dvh,30px)}
+:root[data-theme=dark] {
+ color-scheme:dark;
+ --ui-panel:#191e24;--ui-subpanel:#1d232b;--ui-tint:#222932;--ui-hover:#2b3540;
+ --ui-active:#354250;--ui-solid:#40546a;--ui-edge:#323d49;--ui-edge-strong:#536579;
+ --ui-text:#ecf1f6;--ui-secondary:#cad4df;--ui-muted:#a3b1c1;
+ --ui-accent:#ffa266;--ui-amber-bg:#402d22;--ui-link:#86c9f6;--ui-blue-bg:#25394b;
+ --ui-good:#63d3b3;--ui-danger:#ff907e;--scene-bg:#11171e;
+ --series-0:#74c9f7;--series-1:#ffa065;--series-2:#64dcb3;--series-3:#c9a4ef;
+ --series-4:#f989b2;--series-5:#c7d977;--series-6:#b5bafa;--series-7:#f0c28f;
+ --series-8:#9fce9e;--series-9:#afc3da;
+ scrollbar-color:var(--ui-edge-strong) transparent
+}
+[data-theme-toggle] .ico{stroke-linecap:round;stroke-linejoin:round;flex:none}
+.right .top #themeToggle{padding:0;width:42px;flex:none;border-inline-start:1px solid var(--rule)}
+.right .top #themeToggle .ico{width:18px;height:18px}
+#left #chatThemeToggle{display:none}
+main:is(.mobileChat,.focusChat) #left #chatThemeToggle{display:inline-flex;padding:6px;flex-shrink:0}
+:root[data-theme=dark] #left{background:#11151b;--chatPaper:#1b2027;--lineSoft:#343b45;--shade:#2a323d}
+:root[data-theme=dark] #left::after{background:var(--ui-edge)}
+:root[data-theme=dark] #left :is(.composer,.popMenu,#editor,.searchBox,#editName,#editFolder){background:#252c36;border-color:#3c4652}
+:root[data-theme=dark] #left .composer:focus-within{border-color:#71859b}
+:root[data-theme=dark] #left #chatNav :is(#historyToggle,#railSearch),:root[data-theme=dark] #left:not(.historyOpen) #newChat{background:#222932}
+:root[data-theme=dark] #left #chatNav :is(#historyToggle,#railSearch,#newChat):hover{background:#323e4b}
+:root[data-theme=dark] #left #submit:enabled,:root[data-theme=dark] #left button.confirm{background:#ebf1f6;color:#14181d}
+:root[data-theme=dark] #left #submit:disabled{background:#3d4854;color:#a6b0bb}
+:root[data-theme=dark] :is(input,select,textarea,dialog){color:var(--ui-text);background-color:var(--ui-subpanel);border-color:var(--ui-edge-strong)}
+:root[data-theme=dark] dialog::backdrop{background:#0008}
+:root[data-theme=dark] #contents a{color:var(--ui-link)}
+:root[data-theme=dark] #logBody{background:#10161c;color:#d9e2ec}
+:root[data-theme=dark] :is(.black,#parts .kitActions #fitRun,#speeds button.black,#fleetLab .revRow button.revPrimary,#fleetLab button.revLaunch){background:#e3ebf3;color:#182431}
+:root[data-theme=dark] :is(.black,#parts .kitActions #fitRun,#speeds button.black,#fleetLab .revRow button.revPrimary,#fleetLab button.revLaunch):hover{background:#ffb682;color:#11171c}
+:root[data-theme=dark] :is(input[type=checkbox]:checked,.right .tools input:checked,#parts .partSwitch[aria-checked=true] span){background:#3f718a;border-color:#76abca}
+:root[data-theme=dark] #parts .kitItem.editing{background:var(--ui-amber-bg)}
+:root[data-theme=dark] #parts .partSketch{background-image:linear-gradient(#a5bec414 1px,transparent 1px),linear-gradient(90deg,#a5bec414 1px,transparent 1px)}
+:root[data-theme=dark] #parts .partSketch path:not(.accent):not(.baseLine):not(.guide):not(.surface){fill:#435564}
+:root[data-theme=dark] #parts .partSketch .baseLine{fill:#25303a}
+:root[data-theme=dark] :is(.speedGraph .dot:not(.picked):not(:hover):not(:focus),#axlePlot [fill="#fff"]){fill:var(--ui-panel)}
+:root[data-theme=dark] #axlePlot [fill="#f1f3f4"]{fill:#344554}
+:root[data-theme=dark] #axlePlot [stroke="#74808b"]{stroke:#b2c1ce}
+:root[data-theme=dark] .flGraph line[stroke="#e2e7eb"]{stroke:var(--ui-edge)}
+:root[data-theme=dark] .flGraph circle{stroke:var(--ui-subpanel)}
+:root[data-theme=dark] #speeds .series0{color:#84c8ed}
+:root[data-theme=dark] #speeds .series1{color:#ffab78}
+:root[data-theme=dark] #fleetLab .revTable .revLink{color:var(--ui-link)}
+:root[data-theme=dark] .right .top #themeToggle{color:#ffc488}
+:root[data-theme=dark] #stationGuide{border-color:#a6c8f0}
+:root[data-theme=dark] #tip{background:#dbe6f1;color:#132339}
+:root[data-theme=dark] .scene #scale{background:rgb(17 23 30 / 90%)}
+:root[data-theme=dark] .scene .water{text-shadow:0 1px 3px #101820}
+body.scene,.scene #viewport,#viewer,#viewer:fullscreen{background:var(--scene-bg)}
+
+/* Size the top and bottom controls independently of the 3D view. */
+.workbench main{min-height:0;grid-template-rows:minmax(0,1fr)}
+.workbench .right,.workbench .right:has(#viewer.split){
+ grid-template-rows:var(--chrome-top) var(--chrome-modes) minmax(104px,1fr) auto auto var(--chrome-foot);
+ grid-template-columns:minmax(0,1fr)
+}
+.right .tools{height:clamp(32px,4.1dvh,46px)}
+.right .tools button,.right .tools label{height:100%}
+.right .tabs{display:flex;flex-wrap:nowrap;height:clamp(34px,4dvh,46px);overflow-x:auto;scrollbar-width:none}
+.right .tabs #toggleResults{position:sticky;right:0;background:var(--tint);z-index:3;min-width:32px}
+.right .tabs button[data-tab]{height:100%;padding-inline:clamp(7px,1.32cqw,20px);flex:none;min-width:max-content}
+.right .results:not(.customHeight) .pane:not([hidden]){max-height:var(--pane-limit,48dvh)!important;min-height:0!important;overflow:auto;overscroll-behavior:contain}
+.right .results:not(.customHeight) #loads .numbers{min-height:min-content}
+.right .results:not(.customHeight) #parts.assemblyEditor{height:clamp(234px,32dvh,460px);height:round(nearest,clamp(234px,32dvh,460px),1px)}
+.right .results:not(.customHeight) #fleetLab.pane:not([hidden]){height:clamp(240px,39dvh,630px)}
+.right .results:not(.customHeight) :is(#jobs:has(#tcList),#engineering,#speeds).pane:not([hidden]){height:clamp(210px,37dvh,620px)}
+.right footer{height:var(--chrome-foot);padding-block:0}
+#viewer.split iframe{min-height:0;flex:1 1 0}
+#left #chatSurface{min-width:0}
+#left #chat,#left #knowledge{max-height:none}
+#left .popMenu{max-height:min(60dvh,540px);overflow-y:auto}
+#left #chat .welcome{min-height:0}
+#left .chatBar #titleBar{min-width:0;flex:1}
+#left #mobileBack{flex:none}
+#left #chatTitle,#left #folderLabel{max-width:100%}
+#left .send #modelPicker #engine{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#left #mcpMenu{max-height:calc(100dvh - 135px)}
+#modal{max-height:90dvh;max-width:min(94vw,850px)}
+#modal>.strip{position:sticky;top:0;min-height:42px;height:auto;background:var(--ui-panel,#fff);z-index:5}
+#modal #exit{min-height:42px}
+#contents,#contents :is(.revRow,.stlForm,.pair){min-width:0;overflow-wrap:anywhere}
+#contents :is(input,select,textarea){max-width:100%}
+#contents .revRow{flex-wrap:wrap}
+#contents .revRow span{min-width:0}
+#contents .qaDetail,#contents .fleetTable{overflow:auto}
+#contents :is(ul,ol){padding-inline-start:1.4em}
+#parts .kitActions{flex-wrap:wrap;justify-content:flex-end}
+#parts .draftState{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#parts .kitList .partPick>span{min-width:0}
+#parts .kitList .partPick>span>span{display:block;max-width:100%}
+#parts .fitGrid input[type=number]{background:transparent}
+#parts .kitBody{min-height:96px}
+#parts .kitFooter{min-width:0}
+#parts .fitGrid .fieldTop{min-width:0}
+#engineering .engTables{grid-template-columns:minmax(0,1fr) minmax(0,1.22fr)}
+#engineering :is(.engTables,details){overflow:auto}
+#engineering .engTables :is(td,th){font:inherit;font-variant-numeric:tabular-nums}
+#engineering details{overflow-wrap:anywhere}
+#fleetLab .flMain{min-width:0}
+#fleetLab .revRow>select{max-width:min(170px,46cqw)}
+#fleetLab .revScroll{overscroll-behavior:contain;max-width:100%}
+#fleetLab .revTable :is(td,th):first-child{max-width:min(33cqw,350px)}
+#fleetLab .revTable .revLink{height:auto;white-space:normal;line-height:1.45;text-align:left;overflow-wrap:anywhere}
+#fleetLab .revTable td{font-size:clamp(12px,1.2cqw,15px)}
+#fleetLab .revFoot span:last-child{overflow-wrap:anywhere;white-space:pre-line}
+#fleetLab .flGraph{min-width:0}
+#fleetLab .flGraph svg{min-width:0}
+#fleetLab .flOptions strong{overflow-wrap:anywhere}
+#tcList{min-width:0}
+.tcBar :is(input,select){min-width:0}
+.tcHead{max-height:55%;overflow:auto}
+.right #history .listline{flex-wrap:wrap}
+.right #history .listline b{min-width:0;overflow-wrap:anywhere}
+
+@media (min-width:1750px) and (min-height:900px){
+ .right .strip :is(button,label),.right .tabs button[data-tab],.right .top #fleetControls #vehicle,.right .modes #choice,
+ .right .loadReference span,.right .numbers th,.right #reference,.right #hint,#parts .fitTitle b,
+ #parts .partPick,#parts .fieldTop label,#parts .kitActions button,#left :is(.chatBar,button){font-size:clamp(13px,.79vw,16px)}
+ .right .top .brand{font-size:clamp(17px,1vw,22px)}
+ #chat p,#left #sentence{font-size:clamp(15px,.86vw,18px)}
+ #left .composer,#left #chat .turn{max-width:830px;margin-inline:auto}
+ #left #chat,#left #prompt{padding-inline:clamp(18px,2vw,48px)}
+ .right .numbers :is(th,td){height:clamp(30px,3.1dvh,44px)}
+ .right #loads:not(.comparing) .numbers td{height:clamp(44px,4.3dvh,68px);font-size:clamp(17px,1.43cqw,29px)}
+ .right .loadMeta{min-height:clamp(38px,4.1dvh,60px)}
+ #parts .kitItem{min-height:clamp(50px,5.4dvh,72px)}
+ #parts .kitBody{grid-template-columns:clamp(210px,16cqw,310px) minmax(0,1fr) clamp(250px,24cqw,530px)}
+ #parts .partSketch svg{max-height:75%}
+ .right .results :is(#fleetLab,#engineering,#jobs,#speeds).pane:not([hidden]){font-size:clamp(13px,.76vw,16px)}
+ .right #fleetLab :is(td,th),#fleetLab .revTable td{font-size:clamp(13px,.76vw,16px);height:clamp(33px,3.6dvh,52px)}
+ .right footer,#topState{font-size:clamp(12px,.7vw,15px)}
+}
+@container tunnel (max-width:1050px){
+ #engineering .engTables{grid-template-columns:1fr}
+ #engineering .engTables table{min-width:0}
+ .right .top #themeToggle{width:36px}
+ .right .tabs button[data-tab]{padding-inline:clamp(6px,1.1cqw,12px)}
+ #parts .kitFooter{gap:6px 10px}
+}
+@container tunnel (max-width:860px){
+ .right .tools :is(button,#spin){padding-inline:5px}
+ .right .tools label{margin-inline:5px;gap:4px}
+ .right .top .brand{display:none}
+ .right .top #fleetControls button,.right .top #files,.right .top .checkRun{padding-inline:8px}
+ .right .top #fleetControls #vehicle{min-width:95px}
+ .right .top #fleetControls{overflow-x:auto;scrollbar-width:none}
+ .right .tabs button[data-tab]{padding-inline:clamp(5px,.9cqw,9px);font-size:12px}
+ #parts .kitFooter .draftState{flex:1 1 90px}
+ #parts .kitActions{gap:4px}
+ #parts .kitActions button{padding-inline:5px}
+}
+@container tunnel (max-width:760px){
+ .right .tools{height:auto;min-height:32px;flex-wrap:wrap;justify-content:space-evenly}
+ .right .tools :is(button,#spin),.right .tools label{height:31px}
+ .right .tools .space{display:none}
+ .right .tools #computeButton{padding-inline:5px}
+ #parts .kitBody :is(.fieldTop,.fitEntry){min-width:0}
+ #parts .fitGrid{grid-template-columns:repeat(auto-fit,minmax(min(174px,100%),1fr))}
+ .right .modes :is(button,.brief,#assemblyMode button){padding-inline:6px}
+ #fleetLab .revRow :is(select,button){font-size:12px}
+ #tcList .listline{display:flex;flex-wrap:wrap;gap:5px}
+ #tcList .tcMore{min-width:0;padding-inline:3px}
+ #tcList .listline .jobName{max-width:none;flex:1 1 140px}
+ #tcList .listline .jobPhase{flex:1 1 110px}
+ .tcStats{gap:4px 9px}
+ .right .top #fleetControls #importCar{margin-left:0}
+}
+@container tunnel (max-width:680px){
+ .right .tools .space{display:block;flex:0 0 100%;height:0}
+ .right .tools button,.right .tools #spin,.right .tools label{height:29px}
+ #fleetLab .flOptions{flex-wrap:nowrap;overflow:auto}
+ #fleetLab .flMain:not(:has(.revScroll)){grid-template-rows:auto auto minmax(190px,1fr) auto}
+ .right .results #fleetLab.pane:has(.revScroll):not([hidden]){display:grid;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
+ #fleetLab .revFoot{max-height:49px}
+ #fleetLab .revRow,#fleetLab .revFoot{gap:4px 6px;padding:5px 7px}
+ #fleetLab .revRow :is(select,button){padding-inline:5px}
+ #fleetLab .revRow .space{display:none}
+ #fleetLab .revRow #revPick{flex:1;min-width:80px;max-width:42cqw}
+ .right .results:not(.customHeight) :is(#parts.assemblyEditor,#jobs:has(#tcList),#speeds.pane,#engineering.pane,#fleetLab.pane):not([hidden]){height:clamp(230px,43dvh,510px)}
+ .right .tools #computeLive{display:none}
+ .right .modes .brief{display:flex;padding:0 6px}
+ .right .modes .brief .ico{display:block}
+ .right #hint{display:none}
+ .right #loads.noResult #hint{display:inline}
+ .right .tabs #toggleResults{padding-inline:6px}
+ .right .tabs button[data-tab]{padding-inline:10px}
+ .right #parts .kitList{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #parts .kitItem{padding:0}
+ #parts .fitGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+ #parts .fitEntry{flex:none}
+ #parts .fitLimits{display:none}
+ #parts .kitFooter .draftState{font-size:11px;text-align:right}
+ #parts .fitEditor{flex:none}
+ #parts .kitActions{justify-content:flex-start;gap:3px}
+ #parts .kitActions #fitRun{margin-inline-start:auto}
+ #tcList .listline .mono{display:none}
+ #tcList .listline .jobPhase{flex-basis:155px}
+ .tcBar,.tcStats{flex-wrap:wrap;padding-inline:7px}
+ .tcBar :is(input,select){padding:0 4px}
+ #tcList .tcDetail button{padding:5px}
+ #engineering .engBar{padding:5px 7px;gap:5px}
+ #engineering .engTables{grid-template-columns:minmax(max-content,1fr);padding-inline:6px}
+ #engineering .engTables :is(th,td){padding-inline:4px}
+ #engineering .engBar :is(button,select){padding-inline:5px}
+ #engineering .engBar .space{display:none}
+ .right .loadMeta{flex-wrap:wrap}
+ .right .loadReference{flex:1 1 135px}
+ .right .numbers{min-width:0}
+ .right .results #loads .numbers :is(table,tbody){display:block}
+ .right .results #loads .numbers thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .right .numbers tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));position:relative}
+ .right .results #loads .numbers td{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;font:600 15px/1.2 var(--mono);padding:6px 10px;height:auto;border-inline-end:1px solid var(--rule)}
+ .right .results #loads .numbers td:first-child{display:none}
+ .right .results #loads.comparing .numbers td:first-child{grid-column:1/-1;display:block;width:100%;color:var(--sub);font:600 11px system-ui;background:var(--tint)}
+ .right .numbers td[data-metric]:before{content:attr(data-metric);color:var(--sub);font:11px/1.35 system-ui}
+ .right .results:not(.customHeight) #loads.comparing{max-height:min(39dvh,var(--pane-limit))!important}
+}
+@media(max-width:640px){
+ :root{--chrome-top:76px;--chrome-modes:36px;--chrome-foot:22px}
+ .right .top{display:grid;grid-template-columns:auto 1fr auto auto auto;grid-template-rows:38px 38px}
+ .right .top :is(.sep,.space,#legacyCar){display:none}
+ .right .top .brand{display:flex;margin:0;gap:4px;font-size:14px}
+ .right .top .brand svg{width:19px}
+ .right .top #toggleChat{padding-inline:8px}
+ .right .top #fleetControls{grid-area:2/1/3/-1;display:flex;border-top:1px solid var(--rule);padding-inline:5px}
+ .right .top #fleetControls #vehicle{flex:1;max-width:none;font-size:12px}
+ .right .top #fleetControls button{padding-inline:8px;font-size:12px}
+ .right .top #themeToggle{width:35px}
+ .right .top #files{font-size:12px;padding-inline:8px}
+ .right .top .checkRun{padding-inline:6px}
+ .right .modes #choice{flex:1;min-width:64px;max-width:none}
+ .right .modes .space{display:none}
+ .right .modes button,.right .modes #assemblyMode button{padding-inline:6px;font-size:12px}
+ .right .modes .brief{width:30px;padding:0}
+ .right .modes #dual{font-size:0;gap:0}
+ .right .modes #dual .ico{display:block}
+ #viewer.split{flex-direction:column}
+ #viewer.split iframe{width:100%;height:0}
+ #parts .kitActions{padding:0}
+ #contents{padding:10px 12px}
+ #modal .specGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #contents .pair{gap:6px;flex-wrap:wrap}
+ #modal .stlForm{gap:6px}
+ #modal .stlForm label{display:flex;min-width:0;flex:1 1 120px}
+ #modal .stlForm label select{flex:1}
+ #left #mobileBack span{font-size:12px}
+ #left .chatBar{gap:3px}
+ #left #mobileBack{padding-inline:5px}
+ #left .chatBar:has(#panelLabel:not([hidden])) #mobileBack span{display:none}
+}
+@media(max-width:380px){
+ .right .top #toggleChat span{display:none}
+ .right .modes #save,.right .modes #full{display:inline-flex;width:26px}
+ .right .modes #dual{width:23px;padding-inline:2px}
+ .right .modes #choice{min-width:50px}
+ .right .modes #assemblyMode button,.right .modes button:not(.brief){padding-inline:4px;font-size:11px}
+ #parts .fitGrid{grid-template-columns:1fr}
+ .right .tools :is(button,#spin){padding-inline:3px;font-size:11px}
+ .right .tools label{margin-inline:2px;font-size:11px}
+ .right .top #files{font-size:0;gap:0;width:32px;padding-inline:4px}
+ .right .top #files .ico{display:block}
+}
+@media(max-height:590px){
+ :root{--chrome-top:34px;--chrome-modes:32px;--chrome-foot:18px}
+ .right .tools{height:auto;min-height:30px}
+ .right .tabs{height:30px}
+ .right footer{font-size:10px}
+ .right .results:not(.customHeight) #loads{max-height:min(32dvh,var(--pane-limit))!important}
+ #left .chatBar,#left .navHead{height:40px;min-height:40px}
+ #left #chat .welcome{padding-block:8px}
+ #left #chat .welcome .ico{height:24px;margin-bottom:5px}
+ #left #sentence{min-height:42px;max-height:22dvh;padding-block:8px 3px}
+ #left #prompt{padding-block:3px 8px}
+ #left .send{padding-block:4px}
+ #left .popMenu{max-height:calc(100dvh - 90px)}
+ #parts .kitBody{min-height:140px}
+ .right .results #parts.assemblyEditor{grid-template-rows:auto auto}
+ #parts .fitEditor{container-type:inline-size}
+ #parts .kitList{max-height:240px}
+ #fleetLab .flMain{min-height:228px}
+ .tcHead{position:static;max-height:none}
+}
+@media(max-height:590px) and (max-width:640px){
+ :root{--chrome-top:68px}
+ .right .top{grid-template-rows:34px 34px}
+ .right .tools{height:auto;flex-wrap:wrap;justify-content:space-around}
+ .right .tools .space{display:block}
+}
+@media(max-height:590px) and (orientation:landscape){
+ #viewer.split{flex-direction:row}
+ #viewer.split iframe{width:0;height:100%}
+}
+@media(max-width:520px),(max-height:260px){
+ .scene .water{top:7px;left:10px}
+ .scene .water h1{font-size:clamp(12px,3.4vw,16px);max-width:min(72vw,355px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ .scene .water #caption,.scene #viewport.live .liveLabel{font-size:10px}
+ .scene #scale{padding:4px 5px;width:clamp(120px,36vw,155px);right:5px;bottom:4px;font-size:10px}
+ .scene #scale b{font-size:10px}
+}
+@media(max-height:195px){
+ .scene .water #caption{display:none!important}
+ .scene #scale{padding-block:2px;font-size:9px}
+ .scene #scale .ramp{margin:1px 0;height:3px}
+}
+
+:root[data-theme=dark] .scene #viewport.live .water{background:rgb(17 23 30 / 88%)}
+:root[data-theme=dark] #axlePlot g[data-dir] path:first-child{stroke:#1c232c}
+:root[data-theme=dark] #axlePlot svg circle{fill:#1d232b;stroke:#8394a6}
+#fleetLab .flChooser{display:none}
+@container tunnel (min-width:1170px){
+ .right #loads{grid-template-columns:minmax(210px,min(22cqw,400px)) minmax(0,1fr) clamp(279px,24cqw,420px)}
+ .right #loads .numbers :is(th,td){padding-inline:clamp(6px,.62cqw,15px)}
+}
+@container tunnel (max-width:680px){
+ .right .tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:auto;grid-auto-rows:31px;padding:0}
+ .right .tabs button[data-tab],.right .tabs #toggleResults{font-size:clamp(11px,3cqw,13px);padding:0;min-width:0;height:100%}
+ .right .tabs :is(.space,#loadPeek){display:none}
+ .right .tabs #toggleResults{position:static}
+ .right .tabs button.active{background:var(--ui-amber-bg,#fff4eb);color:var(--accent)}
+ .right .tabs button.active:after{bottom:0}
+ #fleetLab .flChooser{display:inline-flex}
+ #fleetLab:not(.showCars)>.flOptions{display:none}
+ #fleetLab.showCars:not(:has(.revScroll)) .flOptions{display:flex;flex-direction:column;gap:4px;padding:6px 10px;max-height:165px}
+ #fleetLab.showCars .flOptions section{width:100%;border-top:1px solid var(--rule)}
+ #fleetLab .flOptions label{white-space:normal;min-width:0}
+ #fleetLab .flBar,#fleetLab .flSpeeds{padding:4px 6px;gap:4px}
+ #fleetLab .flBar>button,#fleetLab .flBar>select{font-size:11px;padding-inline:5px}
+ #fleetLab .flGraph{padding:4px 6px}
+ #fleetLab .flGraph text{font-size:10px}
+ #fleetLab .flInfo{padding:4px 7px;font-size:11px}
+ #fleetLab .flMain:not(:has(.revScroll)){grid-template-rows:auto auto minmax(165px,1fr) auto}
+ #fleetLab .flLegend{gap:3px 7px}
+ #fleetLab .flBody table :is(td,th):first-child{min-width:116px}
+ #fleetLab .revTable,#fleetLab .revTable tbody{display:block}
+ #fleetLab .revTable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #fleetLab .revTable tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--rule);padding:5px 8px;align-items:center}
+ #fleetLab .revTable tbody td{min-width:0;border:0;background:none;position:static;width:auto;max-width:none;white-space:normal;text-align:left;padding:2px 3px;height:auto;line-height:1.5}
+ #fleetLab .revTable tbody td:first-child{grid-area:1/1/2/4;max-width:none}
+ #fleetLab .revTable td:nth-child(2){grid-area:1/4;white-space:nowrap;text-align:right}
+ #fleetLab .revTable td:nth-child(2):after{content:" km/h";font-size:10px}
+ #fleetLab .revTable td:nth-child(3){grid-area:3/1/4/3;font-size:11px;color:var(--sub)}
+ #fleetLab .revTable td:nth-child(3):before{content:"参照 "}
+ #fleetLab .revTable td:nth-child(n+4):nth-child(-n+7){grid-row:2;font:600 13px/1.4 var(--mono)}
+ #fleetLab .revTable td:nth-child(n+4):nth-child(-n+7):before{content:attr(data-label);display:block;color:var(--sub);font:11px/1.5 system-ui}
+ #fleetLab .revTable td:nth-child(n+8){text-align:right;font-size:11px}
+ #fleetLab .revTable td:nth-child(n+8) button{font-size:11px;padding:0 3px}
+ #fleetLab .revRow,#fleetLab .revFoot{padding-block:4px}
+ #fleetLab .revRow :is(select,button){height:25px;padding-inline:4px;font-size:11px}
+ #fleetLab .revFoot{font-size:11px;gap:2px 5px}
+ #fleetLab .revFoot span:nth-child(2){display:none}
+ #fleetLab .revSwitch b{font-size:11px}
+ .right .modes #choice{flex:1;max-width:none}
+ .right .modes .space{display:block;flex:1}
+ .right .modes:has(#choice:not([hidden])) .space{display:none}
+ .right .tools label,.right .tools button,.right .tools #spin{height:29px}
+ #tcList .listline .jobName{flex:1 1 175px}
+ .tcHead .tcStats{gap:3px 6px}
+ .tcHead .tcStats button{padding-inline:5px}
+ #speeds .sweepLine:has(#sweepRef) .refLabel{margin:0}
+ #speeds .sweepLine:has(#sweepRef){display:grid;grid-template-columns:65px auto 1fr;gap:5px}
+ #speeds .sweepLine:has(#sweepRef) b{max-width:160px}
+ #speeds .sweepLine:has(#sweepRef) #sweepRef{grid-column:2/-1;max-width:100%;width:100%}
+}
+
+/* In short landscape windows keep the camera, data and toolbars on screen together. */
+@media (orientation:landscape) and (max-height:590px) and (min-width:520px){
+ @container tunnel (min-width:520px) and (max-width:760px){
+  .right .tools .space{display:none}
+  .right .tools{flex-wrap:nowrap;padding-inline:0;justify-content:space-evenly}
+  .right .tools :is(button,#spin,#computeButton),.right .tools label{height:28px;font-size:11px;padding-inline:2px;gap:2px}
+  .right .tools label{margin-inline:2px}
+  .right .tools #computeLive,.right .tools button[data-view=home] .ico{display:none}
+  .right .tabs{display:grid;grid-template-columns:repeat(9,minmax(0,1fr)) 32px;grid-auto-rows:30px;height:30px}
+  .right .tabs :is(.space,#loadPeek){display:none}
+  .right .tabs button[data-tab]{padding-inline:0;font-size:11px;min-width:0}
+  .right .results #loads .numbers tbody tr{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .right .results #loads .numbers td[data-metric]{font-size:13px;padding:2px 5px;gap:1px}
+ }
+}
+@media (max-height:470px) and (min-width:520px) and (max-width:640px){
+ :root{--chrome-top:34px}
+ .right .top{display:flex}
+ .right .top :is(.brand,#toggleChat span){display:none}
+ .right .top #fleetControls{flex:1;min-width:0;border:0;padding:0}
+ .right .top #fleetControls button{padding-inline:5px}
+}

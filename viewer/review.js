@@ -173,7 +173,9 @@ const reviewUI=(()=>{
      body.push([title,row.speed_kmh,a?.scheme||'—',...values.map(([k])=>expanded?num(b?.values[k]):sign(delta?.[k])),
        diag?action(state,()=>title.click(),diag.notices.length?'revPrompt':'revLink'):node('span',state),inspect])
    }
-   scroller.append(table(columns,body));scroller.onscroll=()=>{savedScroll=scroller.scrollTop};
+   const grid=table(columns,body);
+   for(const tr of grid.tBodies[0].rows)for(const [i,c] of [...tr.cells].entries())c.dataset.label=columns[i];
+   scroller.append(grid);scroller.onscroll=()=>{savedScroll=scroller.scrollTop};
    const footer=node('div',null,'revFoot');
    if(d.project_id){
       const params=new URLSearchParams({tab:'projects',project:d.project_id,version:String(d.version)});

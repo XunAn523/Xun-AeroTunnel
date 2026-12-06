@@ -24,7 +24,10 @@ const fleetUI=(()=>{
  const visible=()=>data.series.filter(s=>selected.has(key(s)));
  const cols=()=>data.speeds_kmh.filter(x=>speeds.has(x));
  const points=s=>s.points.filter(p=>speeds.has(p.speed_kmh));
- const color=s=>palette[data.series.indexOf(s)%palette.length];
+ const color=s=>{
+    const i=data.series.indexOf(s)%palette.length;
+    return 'var(--series-'+i+', '+palette[i]+')'
+ };
  const refFor=s=>data.series.find(a=>a.vehicle_id===s.vehicle_id&&a.scheme_id===s.reference);
  const unitValue=(p,k)=>relative?p.delta?.[k]:p.run?.values[k];
  function select(items,value,label,fn){
@@ -115,11 +118,25 @@ const fleetUI=(()=>{
        node('p','求解配置 '+(r.recipe||r.profile_id),'flHash'),node('p','清单 '+r.manifest,'flHash'),
        info,action('复核归档',async()=>{info.textContent='核验中…';const out=await tool('case_verify',{run_id:r.run_id});info.textContent=out.valid?'归档核验通过，数值质量警告仍保留。':'未通过'}))
  }
+ const chartSizer=new ResizeObserver(entries=>{
+    for(const {target} of entries)if(target.isConnected&&target.clientWidth>0&&target.querySelector('.flGraph')&&view==='chart'){
+       const list=visible(),xs=cols();
+       if(list.length&&xs.length)target.replaceChildren(graph(list,xs))
+    }
+ });
  function paint(){
    const main=q('#fleetLab .flMain');if(!main)return;
    const list=visible(),xs=cols();
    if(inspected&&speedUI.scene())speedUI.resetView();
    const bar=node('div',null,'flFlex flBar');
+   const toggleCars=action('',()=>{
+     const open=$('fleetLab').classList.toggle('showCars');
+     toggleCars.textContent=open?'收起车型':'选车型';
+     toggleCars.setAttribute('aria-expanded',String(open))
+   },'flChooser');
+   toggleCars.textContent=$('fleetLab').classList.contains('showCars')?'收起车型':'选车型';
+   toggleCars.setAttribute('aria-expanded',String($('fleetLab').classList.contains('showCars')));
+   bar.append(toggleCars);
    const rev=action('项目复盘',()=>reviewUI.launch(selection()),'revLaunch');rev.id='reviewProjects';bar.append(rev);
    for(const [id,label] of [['chart','曲线'],['loads','数据'],['grid','覆盖']]){
      const btn=action(label,()=>{view=id;paint()},id===view?'flOn':'');btn.ariaPressed=String(id===view);bar.append(btn)
@@ -144,7 +161,8 @@ const fleetUI=(()=>{
      const warnings=list.some(s=>points(s).some(p=>p.run?.warning));
      note.append(node('span',(warnings?'有质量警告 · ':'')+(diff?'异配置仅并列 · ':'')+'向下为正 · 缺项不补算 · 点击数据查看三维场',warnings?'flWarning':'minor'));
    }
-   main.replaceChildren(bar,filters,body,note)
+   chartSizer.disconnect();main.replaceChildren(bar,filters,body,note);
+   if(view==='chart')chartSizer.observe(body)
  }
  function table(list,xs){
     const grid=view==='grid',t=node('table'),tr=node('tr');
@@ -188,7 +206,7 @@ const fleetUI=(()=>{
    const vals=list.flatMap(s=>points(s).map(p=>unitValue(p,metric))).filter(Number.isFinite);
    if(!vals.length)return add(root,node('p','没有符合条件的数据。切换至覆盖视图查看缺项。','minor'));
    const lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo)*.12||Math.max(.01,Math.abs(hi)*.1);
-   const w=Math.max(480,Math.min(960,q('#fleetLab .flMain')?.clientWidth-20||720)),h=178;
+   const w=Math.max(286,Math.min(960,q('#fleetLab .flMain')?.clientWidth-24||720)),h=178;
    const x=t=>xs.length===1?w/2:68+(w-94)*(t-xs[0])/(xs.at(-1)-xs[0]);
    const y=v=>12+136*(hi+pad-v)/(hi-lo+2*pad);
    function svg(tag,attrs,txt){
