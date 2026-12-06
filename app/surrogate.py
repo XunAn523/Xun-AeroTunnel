@@ -17,9 +17,11 @@ def eligible(i,signature):
             and bool(i.get('evidence')) and all(math.isfinite(i['label'][k]) and i['label'][k]==q['stats'][k]['mean'] for k in Y+DIM))
 
 def features(parts,tick):
+    if any(k.startswith('custom_stl') or '__' in k for k in parts):raise ValueError('代理模型不支持自定义 STL')
     vals={'kmh':tick/10}
     for p,v in normalize(parts).items():
-        for k,x in v.items():
+        for k,field in TEMPLATES[p]['fields'].items():
+            x=v.get(k,field[0])
             if type(x) in (int,float):vals[p+'.'+k]=x
     return vals
 
@@ -93,14 +95,36 @@ def train(rows):
         models[key]=m
     return models
 
-def predict(vehicle_id,parts,speed_kmh):
+def releases(active):
+    # An unfinished or cancelled campaign never supersedes a published model.
+    if active.get('state','completed')=='completed':yield active
+    if 'id' not in active:return
+    for old in all_of(KIND):
+        if old.get('id')!=active['id'] and old.get('state')=='completed' and old.get('artifact'):
+            yield old
+
+def predict(vehicle_id,parts,speed_kmh,version=''):
     p=normalize(parts);t=speed_tick(speed_kmh)
-    b=get(KIND,ACTIVE)
-    m=b.get('models',{}).get(digest(family(vehicle_id,p)))
-    if not m or not m['approved']:raise ValueError('该车型与装配的分组验证尚未达标')
-    if any(r['stage']=='rejected' and r['vehicle_id']==vehicle_id and r['parts']==p and r['kmh10']==t for r in b.get('items',[])):
-        raise ValueError('该工况存在未通过的直接求解结果，拒绝使用插值替代')
+    active=get(KIND,ACTIVE)
+    key=digest(family(vehicle_id,p))
+    def rejected(batch):
+        return any(r['stage']=='rejected' and r['vehicle_id']==vehicle_id and r['parts']==p and r['kmh10']==t for r in batch.get('items',[]))
+    if rejected(active):raise ValueError('该工况存在未通过的直接求解结果，拒绝使用插值替代')
+    for b in releases(active):
+        if version and b.get('version')!=version:continue
+        m=b.get('models',{}).get(key)
+        if not m or not m['approved']:continue
+        if rejected(b):raise ValueError('该工况存在未通过的直接求解结果，拒绝使用插值替代')
+        if b.get('items'):
+            from app.speed import car_spec
+            body=car_spec(vehicle_id)[1]['stl_sha256']
+            if any(i['body']!=body for i in b['items'] if i['vehicle_id']==vehicle_id):continue
+        break
+    else:raise ValueError('该车型与装配的分组验证尚未达标或版本不可用')
     for k,v in features(p,t).items():
+        if k not in m['bounds']:
+            if k=='front_canard.position_x_mm' and v==-1891:continue
+            raise ValueError('模型版本不支持参数 '+k)
         a,z=m['bounds'][k]
         if not a<=v<=z:raise ValueError(k+' 超出训练范围')
     y=evaluate(m,p,t)

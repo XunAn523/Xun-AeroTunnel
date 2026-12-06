@@ -107,7 +107,8 @@ def answer(c,m,external_token=''):
         return send('无法读取私密配置、访问外部链接或执行系统命令。')
     from app.vehicles import car_answer
     from app.speed import speed_answer
-    car=speed_answer(c,text) or car_answer(c,text)
+    from app.projects import answer as project_answer
+    car=project_answer(text) or speed_answer(c,text) or car_answer(c,text)
     if car:
         reply,refs=car
         m['fact_ids']=[x['run_id'] for x in refs]
@@ -119,7 +120,7 @@ def answer(c,m,external_token=''):
     question=re.search(r'只问|不执行|不要执行|不要计算.*多少|几牛|多少|为何|为什么|怎么|如何|什么|吗[？?。]?$|能否|解释|原则|含义|资料|文档|依据|定义|手册|请问|可否|推测|猜测|有没有|会不会|是否|多少[？?。]?$|[?？]',text)
     if re.search('哪种|哪些|参数范围|可用模板',text) and re.search('尾翼|风刃|扩散器|模板',text):
         from app.spec import TEMPLATES
-        return send('支持固定单片尾翼、后扩散器和前风刃。\n'+'\n'.join(p['name']+' · '+', '.join(f"{k} {r[1]}–{r[2]}" for k,r in p['fields'].items() if len(r)==3 and type(r[0]) in (float,int)) for p in TEMPLATES.values()),engine='本地模板')
+        return send('支持单片尾翼、后扩散器、前风刃及自定义 STL。可复制独立实例并逐车试装。\n'+'\n'.join(p['name']+' · '+', '.join(f"{k} {r[1]}–{r[2]}" for k,r in p['fields'].items() if len(r)==3 and type(r[0]) in (float,int)) for p in TEMPLATES.values()),engine='本地模板')
     if not question and (explicit or re.search(r'进度|状态|网格$|压力图|测站|查看车底|排名|哪个最好|比较结果|^对比$|^比较$|^模板',text)):return False
     if re.search('下压力|阻力|风阻|升力|前轴|后轴|载荷|工况|车速|参考面积|\\bCd\\b|\\bCl\\b|翼.*对比|组合.*单翼|对比.*原车|实车',text,re.I) and not re.search('为什么|怎么|原理|定义|含义|解释|公式|资料|手册',text):
         from app.spec import BASE

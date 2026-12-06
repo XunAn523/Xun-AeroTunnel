@@ -160,6 +160,8 @@ def main():
             (DATA/'heartbeat').touch()
             if PG:
                 try:
+                    from app.vehicles import resume_fit
+                    if resume_fit():continue
                     job=claim(owner)
                     if job:
                         try:run_job(job)

@@ -14,7 +14,7 @@ def check():
     ids=set()
     with tempfile.TemporaryDirectory(dir=ASSEMBLIES) as scratch:
         for n in range(1,4):
-            for group in combinations(TEMPLATES,n):
+            for group in combinations([k for k in TEMPLATES if k!='custom_stl'],n):
                 params=normalize({key:{} for key in group})
                 key=fitted_id(vehicle,h,params,baseline)
                 assert key not in ids

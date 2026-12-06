@@ -42,10 +42,7 @@ def guard(job,metrics,waited):
     if (metrics.get('cpu') or 0)>=96 and waited<COOLDOWN:return 'CPU 正忙，短暂让行'
     return ''
 
-def head(c):
-    return c.execute("""select id,payload from job where state='queued' and kind in ('mesh','solve')
-       and not coalesce((payload->>'speed_paused')::boolean,false) and not cancel_requested
-       order by created_at,id limit 1""").fetchone()
+from app.center import head
 
 def admit():
     # Take telemetry outside the lease transaction. Never hold a PG write lock over nvidia-smi.

@@ -78,9 +78,8 @@ def claim(owner):
     with sql(True) as c:
         if (get('lifecycle','server',c,True) or {}).get('stop_until',0)>time.time():return
         if c.execute("select 1 from job where kind in ('mesh','solve') and state in ('leased','running')").fetchone():return
-        r=c.execute("""select id,payload from job where state='queued' and kind in ('mesh','solve')
-            and not coalesce((payload->>'speed_paused')::boolean,false)
-            order by created_at,id limit 1 for update skip locked""").fetchone()
+        from app.center import head
+        r=head(c,lock=True)
         if not r or r[0]!=admitted:return
         jid,d=r;d['stage']='checking'
         epoch=c.execute("update job set lease_owner=%s,lease_until=now()+interval '60 seconds',lease_epoch=lease_epoch+1,attempt=attempt+1 where id=%s returning lease_epoch",(owner,jid)).fetchone()[0]

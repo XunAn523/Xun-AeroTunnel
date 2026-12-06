@@ -44,7 +44,9 @@ def build(path,out,opt):
     v=(v-(v.max(0)+v.min(0))/2)*factor;v[:,0]+=l/2-wb/2-nose
     v[:,2]-=v[:,2].min()
     # Fit pitch to both axle contact bands, removing only pose from the imported model.
-    low=[v[(abs(v[:,0]-a)<diam*.28)&(abs(v[:,1])>w*.29),2] for a in [-wb/2,wb/2]]
+    rear_diam=(opt.get('rear_diameter_mm') or opt['diameter_mm'])*.001
+    rear_width=(opt.get('rear_tyre_mm') or opt['tyre_mm'])*.001
+    low=[v[(abs(v[:,0]-a)<d*.28)&(abs(v[:,1])>w*.29),2] for a,d in [(-wb/2,diam),(wb/2,rear_diam)]]
     if not all(len(t) for t in low) or any(t.min()>.095 for t in low):raise ValueError('无法定位车轮。请核对车头、轴距、前悬和模型是否含四轮')
     levels=np.array([a.min() for a in low])
     slope=(levels[1]-levels[0])/wb
@@ -55,11 +57,20 @@ def build(path,out,opt):
     if abs(v[:,1]).max()>1.33 or abs(v[:,0]).max()>3.02:raise ValueError('超出乘用车风洞范围')
     wheels={}
     for k,ax,t in [('fl',-wb/2,ft),('fr',-wb/2,ft),('rl',wb/2,rt),('rr',wb/2,rt)]:
+        d,tw=(diam,width) if k[0]=='f' else (rear_diam,rear_width)
         yc=(-1 if k[1]=='l' else 1)*t/2
-        mask=(abs(v[:,0]-ax)<.15)&(abs(v[:,1]-yc)<width*.7)&(v[:,2]<.08)
+        mask=(abs(v[:,0]-ax)<.15)&(abs(v[:,1]-yc)<tw*.7)&(v[:,2]<.08)
         if not mask.any() or abs(v[mask,0].mean()-ax)>.13:raise ValueError('原始车轮位置与输入不符 '+k)
-        r=diam/2;zc=r-.009
-        wheels[k]=dict(center_m=[ax,yc,zc],width_m=width,radius_m=r,omega_rad_s=30/zc)
+        r=d/2;zc=r-.009
+        wheels[k]=dict(center_m=[ax,yc,zc],width_m=tw,radius_m=r,omega_rad_s=30/zc)
+    def profile(points):
+        # Original and CFD side silhouettes in the same calibrated frame (mm).
+        xx=np.linspace(v[:,0].min(),v[:,0].max(),101)
+        idx=np.clip(np.searchsorted(xx,points[:,0])-1,0,len(xx)-2)
+        high=np.full(len(xx)-1,-np.inf);low=np.full(len(xx)-1,np.inf)
+        np.maximum.at(high,idx,points[:,2]);np.minimum.at(low,idx,points[:,2])
+        return [[round(500*(xx[i]+xx[i+1])),round(1000*low[i]),round(1000*z)] for i,z in enumerate(high) if np.isfinite(z)]
+    original=profile(v)
     org=np.floor((v.min(0)-.095)/P)*P
     shape=np.ceil((v.max(0)-org+.095)/P).astype(int)
     if np.prod(shape)>65000000:raise ValueError('体素规模超限')
@@ -83,7 +94,8 @@ def build(path,out,opt):
     g=nd.binary_fill_holes(g)
     views(g,out,'sealed')
     vs,fs,_,_=marching_cubes(nd.gaussian_filter(g.astype('f'),1.65),.5,step_size=2,spacing=(P,)*3,allow_degenerate=False)
-    body=max(trimesh.Trimesh(vs+org,fs,process=False).split(only_watertight=False),key=lambda m:len(m.faces))
+    components=trimesh.Trimesh(vs+org,fs,process=False).split(only_watertight=False)
+    body=max(components,key=lambda m:len(m.faces))
     body.fix_normals()
     trimesh.smoothing.filter_taubin(body,iterations=8)
     body.vertices+=np.random.default_rng(73).normal(0,.00002,body.vertices.shape)
@@ -110,6 +122,8 @@ def build(path,out,opt):
         spec['area_m2_at_'+str(res)]=float(pixels.sum())/res**2
     spec['area_m2']=spec['area_m2_at_2000']
     print('projected area',spec['area_m2'],flush=True)
+    spec['calibration']=dict(original=original,sealed=profile(body.vertices),discarded_components=len(components)-1,
+                             source_scale_m=float(factor),ground_mm=[round(float(x)*1000,2) for x in levels])
     encode(out/'geometry.json',spec)
     from app.mesh_preview import render
     render(out,None)

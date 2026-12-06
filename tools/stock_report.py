@@ -101,7 +101,7 @@ def viewer(cache,out,m,d):
     js=(ROOT/'viewer/build/app.js').read_text(encoding='utf8').replace('</script','<\\/script')
     html=template.replace('__DATA__',json.dumps(inputs,allow_nan=False,separators=(',',':'))).replace('__APP__',js)
     if variant:
-        html=html.replace('<h2>Cayman S</h2>','<h2>Cayman S · '+ ' + '.join({'rear_wing':'尾翼','rear_diffuser':'扩散器','front_canard':'前风刃'}[k] for k in variant['parameters'])+'</h2>')
+        html=html.replace('<h2>Cayman S</h2>','<h2>Cayman S · '+ ' + '.join({'rear_wing':'尾翼','rear_diffuser':'扩散器','front_canard':'前风刃','custom_stl':'自定义 STL'}[k.split('__')[0]] for k in variant['parameters'])+'</h2>')
         html=html.replace('</head>','<style>*{border-radius:0!important;box-shadow:none!important}</style></head>')
     (out/'Cayman.html').write_text(html,encoding='utf8')
 

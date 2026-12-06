@@ -1,0 +1,65 @@
+.right .results #fleetLab.pane:not([hidden]){display:grid;grid-template-columns:clamp(178px,21%,258px) minmax(0,1fr);height:clamp(300px,39vh,460px);max-height:48vh;min-height:0;padding:0;font-size:12px;color:var(--ui-text,#223241);line-height:1.45;overflow:auto;font-variant-numeric:tabular-nums}
+.flOptions{border-right:1px solid var(--ui-edge,#d5dce1);background:var(--ui-subpanel,#f8fafb);overflow:auto;scrollbar-width:thin;padding:9px 12px}
+.flOptions section{border-top:1px solid var(--ui-edge,#dce2e5);padding:9px 0;margin-top:8px}
+.flOptions section strong{display:block;font-size:12px;overflow-wrap:anywhere;margin-bottom:5px}
+.flFlex,#fleetLab label,.flLegend>span{display:flex;align-items:center;gap:6px}
+.flFlex{flex-wrap:wrap}
+#fleetLab label{padding:3px 0;cursor:pointer}
+#fleetLab i{display:inline-block;width:8px;height:8px;flex-shrink:0;vertical-align:middle;margin-right:2px}
+#fleetLab input[type=checkbox]{accent-color:var(--ui-text,#253747);margin:0;width:13px;height:13px}
+#fleetLab :is(button,select,input[type=number]){font:inherit;line-height:1.2;min-width:0;height:26px;border:1px solid var(--ui-edge,#d5dce1);background:var(--ui-panel,white);padding:0 7px;color:var(--ui-link,#304456);white-space:nowrap;border-radius:0}
+#fleetLab button:hover{background:var(--ui-hover,#edf2f5)}
+#fleetLab button.flOn{color:#fff;background:var(--ui-solid,#253747);border-color:var(--ui-edge-strong,#253747)}
+#fleetLab .flOptions select{width:0;flex:1}
+.flOptions section .flFlex{margin-top:5px}
+.flMain{min-width:0;min-height:0;display:grid;grid-template-rows:auto auto minmax(140px,1fr) auto;overflow:auto;scrollbar-width:thin}
+.flBar,.flSpeeds,.flInfo{padding:6px 12px;border-bottom:1px solid var(--ui-edge,#e1e6ea)}
+.flSpeeds{gap:10px}
+.flSpeeds b{font-weight:500;color:var(--ui-link,#42617a)}
+#fleetLab .flSpeeds input[type=number]{width:76px;height:23px}
+.flInfo{border-top:1px solid var(--ui-edge,#dce2e5);min-height:31px;gap:12px;justify-content:space-between}
+.flWarning{color:var(--ui-accent,#8b561d)}.flHash{overflow-wrap:anywhere}
+.flBody{overflow:auto;scrollbar-width:thin}
+.flBody>p{margin:16px}
+.flGraph{height:100%;min-width:405px;box-sizing:border-box;display:flex;flex-direction:column;padding:7px 12px}
+.flGraph svg{width:100%;flex:1;min-height:146px;display:block;overflow:visible}
+.flGraph text{font:11px ui-monospace,monospace;fill:var(--ui-muted,#607280)}
+.flGraph line,.flGraph text{pointer-events:none}
+.flGraph circle{cursor:pointer}.flGraph circle:hover,.flGraph circle:focus-visible{stroke:var(--ui-text,#172b40);stroke-width:2.5}
+.flLegend{gap:6px 16px;font-size:11px}
+#fleetLab table{white-space:nowrap;font-size:12px}
+#fleetLab td,#fleetLab th{padding:4px 6px;height:29px}
+#fleetLab th{position:sticky;top:0;background:var(--ui-tint,#f5f8fa);z-index:1}
+#fleetLab :is(th,td):first-child{text-align:left;padding-left:12px;max-width:260px;text-overflow:ellipsis;overflow:hidden}
+#fleetLab td i{margin-right:8px}
+#fleetLab button.flNumber{border:0;color:var(--ui-link,#175486);background:transparent;height:23px;padding:0 4px}
+#fleetLab .flNumber:disabled{color:var(--ui-muted,#95a0a9)}
+#fleetLab tr:hover{background:var(--ui-tint,#f4f8fb)}
+#fleetLab .flNumber:not(:disabled):hover{text-decoration:underline}
+@container (max-width:680px){
+.right .results #fleetLab.pane:not([hidden]){display:block}
+.flOptions{display:flex;gap:16px;align-items:start;border-bottom:1px solid var(--ui-edge,#dce2e5);padding:6px;max-height:135px}
+.flOptions section{min-width:170px;padding:0;margin:0;border:0}
+.flOptions>.flFlex{min-width:60px}.flMain{overflow:visible;grid-template-rows:auto auto 220px auto}
+}
+@media(max-width:940px){.right .tabs{display:flex;overflow:auto}.right .tabs button[data-tab]{flex-shrink:0;min-width:max-content;padding-inline:7px}}
+.fitTransferDialog{display:grid;gap:10px}.fitTransferDialog p,.fitCalibration p{line-height:1.7;margin:6px 0}
+.fitTransferDialog>div:last-child{justify-content:flex-end}
+.fitCalibration .pair{padding:7px 0;border-bottom:1px solid var(--ui-edge,#e1e6e9)}
+.fitCalibration svg{display:block;width:100%;margin-top:10px;background:var(--ui-tint,#f6f9fb)}
+#parts .kitHead .fitTransfer{font-size:11px;padding:0 4px;color:var(--ui-link,#175486)}
+#parts .kitHead{padding-inline:8px;gap:4px}
+#parts .kitHead b{font-size:12px}
+.axisHints>div{margin-top:6px}
+
+@container tunnel (min-width:640px){#parts .fitSmallTransfer{display:none}}
+@container tunnel (max-width:854px){#parts .kitHead span{display:none}}
+
+#fleetLab table td:first-child{position:sticky;left:0;background:var(--ui-panel,#fff);box-shadow:1px 0 #ecf0f2}
+#fleetLab table th:first-child{left:0;z-index:2}
+#fleetLab tr:hover td:first-child{background:var(--ui-tint,#f4f8fb)}
+@container tunnel (max-width:960px){#fleetLab table :is(th,td):first-child{max-width:155px;white-space:normal;overflow-wrap:anywhere}}
+
+.flOptions section label:first-child{margin-bottom:4px;border-bottom:1px solid var(--ui-edge,#e6eaee);padding-bottom:5px!important}
+.flOptions section label strong{margin:0}
+.flOptions section label:not(:first-child){padding-left:8px!important}

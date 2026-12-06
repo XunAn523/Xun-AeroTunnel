@@ -24,8 +24,7 @@ def sampling(kind='rear_wing',count=4,seed=86):
     if kind not in ('wing_lhs','front_canard','rear_diffuser','combined'):raise ValueError('未知采样类型')
     keys=['rear_wing','front_canard','rear_diffuser'] if kind=='combined' else ['rear_wing' if kind=='wing_lhs' else kind]
     rows=[{} for _ in range(count)]
-    axes={'rear_wing':['geometric_angle_deg','span_mm','chord_mm','height_mm'],
-          'front_canard':['angle_deg','extension_mm','chord_mm'],'rear_diffuser':['angle_deg','length_mm','width_mm']}
+    axes={k:t['axes'] for k,t in TEMPLATES.items()}
     for part in keys:
         for field in axes[part]:
             _,lo,hi=TEMPLATES[part]['fields'][field]
@@ -39,13 +38,17 @@ def boxes(g):
     variant=g.get('variant',{})
     for part,m in variant.get('mounts',{}).items():
         p=variant['parameters'][part]
-        if part=='rear_wing':
+        mesh=TEMPLATES[part]['mesh']
+        if mesh=='stl':
+            lo,hi=m['bounds_m']
+            regions.append(([a-.05 for a in lo],[a+.05 for a in hi],5))
+        if mesh=='wing':
             x,y,z=m['quarter_chord_m'];w=m['span_m']/2+.055
             regions.append(([x-.14,y-w,z-.125],[x+.32,y+w,z+.13],5))
             for a,b,h in m['anchors']:regions.append(([a-.07,b-.055,h-.04],[a+.09,b+.055,z],5))
-        if part=='front_canard':
+        if mesh=='canards':
             for x,y,z in m['test_points']:regions.append(([x-.17,y-.155,z-.074],[x+.17,y+.155,z+.074],6))
-        if part=='rear_diffuser':
+        if mesh=='diffuser':
             x,t=m['ramp_x'];w=p['width_mm']/2000+.055
             regions.append(([x-.07,-w,.075],[t+.06,w,m['exit_m']+.07],5))
     return regions
@@ -57,18 +60,17 @@ def audit(m):
                 residuals=m.get('median_residuals'),loads=m.get('loads_pass'),
                 old_N=[m['stats'][k]['mean'] for k in ('drag_N','front_down_N','rear_down_N')])
 
-def create(vehicles=None,kind='rear_wing',count=4,seed=86,speeds=None,include_history=True):
+def create(vehicles=None,kind='rear_wing',count=4,seed=86,speeds=None,include_history=True,*,preview=False,plan_id=''):
     if not PG:raise ValueError('需要本地 PG 服务')
     if type(include_history)!=bool:raise ValueError('开关参数错误')
     ticks=speed.ticks([108] if speeds is None else speeds)
     samples=list(sampling(kind,count,seed))
     signature=profile()
-    with sql(True) as c:
+    with sql(not preview) as c:
         last=get(KIND,ACTIVE,c,True)
         if last and (last['state'] in ('running','paused') or any(i['stage'] in ('preparing','meshing','solving','checking') for i in last['items']) and not last.get('error')):raise ValueError('当前批次未结束')
         names=dict(c.execute('select id,name from vehicle order by id').fetchall())
-        if vehicles is None:vehicles=list(names)
-        if not isinstance(vehicles,list) or not vehicles or not set(vehicles)<=names.keys():raise ValueError('无效车型')
+        if not isinstance(vehicles,list) or not vehicles or not set(vehicles)<=names.keys() or len(set(vehicles))!=len(vehicles):raise ValueError('请明确选择车型，不能重复或留空')
         rows=c.execute("""select r.id,r.vehicle_id,r.assembly_id,r.speed_mps,r.diagnostics
             from run r where r.status='verified' and r.yaw_deg=0 and r.vehicle_id=any(%s)
             order by (r.speed_mps=30) desc,(r.assembly_id is null) desc,r.vehicle_id,r.id""",(vehicles,)).fetchall()
@@ -80,7 +82,7 @@ def create(vehicles=None,kind='rear_wing',count=4,seed=86,speeds=None,include_hi
             entries[key]=dict(sample=key,vehicle_id=vid,name=names[vid],body=bodies[vid],parts=p,kmh10=t,
                 source=src,asset=asset,original=original,stage='pending',tag=uid('q6'))
         for src,vid,aid,v,m in rows:
-            if include_history:add(vid,normalize(m.get('variant',{}).get('parameters',{})),round(v*36),src,aid,audit(m))
+            if include_history and not extended(m.get('variant',{}).get('parameters',{})):add(vid,normalize(m.get('variant',{}).get('parameters',{})),round(v*36),src,aid,audit(m))
         for t in ticks:
             for p in [{},normalize(WING),*samples]:
                 for vid in vehicles:add(vid,p,t)
@@ -89,7 +91,14 @@ def create(vehicles=None,kind='rear_wing',count=4,seed=86,speeds=None,include_hi
         previous={r['sample']:r for r in all_of(KEY,c) if eligible(r,signature)}
         for key,e in list(entries.items()):
             if key in previous and previous[key].get('evidence'):entries[key]=dict(previous[key],reused=True,source=e['source'],original=e['original'])
-        campaign=dict(id=uid('train'),created=now(),profile=signature,state='running',kind=kind,seed=seed,
+        frozen=digest([vehicles,kind,count,seed,ticks,include_history,sorted((k,e.get('source'),e.get('evidence')) for k,e in entries.items())])
+        reused=sum(bool(i.get('reused')) for i in entries.values())
+        if preview:
+            return dict(plan_id=frozen,vehicles=vehicles,names=[names[v] for v in vehicles],kind=kind,
+                        speeds_kmh=sorted({e['kmh10']/10 for e in entries.values()}),include_history=include_history,
+                        size=len(entries),new=len(entries)-reused,reused=reused,auto_replenish=False)
+        if not plan_id or frozen!=plan_id:raise ValueError('计划已更改，请重新预检并确认')
+        campaign=dict(scope_locked=True,no_replenish=True,plan_id=frozen,id=uid('train'),created=now(),profile=signature,state='running',kind=kind,seed=seed,
                       speeds=ticks,items=sorted(entries.values(),key=lambda i:(not i['source'],len(i['parts']),i['kmh10']!=1080)),count=count,vehicles=vehicles)
         if last:put(KIND,last['id'],last,c)
         put(KIND,ACTIVE,campaign,c)
@@ -387,11 +396,19 @@ def status(tag=''):
         if not i:raise ValueError('未找到该样本')
         return progress(i,True)
     items=[progress(i) for i in b['items']]
+    from app.surrogate import releases
+    available={}
+    for batch in releases(b):
+        for model_id,m in batch.get('models',{}).items():
+            if m['approved'] and model_id not in available:
+                available[model_id]=dict(m,release=batch['version'])
+    for model_id,m in b.get('models',{}).items():
+        if model_id not in available:available[model_id]=dict(m,approved=False,release=None)
     return dict(id=b['id'],state=b['state'],error=b.get('error'),size=len(items),items=items,
                 done=sum(i['stage'] in TERMINAL for i in items),accepted=sum(i['stage']=='accepted' for i in items),
                 historical=sum(bool(i['source']) for i in items),version=b.get('version') if b.get('artifact') else None,
-                models=[{k:m[k] for k in ('name','vehicle_id','axes','n','groups','mae','baseline','approved','bounds','parts')}
-                        for m in b.get('models',{}).values()])
+                models=[{k:m[k] for k in ('name','vehicle_id','axes','n','groups','mae','baseline','approved','bounds','parts','release')}
+                        for m in available.values()])
 
 def export(version):
     m=get('training_dataset',version)

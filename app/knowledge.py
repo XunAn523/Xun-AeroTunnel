@@ -167,13 +167,13 @@ def seed():
         p=ROOT/f
         if p.is_file():schedule(objects.register(p,'project_doc'),f,'project_doc',sync=True)
     seed_results(True)
-def seed_results(sync=False):
+def seed_results(sync=False,missing_only=False):
     with sql() as c:
-        rows=c.execute("select id,diagnostics from run where id in (select id from vehicle_load)").fetchall()
-        comps=c.execute("select id,values_json from comparison").fetchall()
+        rows=c.execute("select id,diagnostics from run where id in (select id from case_catalog)" + (" and not exists (select 1 from source s where s.run_id=run.id and s.kind='verified_run')" if missing_only else '')).fetchall()
+        comps=[] if missing_only else c.execute("select id,values_json from comparison").fetchall()
     for tag,d in rows:
         title=(d.get('vehicle_name') or publication.res.label(d))+' · '+tag
-        text=title+' 108 km/h 901–1000 步。仅供趋势筛选。\n'+pack(d.get('variant',{}).get('parameters',{}))+'\n'+pack(publication.metrics(tag))
+        text=title+f' {d["speed_mps"]*3.6:g} km/h 901–1000 步。仅供趋势筛选。\n'+pack(d.get('condition',{}).get('parts',d.get('variant',{}).get('parameters',{})))+'\n'+pack(publication.metrics(tag))
         schedule(objects.register(text.encode(),'verified_run',tag+'.md'),title,'verified_run',run=tag,sync=sync)
     for cid,d in comps:
         title=d['candidate_name']+' 相对 '+d['reference_name']+' · '+cid

@@ -6,7 +6,7 @@ import re
 def wing_mount(shell,q,info):
     low,high=shell.bounds
     rear=high[0];length=rear-low[0]
-    x0=rear-np.clip(length*.082,.30,.44)
+    x0=rear-np.clip(length*TEMPLATES['rear_wing']['setback'],.30,.44)
     radius=q['spacing_mm']*.0005
     delta=q['offset_mm']*.001
     if radius+.06>q['span_mm']*.0005:raise ValueError('INVALID_MOUNT 支架间距超出翼面')
@@ -39,7 +39,7 @@ def wing_mount(shell,q,info):
 
 def canard_mount(shell,q,info):
     low,high=shell.bounds
-    x=low[0]+.078*(high[0]-low[0])+(q.get('position_x_mm',-1891)+1891)*.001
+    x=low[0]+TEMPLATES['front_canard']['setback']*(high[0]-low[0])+(q.get('position_x_mm',-1891)+1891)*.001
     info.update(test_points=[],station_x_m=float(x))
     slope=tan(radians(q['angle_deg']));c=q['chord_mm']*.001
     pieces=[]
@@ -53,13 +53,24 @@ def canard_mount(shell,q,info):
             if min(ys)<.25 or np.ptp(ys)>.32:raise ValueError('INVALID_MOUNT 前杠曲率过大')
             outer=ys[1]+q['extension_mm']*.001
             mid=ys[1]-.21
-            section=[(-.5,-.015),(-.39,-.027),(.33,-.025),(.5,-.017),(.5,.017),(-.39,.025),(-.5,.015)]
+            section=TEMPLATES['front_canard']['profile']
             part=prism([(x+t*c,z+t*c*slope+dz) for t,dz in section],mid,outer)
             part.vertices[:,1]+=(part.vertices[:,0]-x)*np.clip((ys[-1]-ys[0])/(.8*c),-.9,.9)
             if sign<0:part.apply_scale([1,-1,1])
             info['test_points'].append([float(x),float(sign*(outer-.036)),z])
             pieces.append(part)
     return pieces
+
+def diffuser_mount(shell,body,q,info):
+    end=float(shell.bounds[1,0]-TEMPLATES['rear_diffuser']['setback_m'])
+    start=end-q['length_mm']*.001
+    y=np.linspace(-q['width_mm']*.00041,q['width_mm']*.00041,9)
+    v,idx,_=shell.ray.intersects_location([[start,t,0] for t in y],np.tile([0,0,1.],(len(y),1)))
+    if len(np.unique(idx))!=len(y):raise ValueError('INVALID_MOUNT 扩散器入口超出底板')
+    entry=float(max(.16,np.median([v[idx==i,2].min() for i in range(len(y))])+.018))
+    if entry>.32:raise ValueError('INVALID_MOUNT 扩散器入口过高')
+    info['entry_z']=entry
+    return diffuser(body,q,info,end,entry,end+.16)
 
 def fit(src,target,vid,base,parts):
     g=decode(src/'geometry.json')
@@ -80,24 +91,13 @@ def fit(src,target,vid,base,parts):
     meta=dict(assembly_id=target.name,parameters=parts,version=FIT_VERSION,baseline=base,vehicle_id=vid,original_body=h,mounts={})
     with tempfile.TemporaryDirectory(dir=ASSEMBLIES) as temp:
         out=Path(temp)/'geometry';out.mkdir()
+        installed={}
         for k,q in parts.items():
             info=meta['mounts'][k]={}
-            if k=='rear_wing':items=wing_mount(shell,q,info)
-            elif k=='front_canard':items=canard_mount(shell,q,info)
-            elif k=='rear_diffuser':
-                end=float(shell.bounds[1,0]-.058)
-                start=end-q['length_mm']*.001
-                y=np.linspace(-q['width_mm']*.00041,q['width_mm']*.00041,9)
-                v,idx,_=shell.ray.intersects_location([[start,t,0] for t in y],np.tile([0,0,1.],(len(y),1)))
-                if len(np.unique(idx))!=len(y):raise ValueError('INVALID_MOUNT 扩散器入口超出底板')
-                entry=float(max(.16,np.median([v[idx==i,2].min() for i in range(len(y))])+.018))
-                if entry>.32:raise ValueError('INVALID_MOUNT 扩散器入口过高')
-                info['entry_z']=entry
-                body,items=diffuser(body,q,info,end,entry,end+.16)
-            piece=trimesh.boolean.union(items,engine='manifold')
+            body,piece=build_instance(k,shell,body,q,info,True,installed)
             piece.export(out/(k+'.stl'))
             body=trimesh.boolean.union([body,piece],engine='manifold')
-            if k=='rear_diffuser' and body.is_volume and body.body_count>1:
+            if template_key(k)=='rear_diffuser' and body.is_volume and body.body_count>1:
                 shells=body.split(only_watertight=False)
                 exterior=[s for s in shells if s.volume>0]
                 if len(exterior)==1 and all(s.is_watertight for s in shells):

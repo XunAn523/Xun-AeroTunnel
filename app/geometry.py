@@ -28,8 +28,7 @@ def height(body,x,y):
 def wing(body,q,meta,station=1.77):
     c=q['chord_mm']/1000; span=q['span_mm']/1000; a=radians(q['geometric_angle_deg'])
     xc=station+q['offset_mm']/1000;zc=height(body,xc,0)+q['height_mm']/1000
-    sections=[(0,0,0),(.03,-.052,.038),(.10,-.103,.064),(.22,-.144,.074),(.37,-.154,.071),
-          (.55,-.144,.062),(.73,-.116,.054),(.91,-.073,.044),(1,-.046,.043)]
+    sections=TEMPLATES['rear_wing']['profile']
     def rot(t,u):
         return [xc+c*((t-.25)*cos(a)-u*sin(a)),zc+c*((t-.25)*sin(a)+u*cos(a))]
     xz=[rot(t,l) for t,l,h in sections]+[rot(t,h) for t,l,h in sections[:0:-1]]
@@ -52,7 +51,7 @@ def canards(body,q,info):
     for side in sides:
         for n in range(q['count']):
             z=z0+n*.134
-            profile=[(-.5,-.015),(-.39,-.027),(.33,-.025),(.5,-.017),(.5,.017),(-.39,.025),(-.5,.015)]
+            profile=TEMPLATES['front_canard']['profile']
             m=prism([(mid+t*c,z+t*c*slope+dz) for t,dz in profile],.45,.74+q['extension_mm']/1000)
             m.vertices[:,1]+=(m.vertices[:,0]-mid)*.606
             if side<0:m.apply_scale([1,-1,1])
@@ -87,24 +86,57 @@ def inspect_assembly(folder,meta):
         if not part.is_volume or not part.is_watertight or not part.nondegenerate_faces().all():
             raise ValueError('INVALID_SOLID '+k+' 表面未封闭或存在退化面，请修改尺寸')
         gaps={w:clearance(part,m) for w,m in wheels.items()}
-        if min(gaps.values())<.01:raise ValueError('WHEEL_CLEARANCE '+k+' 距 '+min(gaps,key=gaps.get)+' 轮胎包围盒不足 10 mm，请调整安装位置')
+        if min(gaps.values())<TEMPLATES[k]['wheel_clearance_mm']*.001:raise ValueError('WHEEL_CLEARANCE '+k+' 距 '+min(gaps,key=gaps.get)+' 轮胎包围盒不足 10 mm，请调整安装位置')
         ground=float(part.bounds[0,2])
-        if ground<.10:raise ValueError(f'GROUND_CLEARANCE {k} Z={ground:.4f} m，离地不足 100 mm，请提高安装高度')
+        if ground<TEMPLATES[k]['ground_clearance_mm']*.001:raise ValueError(f'GROUND_CLEARANCE {k} Z={ground:.4f} m，离地不足 100 mm，请提高安装高度')
         mount=meta['variant']['mounts'][k]
         x,y,z=part.bounds.mean(axis=0)
-        if k=='rear_wing':x,y,z=mount['quarter_chord_m']
-        if k=='rear_diffuser':x,y,z=mount['ramp_x'][0],0,mount.get('entry_z',.2)
+        if template_key(k)=='rear_wing':x,y,z=mount['quarter_chord_m']
+        if template_key(k)=='rear_diffuser':x,y,z=mount['ramp_x'][0],0,mount.get('entry_z',.2)
         rotation=np.eye(4)
-        if k=='rear_wing':
+        if template_key(k)=='rear_wing':
             a=radians(q['geometric_angle_deg'])
             rotation[:3,:3]=[[cos(a),0,-sin(a)],[0,1,0],[sin(a),0,cos(a)]]
         rotation[:3,3]=[x,y,z]
+        if template_key(k)=='custom_stl':
+            rotation=np.asarray(mount['source_to_world']).copy()
+            rotation[:3,:3]/=mount['scale']
+            rotation[:3,3]=mount['origin_m']
         record['parts'][k]=dict(wheel_aabb_lower_bound_m=gaps,ground_clearance_m=ground,watertight=True,
             bounds_m=part.bounds.tolist(),mount_frame=rotation.tolist(),stl_sha256=sha(f),
             boolean=['subtract_ramp_cutter','union'] if k=='rear_diffuser' else ['union'])
     if 'vehicle_id' in meta['variant']:
         record.update(vehicle_id=meta['variant']['vehicle_id'],version=meta['variant']['version'])
     encode(folder/'checks.json',record)
+def build_part(name,shell,body,q,info,adaptive):
+    builder=TEMPLATES[name]['builder']
+    if builder=='stl':
+        from app.stl_mount import mount
+        return body,mount(shell,body,q,info)
+    if adaptive:
+        from app.fit_geometry import wing_mount,canard_mount,diffuser_mount
+        if builder=='diffuser':return diffuser_mount(shell,body,q,info)
+        fn={'wing':wing_mount,'canards':canard_mount}.get(builder)
+    else:
+        if builder=='diffuser':return diffuser(body,q,info)
+        fn={'wing':wing,'canards':canards}.get(builder)
+    if not fn:raise ValueError('未注册的零件几何 '+builder)
+    return body,fn(shell,q,info)
+
+def build_instance(name,shell,body,q,info,adaptive,installed):
+    try:
+        if template_key(name)=='rear_diffuser' and any(template_key(k)=='rear_diffuser' for k in installed):
+            raise ValueError('同一底板切削区域已有扩散器')
+        body,items=build_part(name,shell,body,q,info,adaptive)
+        piece=trimesh.boolean.union(items,engine='manifold')
+        for key,other in installed.items():
+            if np.any(piece.bounds[0]>=other.bounds[1]) or np.any(piece.bounds[1]<=other.bounds[0]):continue
+            if trimesh.boolean.intersection([piece,other],engine='manifold').volume>1.e-9:
+                raise ValueError('与 '+key+' 实体发生干涉，请调整安装点')
+        installed[name]=piece
+        return body,piece
+    except ValueError as e:raise ValueError(name+' · '+str(e)) from e
+
 def assemble(parts):
     parts=normalize(parts);target=ASSEMBLIES/assembly_id(parts)
     if (target/'geometry.json').is_file():
@@ -120,13 +152,12 @@ def assemble(parts):
     spec=decode(src/'geometry.json')
     if sha(src/'body.stl')!=BODY:raise ValueError('原车哈希变化')
     body=trimesh.load_mesh(src/'body.stl')
+    original=body.copy() if extended(parts) else body
+    installed={}
     meta={'parameters':parts,'version':VERSION,'assembly_id':target.name,'baseline':BASE,'original_body':BODY,'mounts':{}}
     for name,q in parts.items():
         loc=meta['mounts'][name]={}
-        if name=='rear_wing':items=wing(body,q,loc)
-        elif name=='rear_diffuser':body,items=diffuser(body,q,loc)
-        elif name=='front_canard':items=canards(body,q,loc)
-        piece=trimesh.boolean.union(items,engine='manifold')
+        body,piece=build_instance(name,original if extended(parts) else body,body,q,loc,False,installed)
         piece.export(tmp/(name+'.stl'))
         body=trimesh.boolean.union([body,piece],engine='manifold')
         if not body.is_volume or body.body_count!=1:raise ValueError('INVALID_MOUNT '+name+' 安装区未连接或未封闭，请恢复预设高度和位置')

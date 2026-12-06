@@ -87,6 +87,8 @@ export function indicators(mode,view){
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   const cp=mode==='cp';
   $('scale').innerHTML=cp?'<b>压力系数 Cp</b><div class="ramp" style="background:linear-gradient(90deg,'+scales.cp.join(',')+')"></div><div class="row"><span>−1.5</span><span>−1</span><span>−0.5</span><span>0</span><span>0.5</span><span>1</span></div>':'<b>壁面原始网格</b><div>'+m.wall_faces.toLocaleString('en-US')+' 个多边形面</div>';
+  const d=Number($('scale').dataset.delta);
+  if(cp&&d)$('scale').innerHTML='<b>ΔCp B−A · 灰色未匹配</b><div class="ramp" style="background:linear-gradient(90deg,'+scales.cp.join(',')+')"></div><div class="row"><span>−'+d+'</span><span style="margin-left:20%">0</span><span>+'+d+'</span></div>';
   if(m.preview)$('scale').textContent=m.preview;
   $('tip').style.display='none';
 }
