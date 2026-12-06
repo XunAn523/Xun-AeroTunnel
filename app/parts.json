@@ -338,7 +338,9 @@
         "deck",
         "roof",
         "front",
-        "rear"
+        "rear",
+        "left",
+        "right"
       ],
       "units": [
         "mm",
@@ -386,6 +388,33 @@
         0,
         -35,
         35
+      ],
+      "connection": [
+        "auto",
+        "direct",
+        "integrated"
+      ],
+      "mirror": [
+        false
+      ],
+      "anchor_mode": [
+        "auto",
+        "manual"
+      ],
+      "anchor_mm": [
+        0,
+        -2950,
+        2950
+      ],
+      "yaw_deg": [
+        0,
+        -180,
+        180
+      ],
+      "roll_deg": [
+        0,
+        -180,
+        180
       ]
     },
     "version": 1,
@@ -451,6 +480,36 @@
       },
       "angle_deg": {
         "label": "俯仰角",
+        "integer": false,
+        "unit": "°"
+      },
+      "connection": {
+        "label": "连接方式",
+        "integer": false,
+        "unit": ""
+      },
+      "mirror": {
+        "label": "镜像",
+        "integer": false,
+        "unit": ""
+      },
+      "anchor_mode": {
+        "label": "定位",
+        "integer": false,
+        "unit": ""
+      },
+      "anchor_mm": {
+        "label": "锚点坐标",
+        "integer": false,
+        "unit": "mm"
+      },
+      "yaw_deg": {
+        "label": "零件偏转",
+        "integer": false,
+        "unit": "°"
+      },
+      "roll_deg": {
+        "label": "侧倾角",
         "integer": false,
         "unit": "°"
       }

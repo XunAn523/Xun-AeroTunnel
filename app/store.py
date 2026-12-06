@@ -93,7 +93,7 @@ def change(action,design_id,expected_revision,kind,params,enabled=True,key=''):
         d=get('design',design_id,c)
         if d['revision']!=expected_revision:raise ValueError('STALE_REVISION 版本已经改变，请刷新')
         parts=d['parts'];disabled=set(d['disabled'])
-        if kind not in TEMPLATES:raise ValueError('INVALID_TEMPLATE')
+        if template_key(kind) not in TEMPLATES:raise ValueError('INVALID_TEMPLATE')
         if d.get('vehicle_id') and kind=='rear_diffuser' and isinstance(params,dict) and {'entry_x_mm','exit_height_mm'}&params.keys():
             raise ValueError('自动定位扩散器时请设置 length_mm 和 angle_deg')
         if action=='add':
@@ -114,9 +114,9 @@ def run_py(module,*args,payload='',timeout=240):
     if PG and module in ('app.geometry','app.fit_geometry','app.refit') and payload:
         cfg=json.loads(payload)
         if module=='app.refit':cfg=cfg['parts']
-        if 'custom_stl' in cfg:
-            from app.custom import ensure
-            ensure(cfg['custom_stl'])
+        if imported_parts(cfg):
+            from app.custom import ensure_all
+            ensure_all(cfg)
     r=subprocess.run([PY,'-m',module,*args],cwd=ROOT,env=env(),input=payload,text=True,capture_output=True,
                      encoding='utf8',errors='replace',timeout=timeout,creationflags=0x8000000)
     if r.returncode:raise ValueError((r.stderr or r.stdout).strip().splitlines()[-1][:350])

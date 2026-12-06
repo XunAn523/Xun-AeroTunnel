@@ -1,7 +1,7 @@
 """Vehicle registry, imports and single-slot road-car simulation jobs (V2 only)."""
 from app.tools import op
 from app.store import DATA,ROOT,BASE,sql,once,now,uid,get,put,run_py,stopping,job_update
-from app.spec import sha,digest,encode,decode,TEMPLATES
+from app.spec import sha,digest,encode,decode,TEMPLATES,template_key
 from app.database import J
 from app import objects,results as res
 from pydantic import BaseModel,ConfigDict,Field,model_validator
@@ -55,21 +55,26 @@ def lookup(vid):
 def vehicle_get(vehicle_id:str)->dict:
     row=lookup(vehicle_id)
     if vehicle_id==STOCK:row['geometry']=decode(ROOT/'work/underbody/geometry.json')
+    from app.garage import profile
+    row['profile']=profile(vehicle_id,row['spec'],row['geometry'])
     return row
 
 @op('列出车型、各车基线和独立的已核验算例。载荷正值向下')
 def vehicle_list()->dict:
     with sql() as c:
         items={}
-        for vid,name,spec,area in c.execute("select id,name,spec,(geometry->>'area_m2')::float8 from vehicle order by created_at,id"):
-            items[vid]=dict(vehicle_id=vid,name=name,spec=spec,area_m2=area,runs=[],baseline_id=None,
+        from app.garage import profile
+        for vid,name,spec,geometry in c.execute("select id,name,spec,geometry from vehicle order by created_at,id"):
+            dossier=profile(vid,spec,geometry or {})
+            area=dossier['area_m2']
+            items[vid]=dict(vehicle_id=vid,name=name,spec=spec,profile=dossier,area_m2=area,runs=[],baseline_id=None,
                             templates={k:dict(zone=t['zone'],state='unchecked',verified_runs=[]) for k,t in TEMPLATES.items()})
         for vid,tag,aid,m,down in c.execute("""select r.vehicle_id,r.id,r.assembly_id,r.diagnostics,l.down_n from vehicle_load l
               join run r on r.id=l.id order by r.id<>%s,r.verified_at desc""",(BASE,)):
             item=items[vid]
             for k in m.get('variant',{}).get('parameters',{}):
-                if k in item['templates'] and k in m.get('part_checks',{}):
-                    slot=item['templates'][k]
+                if template_key(k) in item['templates'] and k in m.get('part_checks',{}):
+                    slot=item['templates'][template_key(k)]
                     slot.update(state='verified_history')
                     slot['verified_runs'].append(tag)
             if not aid and not item['baseline_id']:item['baseline_id']=tag
@@ -143,9 +148,9 @@ def vehicle_solve(vehicle_id:str,idempotency_key:str='',force_recompute:bool=Fal
         off=followup.get('disabled',[])
         if not isinstance(off,list) or set(off)-cfg.keys() or not cfg.keys()-set(off) or force_recompute:
             raise ValueError('需要有效的原车后续装配计划')
-        if 'custom_stl' in cfg and 'custom_stl' not in off:
-            from app.custom import ensure
-            ensure(cfg['custom_stl'])
+        if any(k.startswith('custom_stl') and k not in off for k in cfg):
+            from app.custom import ensure_all
+            ensure_all({k:v for k,v in cfg.items() if k not in off})
         followup=dict(parts=cfg,disabled=sorted(set(off)))
     def chain(c,job):
         if followup is None:return job
@@ -341,7 +346,7 @@ def resolve_mentions(items,text):
     # Specific model numbers must not silently fall back to a selected car or brand.
     for token in re.findall(r'(?i)(?:保时捷|porsche|丰田|toyota)\s*([a-z-]*\d+(?:\.\d+)?)|(?<![a-z0-9/])((?:[a-z]{1,6}-?\d{1,4}[a-z]?|911|718))(?![a-z0-9]|\s*(?:km|mm|°|度|公里))',text,re.I):
         key=''.join(token).lower().replace(' ','').replace('-','')
-        if key in {'cp0','p6','p7','p8','p9','p10','co2','v2','3d'} or re.fullmatch(r'(?:cd|cl|cp|[xyz]|kph|kmh|v24)\d+',key):continue
+        if key in {'cp0','p6','p7','p8','p9','p10','p11','p12','p13','p14','p15','co2','v2','3d'} or re.fullmatch(r'(?:cd|cl|cp|[xyz]|kph|kmh|v24)\d+',key):continue
         if not any(key in re.sub(r'[- ]','',' '.join([c['name'],c['vehicle_id'],*(c.get('spec',{}).get('aliases') or [])]).lower()) for c in named):
             raise ValueError('没有唯一匹配的登记车型 '+key+'，请先选择或导入该车型')
     return named
@@ -349,7 +354,7 @@ def resolve_mentions(items,text):
 def select_for_edit(chat,text):
     if not re.search('尾翼|前风刃|风刀|扩散器|加装|改装|预览|翼展|攻角|三件|组合',text):return
     targets=resolve_mentions(vehicle_list()['items'],text)
-    if len(targets)>1:raise ValueError('请指定一台要装配的车。')
+    if len(targets)>1:raise ValueError('请指定一台要装配的车。'+'、'.join(v['name']+' ('+v['vehicle_id']+')' for v in targets))
     if not targets:return
     car=targets[0]
     if not car['baseline_id']:raise ValueError('请先完成该车型的原车计算')
@@ -410,7 +415,10 @@ def car_answer(chat,text):
             run=variants[0]
         if wanted and (not run or set(run['parameters'])!=wanted or not matches_parameters(run['parameters'],text)):
             if active and set(active['active'])==wanted and not run:return '该装配尚无核验载荷，请先完成计算。',[]
-            run=next((r for r in rows if set(r['parameters'])==wanted and matches_parameters(r['parameters'],text)),None)
+            variants=[r for r in rows if set(r['parameters'])==wanted and matches_parameters(r['parameters'],text)]
+            if len({r['assembly_id'] for r in variants})>1:
+                return '有多套同名装配，请在方案对比按编号选择。'+'、'.join(r['run_id'] for r in variants),[]
+            run=next(iter(variants),None)
             if not run:return '没有这组零件的已核验结果。可以先预览，或明确提交计算。',[]
         if not run and active and active['active'] and ('原车' not in text or wanted or re.search('对比|比较|变化|改装',text)):return '当前装配尚无核验载荷，不能用原车数据代替。',[]
         different=run and run.get('assembly_id')
@@ -445,7 +453,8 @@ def car_answer(chat,text):
         else:
             lines.append(f"[{len(refs)}] {n}　总下压力 {val['down_N']:+.2f} N，前轴 {val['front_down_N']:+.2f} N，后轴 {val['rear_down_N']:+.2f} N，阻力 {val['drag_N']:.2f} N，Cd {val['Cd']:.4f}，Cl {val['Cl']:.4f}。参考面积 {m['area_m2']:.5f} m²，轴距 {m['wheelbase_m']*1000:.0f} mm。")
     if len(tags)==2 and not floor:
-        lines.append(f"[2] 相对 [1] 的下压力差 {loads[1]['down_N']-loads[0]['down_N']:+.2f} N，阻力差 {loads[1]['drag_N']-loads[0]['drag_N']:+.2f} N。")
+        from app.diagnostics import read
+        lines.append(read(*tags)['diagnostic']['conclusion'])
     if len(tags)==1:lines.append('仅供趋势筛选，未经实车验证。')
     elif len(tags)==2 and res.summary(tags[0]).get('vehicle_id')==res.summary(tags[1]).get('vehicle_id'):
         lines.append('同车型、同工况的整车对比。正值为向下增载，结果仅供趋势筛选。')

@@ -91,14 +91,14 @@ def inspect_assembly(folder,meta):
         if ground<TEMPLATES[k]['ground_clearance_mm']*.001:raise ValueError(f'GROUND_CLEARANCE {k} Z={ground:.4f} m，离地不足 100 mm，请提高安装高度')
         mount=meta['variant']['mounts'][k]
         x,y,z=part.bounds.mean(axis=0)
-        if k=='rear_wing':x,y,z=mount['quarter_chord_m']
-        if k=='rear_diffuser':x,y,z=mount['ramp_x'][0],0,mount.get('entry_z',.2)
+        if template_key(k)=='rear_wing':x,y,z=mount['quarter_chord_m']
+        if template_key(k)=='rear_diffuser':x,y,z=mount['ramp_x'][0],0,mount.get('entry_z',.2)
         rotation=np.eye(4)
-        if k=='rear_wing':
+        if template_key(k)=='rear_wing':
             a=radians(q['geometric_angle_deg'])
             rotation[:3,:3]=[[cos(a),0,-sin(a)],[0,1,0],[sin(a),0,cos(a)]]
         rotation[:3,3]=[x,y,z]
-        if k=='custom_stl':
+        if template_key(k)=='custom_stl':
             rotation=np.asarray(mount['source_to_world']).copy()
             rotation[:3,:3]/=mount['scale']
             rotation[:3,3]=mount['origin_m']
@@ -123,6 +123,20 @@ def build_part(name,shell,body,q,info,adaptive):
     if not fn:raise ValueError('未注册的零件几何 '+builder)
     return body,fn(shell,q,info)
 
+def build_instance(name,shell,body,q,info,adaptive,installed):
+    try:
+        if template_key(name)=='rear_diffuser' and any(template_key(k)=='rear_diffuser' for k in installed):
+            raise ValueError('同一底板切削区域已有扩散器')
+        body,items=build_part(name,shell,body,q,info,adaptive)
+        piece=trimesh.boolean.union(items,engine='manifold')
+        for key,other in installed.items():
+            if np.any(piece.bounds[0]>=other.bounds[1]) or np.any(piece.bounds[1]<=other.bounds[0]):continue
+            if trimesh.boolean.intersection([piece,other],engine='manifold').volume>1.e-9:
+                raise ValueError('与 '+key+' 实体发生干涉，请调整安装点')
+        installed[name]=piece
+        return body,piece
+    except ValueError as e:raise ValueError(name+' · '+str(e)) from e
+
 def assemble(parts):
     parts=normalize(parts);target=ASSEMBLIES/assembly_id(parts)
     if (target/'geometry.json').is_file():
@@ -138,12 +152,12 @@ def assemble(parts):
     spec=decode(src/'geometry.json')
     if sha(src/'body.stl')!=BODY:raise ValueError('原车哈希变化')
     body=trimesh.load_mesh(src/'body.stl')
-    original=body.copy() if "custom_stl" in parts else body
+    original=body.copy() if extended(parts) else body
+    installed={}
     meta={'parameters':parts,'version':VERSION,'assembly_id':target.name,'baseline':BASE,'original_body':BODY,'mounts':{}}
     for name,q in parts.items():
         loc=meta['mounts'][name]={}
-        body,items=build_part(name,original if name=="custom_stl" else body,body,q,loc,False)
-        piece=trimesh.boolean.union(items,engine='manifold')
+        body,piece=build_instance(name,original if extended(parts) else body,body,q,loc,False,installed)
         piece.export(tmp/(name+'.stl'))
         body=trimesh.boolean.union([body,piece],engine='manifold')
         if not body.is_volume or body.body_count!=1:raise ValueError('INVALID_MOUNT '+name+' 安装区未连接或未封闭，请恢复预设高度和位置')

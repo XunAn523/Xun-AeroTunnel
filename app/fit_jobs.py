@@ -61,9 +61,9 @@ def configuration_apply(vehicle_id:str,parts:dict,disabled:list[str]|None=None,r
         raise ValueError('自动定位扩散器时请设置 length_mm 和 angle_deg')
     cfg=normalize(parts)
     enabled={k:q for k,q in cfg.items() if k not in (disabled or [])}
-    if 'custom_stl' in enabled:
-        from app.custom import ensure
-        ensure(enabled['custom_stl'])
+    if imported_parts(enabled):
+        from app.custom import ensure_all
+        ensure_all(enabled)
     identity=[vehicle_id,base,cfg,sorted(set(disabled or [])),ref,preview,force_recompute]
     design_key='fit-'+digest(idempotency_key) if idempotency_key else ''
     if not enabled:

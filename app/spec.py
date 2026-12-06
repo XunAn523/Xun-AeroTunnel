@@ -9,27 +9,53 @@ ASSEMBLIES=DATA/'assemblies'
 RESULTS=ROOT/'results'
 VERSION='cayman-variant-1'
 BODY='18552cd0605ecc5d640656e7b5f3e6e6eb13aebce7d9f72217e46a3c8dbdaa07'
-TEMPLATES=json.loads((ROOT/'app/parts.json').read_text(encoding='utf8'))
+def template_key(k):
+    if not isinstance(k,str) or not re.fullmatch(r'[a-z]+_[a-z]+(?:__[a-z0-9]{1,20})?',k):return ''
+    return k.split('__',1)[0]
+
+class Registry(dict):
+    def __missing__(self,k):
+        base=template_key(k)
+        if base and base!=k and base in self:return self[base]
+        raise KeyError(k)
+
+TEMPLATES=Registry(json.loads((ROOT/'app/parts.json').read_text(encoding='utf8')))
+def instance_keys(parts):
+    if not isinstance(parts,dict) or len(parts)>32:raise ValueError('零件列表无效或超过 32 件')
+    if any(template_key(k) not in TEMPLATES for k in parts):raise ValueError('不支持的改装件或实例编号')
+    order=list(TEMPLATES)
+    return sorted(parts,key=lambda k:(order.index(template_key(k)),k))
+
+def imported_parts(parts):
+    return {k:v for k,v in parts.items() if template_key(k)=='custom_stl'}
+
+def extended(parts):
+    return bool(imported_parts(parts)) or any('__' in k for k in parts)
+
 for _key,_part in TEMPLATES.items():
     if set(_part['fields'])!=set(_part['parameters']) or not set(_part['axes'])<=_part['fields'].keys():
         raise ValueError('无效零件定义 '+_key)
 
 def instances(parts,disabled=()):
-    return [dict(id=TEMPLATES[k]['mount']+'/'+k,template=k,version=TEMPLATES[k]['version'],
+    return [dict(id=TEMPLATES[k]['mount']+'/'+k,template=template_key(k),version=TEMPLATES[k]['version'],
                  mount=TEMPLATES[k]['mount'],parameters=q,enabled=k not in disabled)
             for k,q in normalize(parts).items()]
 
 def from_instances(items):
-    parts={};off=[];ids=set();zones=set()
+    parts={};off=[];ids=set()
     for x in items:
         k=x.get('template');t=TEMPLATES.get(k)
         if not t or x.get('version')!=t['version'] or x.get('mount')!=t['mount']:
             raise ValueError('模板版本或安装区不兼容')
-        if not isinstance(x.get('id'),str) or not x['id'] or x['id'] in ids or t['mount'] in zones:
+        if not isinstance(x.get('id'),str) or not x['id'] or x['id'] in ids:
             raise ValueError('零件编号重复或安装区冲突')
         if type(x.get('enabled'))!=bool:raise ValueError('启用状态无效')
-        ids.add(x['id']);zones.add(t['mount']);parts[k]=x.get('parameters')
-        if not x['enabled']:off.append(k)
+        ids.add(x['id'])
+        key=x['id'].removeprefix(t['mount']+'/')
+        if template_key(key)!=k:key=k+'__'+digest(x['id'])[:12]
+        if key in parts:raise ValueError('零件编号重复')
+        parts[key]=x.get('parameters')
+        if not x['enabled']:off.append(key)
     return normalize(parts),off
 
 def decode(path):return json.loads(path.read_text(encoding='utf8'))
@@ -70,13 +96,12 @@ def param_patch(k,p,prior=None):
         else:p['angle_deg']=round(math.degrees(math.atan(lift/length)),4)
     return p
 def normalize(parts):
-    if not isinstance(parts,dict) or set(parts)-TEMPLATES.keys():raise ValueError('不支持的改装件')
     out={}
-    for k in TEMPLATES:
-        if k not in parts:continue
-        fields=TEMPLATES[k]['fields'];p=param_patch(k,parts[k])
+    for instance in instance_keys(parts):
+        k=template_key(instance)
+        fields=TEMPLATES[k]['fields'];p=param_patch(k,parts[instance])
         if not isinstance(p,dict) or set(p)-fields.keys():raise ValueError('不支持的参数 '+str(set(p)-fields.keys()) if isinstance(p,dict) else '参数格式错误')
-        q=out[k]={}
+        q=out[instance]={}
         for name,b in fields.items():
             v=p.get(name,b[0])
             if k=='custom_stl' and name in ('artifact_id','sha256'):
@@ -89,6 +114,7 @@ def normalize(parts):
                 if valid:v=round(float(v),4) if float(v)%1 else int(v)
             if not valid:raise ValueError(f'{name}={v} 超出当前模板范围 {b[1:] or ["true","false"]}')
             if name=='position_x_mm' and v==-1891:continue  # Original v1 station is implicit in existing manifests.
+            if k=='custom_stl' and name in ('mirror','connection','anchor_mode','anchor_mm','yaw_deg','roll_deg') and v==b[0]:continue
             q[name]=v
         if k=='custom_stl' and q['up'][1]==q['downstream'][1]:raise ValueError('向上轴和向车尾轴必须垂直')
     return out

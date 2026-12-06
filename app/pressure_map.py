@@ -25,6 +25,7 @@ def project(a,b,q):
     idx=np.flatnonzero(area>1e-12)
     tree=cKDTree(tri[idx].mean(axis=1))
     d=np.full(len(y),np.inf)
+    beyond=np.zeros(len(y),dtype=bool);misaligned=beyond.copy()
     diff=np.full(len(y),np.nan,dtype='<f4')
     # Identical meshes need no search. Match by geometry, never by vertex count alone.
     if np.array_equal(x,y) and np.array_equal(t,u):
@@ -39,7 +40,10 @@ def project(a,b,q):
             close=trimesh.triangles.closest_point(chosen,np.repeat(pts,k,axis=0)).reshape(-1,k,3)
             dist=np.linalg.norm(close-pts[:,None],axis=2)
             dist[np.einsum('ijk,ik->ij',faces[ids],m[i:i+len(pts)])<COS]=np.inf
-            ok=np.flatnonzero(dist.min(axis=1)<=MAX_M)
+            nearest_d=dist.min(axis=1)
+            misaligned[i:i+len(pts)]=~np.isfinite(nearest_d)
+            beyond[i:i+len(pts)]=np.isfinite(nearest_d)&(nearest_d>MAX_M)
+            ok=np.flatnonzero(nearest_d<=MAX_M)
             if not len(ok):continue
             nearest=dist[ok].argmin(axis=1)
             ref=idx[ids[ok,nearest]]
@@ -54,7 +58,10 @@ def project(a,b,q):
         ok=matched&mask
         total=weight[mask].sum();kept=weight[ok].sum()
         mean=float(np.average(val[ok],weights=weight[ok])) if kept else None
-        return dict(area_m2=float(total),matched_m2=float(kept),coverage=float(kept/total) if total else 0.,
+        off_angle=mask&(weight>0)&misaligned[u].any(axis=1)
+        off_dist=mask&(weight>0)&~off_angle&beyond[u].any(axis=1)
+        return dict(unmatched_m2=float(total-kept),normal_excluded_m2=float(weight[off_angle].sum()),
+                    distance_excluded_m2=float(weight[off_dist].sum()),area_m2=float(total),matched_m2=float(kept),coverage=float(kept/total) if total else 0.,
                     mean_dcp=mean,mean_dp_Pa=mean*q if kept else None,
                     mean_abs_dcp=float(np.average(abs(val[ok]),weights=weight[ok])) if kept else None)
     regions={k:stats(mask) for k,mask in [('整车',zone>=0),('前段',zone<1/3),('中段',(zone>=1/3)&(zone<2/3)),

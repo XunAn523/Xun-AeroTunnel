@@ -21,10 +21,13 @@ def validate(vid,parts,preview=False):
         checked=decode(folder/'checks.json')
         installed=decode(folder/'geometry.json')['variant']['mounts']
         extra={}
-        if preview and 'custom_stl' in parts:
+        if preview:
             import base64,trimesh
-            mesh=trimesh.load_mesh(folder/'custom_stl.stl')
-            extra['triangles']=base64.b64encode(mesh.triangles.astype('<f4').tobytes()).decode()
+            extra['pieces']={}
+            for key in parts:
+                mesh=trimesh.load_mesh(folder/(key+'.stl'))
+                extra['pieces'][key]=base64.b64encode(mesh.triangles.astype('<f4').tobytes()).decode()
+            if 'custom_stl' in parts:extra['triangles']=extra['pieces']['custom_stl']
         return dict(**extra,valid=True,mounts=installed,checks=checked['parts'],
                     body=g['stl_sha256']['body'],result_body=checked['final_body'])
 

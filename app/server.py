@@ -165,7 +165,7 @@ async def agent_tools():
 
 @app.get('/ui/{name}')
 def asset(name:str):
-    if name not in ('engineering.js','engineering.css','custom.js','center.js','fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
+    if name not in ('review.js','garage.js','review.css','engineering.js','engineering.css','custom.js','center.js','fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
     f=ROOT/'viewer'/('build' if name in ('app.js','preview.js') else '')/name
     return FileResponse(f)
 @app.get('/api/pressure')
@@ -178,13 +178,20 @@ def pressure(reference:str,candidate:str):
 def scene(tag:str):return JSONResponse(packed(tag))
 @app.get('/assembly/{aid}/{name}')
 def stl(aid:str,name:str):
-    if not re.fullmatch('asm-[a-f0-9]{16}',aid) or name not in ['body.stl','fl.stl','fr.stl','rl.stl','rr.stl','geometry.json','wall.json','checks.json',*[k+'.stl' for k in TEMPLATES]]:raise HTTPException(404)
+    if not re.fullmatch('asm-[a-f0-9]{16}',aid) or (not (name.endswith('.stl') and template_key(name[:-4]) in TEMPLATES) and name not in ['body.stl','fl.stl','fr.stl','rl.stl','rr.stl','geometry.json','wall.json','checks.json',*[k+'.stl' for k in TEMPLATES]]):raise HTTPException(404)
     f=ASSEMBLIES/aid/name
     if PG:
         try:f=objects.cache(f)
         except ValueError:raise HTTPException(404)
     if not f.is_file():raise HTTPException(404)
     return FileResponse(f)
+@app.get('/engineering-file/{aid}')
+def engineering_file(aid:str):
+    from urllib.parse import quote
+    if not PG:raise HTTPException(404)
+    _,name,kind,_=objects.info(aid)
+    if kind!='engineering_report':raise HTTPException(404)
+    return Response(objects.read(aid),media_type='application/octet-stream',headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(name)})
 @app.get('/artifact/{tag}/{name}')
 def artifact(tag:str,name:str):
     try:artifact_get(name,tag)
@@ -234,6 +241,13 @@ def ack(data:dict):
         data['url']='/capture/'+cid+'.png'
         if PG:data['artifact_id']=objects.register(target/(cid+'.png'),'capture')
     return put('ack',cid,data)
+@app.post('/api/review-capture')
+def review_capture(data:dict):
+    from app.projects import capture
+    if not PG:raise HTTPException(404)
+    try:return capture(data.get('image'))
+    except ValueError as exc:return JSONResponse({'error':str(exc)},422)
+
 @app.post('/api/part-upload')
 async def upload_part(request:Request,name:str):
     from app.custom import register

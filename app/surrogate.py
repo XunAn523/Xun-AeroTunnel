@@ -17,7 +17,7 @@ def eligible(i,signature):
             and bool(i.get('evidence')) and all(math.isfinite(i['label'][k]) and i['label'][k]==q['stats'][k]['mean'] for k in Y+DIM))
 
 def features(parts,tick):
-    if 'custom_stl' in parts:raise ValueError('代理模型不支持自定义 STL')
+    if any(k.startswith('custom_stl') or '__' in k for k in parts):raise ValueError('代理模型不支持自定义 STL')
     vals={'kmh':tick/10}
     for p,v in normalize(parts).items():
         for k,field in TEMPLATES[p]['fields'].items():

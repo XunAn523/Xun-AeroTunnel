@@ -2,7 +2,7 @@
 import json,tempfile,threading
 from pathlib import Path
 from app.store import DATA,put,run_py,get,pack
-from app.spec import sha,publish,normalize
+from app.spec import sha,publish,normalize,extended,imported_parts
 
 def inspect(raw):
     if not 40<=len(raw)<=12*1024**2:raise ValueError('STL 大小不符，最多 12 MiB')
@@ -31,12 +31,15 @@ def ensure(q):
         dest.parent.mkdir(exist_ok=True,parents=True)
         publish(dest,objects.read(aid))
 
+def ensure_all(parts):
+    for q in imported_parts(parts).values():ensure(q)
+
 _lock=threading.Lock()
 def preview(vehicle_id,parts):
     from app.vehicles import lookup,restore
     lookup(vehicle_id)
     enabled=normalize(parts)
-    if 'custom_stl' not in enabled:raise ValueError('请选择一个 STL')
+    if not enabled:raise ValueError('请选择零件')
     with _lock:
         if vehicle_id!='cayman-987-2':restore(vehicle_id)
         return json.loads(run_py('app.refit',payload=pack(dict(vehicle_id=vehicle_id,parts=enabled,preview=True))).strip().splitlines()[-1])

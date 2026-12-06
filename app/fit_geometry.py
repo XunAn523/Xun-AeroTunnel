@@ -91,13 +91,13 @@ def fit(src,target,vid,base,parts):
     meta=dict(assembly_id=target.name,parameters=parts,version=FIT_VERSION,baseline=base,vehicle_id=vid,original_body=h,mounts={})
     with tempfile.TemporaryDirectory(dir=ASSEMBLIES) as temp:
         out=Path(temp)/'geometry';out.mkdir()
+        installed={}
         for k,q in parts.items():
             info=meta['mounts'][k]={}
-            body,items=build_part(k,shell,body,q,info,True)
-            piece=trimesh.boolean.union(items,engine='manifold')
+            body,piece=build_instance(k,shell,body,q,info,True,installed)
             piece.export(out/(k+'.stl'))
             body=trimesh.boolean.union([body,piece],engine='manifold')
-            if k=='rear_diffuser' and body.is_volume and body.body_count>1:
+            if template_key(k)=='rear_diffuser' and body.is_volume and body.body_count>1:
                 shells=body.split(only_watertight=False)
                 exterior=[s for s in shells if s.volume>0]
                 if len(exterior)==1 and all(s.is_watertight for s in shells):

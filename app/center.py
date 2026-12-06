@@ -39,7 +39,8 @@ def waiting(c,lock=False):
 def head(c,lock=False):
     return next(((jid,j) for jid,j in waiting(c,lock) if not blocked(j,c)),None)
 
-def snapshot():
+def snapshot(offset=0,limit=100,detail_id='*'):
+    if offset<0 or not 1<=limit<=500:raise ValueError('页范围错误')
     from app.schedule import monitor
     from app.tools import job_list
     jobs=job_list()['items']
@@ -47,16 +48,18 @@ def snapshot():
     phases=defaultdict(list)
     with sql() as c:
         names=dict(c.execute('select id,name from vehicle'))
+        identity=dict(c.execute('''select j.id,case when j.vehicle_id is not null and r.vehicle_id is not null and j.vehicle_id<>r.vehicle_id then 'conflict' else coalesce(j.vehicle_id,r.vehicle_id) end from job j left join run r on j.run_id=r.id where j.kind in ('mesh','solve')'''))
         reasons={jid:blocked(j,c) for jid,j in waiting(c)}
         order={key:i+1 for i,key in enumerate(k for k,v in reasons.items() if not v)}
         for jid,stage,t in c.execute("""select target_id,payload->>'stage',min(case when payload->>'stage' in ('queued','checking') then extract(epoch from created_at)::float8
           else coalesce((payload->>'updated')::float8,extract(epoch from created_at)::float8) end)
-          from event where kind='job' and target_id=any(%s::text[]) group by 1,2 order by 3""",([j['job_id'] for j in jobs],)):
+          from event where kind='job' and target_id=any(%s::text[]) and (%s='*' or target_id=%s or payload->>'stage'='checking') group by 1,2 order by 3""",([j['job_id'] for j in jobs],detail_id,detail_id)):
             if stage:phases[jid].append((stage,t))
     history=defaultdict(list)
     rows=[];now=time.time()
     for job in jobs:
-        jid=job['job_id'];stage=job['stage'];vid=job.get('vehicle_id') or 'cayman-987-2'
+        jid=job['job_id'];stage=job['stage'];vid=job.get('vehicle_id') or identity.get(jid) or 'unknown'
+        if identity.get(jid) and vid!=identity[jid]:vid='conflict'
         reason=reasons.get(jid,'')
         state=('paused' if '暂停' in reason else 'blocked' if reason else 'queued') if stage=='queued' else (
             'running' if stage not in END else 'done' if stage in ('completed','mesh_ready') else 'cancelled' if stage=='cancelled' else 'failed')
@@ -65,18 +68,20 @@ def snapshot():
         times=[(s,t) for s,t in phases[jid] if start-2<=t<=last+2]
         actual=next((t for s,t in times if s not in END and s!='queued'),None)
         duration=max(0,round(last-actual)) if actual else None
-        key=(vid,job.get('mode'),job.get('backend','cpu'))
-        if state=='done' and duration:history[key].append(duration)
+        route='cached' if job.get('cached') else 'reuse' if job.get('mesh_source') else 'fresh'
+        key=(vid,job.get('mode'),route,job.get('backend','cpu'))
+        if state=='done' and duration and route!='cached':history[key].append(duration)
         timeline=[dict(stage=s,label=labels.get(s,s),seconds=max(0,round((times[i+1][1] if i+1<len(times) else last)-t))) for i,(s,t) in enumerate(times) if s not in END]
         rows.append(dict(job_id=jid,vehicle_id=vid,vehicle=names.get(vid,vid),state=state,label=labels.get(stage,stage),
-            position=order.get(jid),reason=reason,elapsed_s=duration,age_s=max(0,round(last-start)),timeline=timeline,
+            mesh_route=route,position=order.get(jid),reason=reason,elapsed_s=duration,age_s=max(0,round(last-start)),timeline=timeline if detail_id in ('*',jid) else [],
             key=key,stage=stage,backend=key[-1],name=job.get('name'),run_id=job.get('run_id'),study_id=job.get('study_id'),
             priority=job.get('priority',0),queue_hold=job.get('queue_hold',False),step=job.get('step',0)))
     rows.sort(key=lambda r:(['running','queued','blocked','paused','failed','done','cancelled'].index(r['state']),r['position'] or 0))
     for r in rows:
         past=history[r.pop('key')]
         r['history_count']=len(past)
-        r['estimate_s']=round(statistics.median(past)) if past and r['state'] in ('queued','running') else None
+        r['estimate_range_s']=[min(past),max(past)] if len(past)>=2 else None
+        r['estimate_s']=round(statistics.median(past)) if len(past)>=2 and r['state'] in ('queued','running') else None
     # Estimates describe execution time, not a deadline. Do not project past an unknown duration.
     ahead=0
     for r in rows:
@@ -86,4 +91,4 @@ def snapshot():
         spent=r['elapsed_s'] or 0
         ahead=ahead+val-spent if ahead is not None and val and val>spent else None
     hardware.pop('comparison',None)
-    return dict(items=rows,counts=dict(Counter(r['state'] for r in rows)),hardware=hardware)
+    return dict(items=rows[offset:offset+limit],total=len(rows),offset=offset,counts=dict(Counter(r['state'] for r in rows)),hardware=hardware)

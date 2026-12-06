@@ -117,7 +117,8 @@ def compare(a,b):
             cached=c.execute('select values_json from comparison where reference_id=%s and candidate_id=%s and calc_version=%s',(a,b,VERSION)).fetchone()
         if cached:
             for tag in set([a,b]):publication.metrics(tag)
-            return cached[0]
+            from app.diagnostics import enrich
+            return enrich(cached[0])
         publication.require_evidence([a,b])
     fleet=imported(a) or imported(b)
     proofs=[verify(k) for k in dict.fromkeys([a,b] if fleet else [BASE,a,b])]
@@ -148,6 +149,9 @@ def compare(a,b):
     obj['small_changes']=[k for k in ('down_N','front_down_N','rear_down_N','drag_N') if abs(delta[k])>0 and abs(delta[k])<=max(abs(m['stats']['lift_N' if k=='down_N' else k][f]) for m in (ma,mb) for f in ('sd','drift'))]
     if obj['small_changes']:
         obj['explanation']+='、'.join(FIELDS[k].split(' /')[0] for k in obj['small_changes'])+'的变化未超出至少一组的末段标准差或漂移，不宜判定改善。'
+    if PG and os.getenv('AERO_SCIENCE')!='1':
+        from app.diagnostics import enrich
+        obj=enrich(obj)
     folder=DATA/'comparisons'/obj['comparison_id'];folder.mkdir(parents=True,exist_ok=True)
     encode(folder/'compare.json',obj)
     from io import StringIO

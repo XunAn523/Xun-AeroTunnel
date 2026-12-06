@@ -22,7 +22,7 @@ def directory(vehicle_ids=None, run_ids=None):
               and r.id in (select id from case_catalog)
               and (%s::text[] is null or r.vehicle_id=any(%s::text[]))
               and (%s::text[] is null or r.id=any(%s::text[]))
-            group by r.id,v.name,j.id having count(*)=100
+            group by r.id,v.name,j.id having count(*)=100 and count(distinct l.step)=100
             order by r.id<>%s,r.verified_at desc,r.id""",
             (vehicle_ids,vehicle_ids,run_ids,run_ids,BASE)).fetchall()
     result=[]
@@ -45,7 +45,8 @@ def directory(vehicle_ids=None, run_ids=None):
             backend=backend or 'cpu',backend_hash=backend_hash,manifest=manifest,
             quality=quality,warning=quality=='QUALITY_WARNING',values=val,down_N=val['down_N'],
             engineering_release=False))
-    return result
+    from app.diagnostics import attach
+    return attach(result)
 
 def incompatibility(a,b):
     for key in ('speed_kmh','yaw_deg','density_kg_m3','step_window','solver','backend','backend_hash'):
@@ -71,7 +72,11 @@ def compare(run_ids):
         b=by_id[tag]
         reason=incompatibility(a,b)
         if reason and (a['vehicle_id']==b['vehicle_id'] or a['speed_kmh']!=b['speed_kmh']):raise ValueError(reason)
-        rows.append(dict(b,reason=reason,delta=None if reason else delta(a,b),comparison='side_by_side' if reason else 'same_vehicle' if a['vehicle_id']==b['vehicle_id'] else 'cross_vehicle'))
+        from app.diagnostics import assess
+        review=assess(a,b)
+        rows.append(dict(b,reason=review['reason'],diagnostic=review,delta=review['delta'],
+                         descriptive_delta=delta(a,b) if not reason and a['vehicle_id']!=b['vehicle_id'] else None,
+                         comparison='side_by_side' if reason or (review['reason'] and a['vehicle_id']==b['vehicle_id']) else 'same_vehicle' if a['vehicle_id']==b['vehicle_id'] else 'cross_vehicle'))
     require_evidence(run_ids)
     return dict(rows=rows,reference=a['run_id'],speed_mps=a['speed_mps'],yaw_deg=a['yaw_deg'],
                 step_window=a['step_window'],engineering_release=False)
@@ -107,11 +112,13 @@ def matrix(vehicle_ids=None,speeds_kmh=None,schemes=None,references=None,pins=No
             points=[]
             for t in ticks:
                 a=point(vid,ref,t);b=point(vid,key,t)
-                reason='缺少算例' if not b else '缺少同速参照' if not a else incompatibility(a,b)
+                from app.diagnostics import assess
+                diag=assess(a,b) if a and b else None
+                reason='缺少算例' if not b else '缺少同速参照' if not a else diag['reason']
                 missing+=int(not b)
                 points.append(dict(speed_kmh=t/10,run=b,reference_id=a and a['run_id'],
                     alternatives=[r['run_id'] for r in spots[vid,key,t]],reason=reason,
-                    delta=None if reason else delta(a,b)))
+                    diagnostic=diag if a!=b else None,delta=None if reason else delta(a,b)))
             series.append(dict(vehicle_id=vid,vehicle=names[vid],**choices[vid][key],reference=ref,points=points))
     plan=None
     if preview_budget:

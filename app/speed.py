@@ -20,7 +20,7 @@ def ticks(speeds):
 def recipe_file_hash(f):
     h=sha(ROOT/f)
     # Adding the custom STL display label changed only the HTML title.
-    if f=='tools/stock_report.py' and h=='98835acb394573694374ac48450fab7a66039e01cbcfd65ed9431d9bf2f06b36':
+    if f=='tools/stock_report.py' and h=='eaade7c903523595620c5658367de0a6edda896d7c27f26b7700e0d11f8902f4':
         return '70a3617a4f5638928ee255eb53b8445c7abeddb4f36b56ab65d7883d1ec40e2f'
     return h
 
@@ -64,9 +64,9 @@ def plan(vehicle_id,speeds_kmh,parts,disabled,reference,submit=False,idempotency
     cfg=normalize(parts)
     if set(disabled)-cfg.keys():raise ValueError('未知停用件')
     active={k:v for k,v in cfg.items() if k not in disabled}
-    if submit and 'custom_stl' in active:
-        from app.custom import ensure
-        ensure(active['custom_stl'])
+    if submit and imported_parts(active):
+        from app.custom import ensure_all
+        ensure_all(active)
     name,g=car_spec(vehicle_id)
     if requested=='auto':
         from app.schedule import choose
@@ -159,16 +159,19 @@ def detail(sid):
                 tag=j['run_id'] if j else p['run_id']
                 p.update(run_id=tag,**point_values(c,tag))
                 if abs(p['speed_mps']*36-p['kmh10'])>1e-6:raise ValueError('速度不匹配')
+        from app.fleet import directory
+        from app.diagnostics import assess
+        ready=[p['run_id'] for p in study['points'] if p.get('values')]
+        catalog={r['run_id']:r for r in directory(run_ids=ready)} if ready else {}
         pairs=[]
         for speed in study['speeds_kmh']:
             at={p['index']:p for p in study['points'] if p['kmh10']==round(speed*10)}
             a,b=at[study['reference_index']],at[study['candidate_index']]
-            delta=note=None
-            if a is not b and a.get('values') and b.get('values'):
-                delta={k:b['values'][k]-a['values'][k] for k in a['values']}
-                note=(f"前轴下压力 {delta['front_down_N']:+.2f} N，后轴 {delta['rear_down_N']:+.2f} N，"
-                      f"整车 {delta['down_N']:+.2f} N，阻力 {delta['drag_N']:+.2f} N。")
-            pairs.append(dict(speed_kmh=speed,reference=a.get('run_id'),candidate=b.get('run_id'),delta=delta,note=note))
+            review=None
+            if a is not b and a.get('run_id') in catalog and b.get('run_id') in catalog and a.get('values') and b.get('values'):
+                review=assess(catalog[a['run_id']],catalog[b['run_id']])
+            pairs.append(dict(speed_kmh=speed,reference=a.get('run_id'),candidate=b.get('run_id'),diagnostic=review,
+                              delta=review and review['delta'],note=review and review['conclusion']))
         study['pairs']=pairs
         return study
 

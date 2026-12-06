@@ -82,7 +82,7 @@ def create(vehicles=None,kind='rear_wing',count=4,seed=86,speeds=None,include_hi
             entries[key]=dict(sample=key,vehicle_id=vid,name=names[vid],body=bodies[vid],parts=p,kmh10=t,
                 source=src,asset=asset,original=original,stage='pending',tag=uid('q6'))
         for src,vid,aid,v,m in rows:
-            if include_history and 'custom_stl' not in m.get('variant',{}).get('parameters',{}):add(vid,normalize(m.get('variant',{}).get('parameters',{})),round(v*36),src,aid,audit(m))
+            if include_history and not extended(m.get('variant',{}).get('parameters',{})):add(vid,normalize(m.get('variant',{}).get('parameters',{})),round(v*36),src,aid,audit(m))
         for t in ticks:
             for p in [{},normalize(WING),*samples]:
                 for vid in vehicles:add(vid,p,t)
