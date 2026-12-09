@@ -191,6 +191,11 @@ def export(data,fmt):
                     x=[m['label'],*([f'{n:+.3f}' for n in m['halves']] or ['—','—']),m['judgement'],' / '.join('通过' if b else '警告' for b in m['loads_pass'])]
                     lines.append('<tr>'+''.join('<td>'+esc(y)+'</td>' for y in x)+'</tr>')
                 lines.append('</table>')
+                if any('trend' in m for m in r['diagnostic']['metrics'].values()):
+                    lines.append('<p>末 50 / 100 / 200 步差值（N）</p>')
+                    for m in r['diagnostic']['metrics'].values():
+                        w=m.get('trend',{})
+                        lines.append('<p>'+esc(m['label']+'　'+' / '.join(f'{v:+.3f}' for v in w.get('deltas',[]))+'　'+w.get('verdict',''))+'</p>')
             pair=pairs.get(str(r['reference'])+'|'+str(r['candidate']))
             if pair:
                 lines.append('<p>用户固定视图 · 左 A / 右 B　'+esc(pair.get('label'))+'</p>')

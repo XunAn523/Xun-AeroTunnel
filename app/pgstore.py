@@ -44,7 +44,7 @@ def put(kind,key,d,c=None,stamp=None,quiet=False):
         values(%s,%s,%s,%s,%s,%s,%s,(select id from run where id=%s),%s,(select id from comparison where id=%s),%s,%s,%s,to_timestamp(%s),to_timestamp(%s))
         on conflict(id) do update set stage=excluded.stage,state=excluded.state,payload=excluded.payload,run_id=excluded.run_id,comparison_id=excluded.comparison_id,
         step=excluded.step,cancel_requested=excluded.cancel_requested,updated_at=excluded.updated_at""",
-        (key,d['mode'],d.get('speed_key') or digest([aid or d.get('vehicle_id'),d['mode'],d['compare_to'],PROFILE,VERSION]),stage,state,d['revision_id'],aid,tag,d['compare_to'],d.get('comparison_id'),J(d),d['step'],bool(d.get('cancel')),d['created'],d['updated']))
+        (key,d['mode'],d.get('device_key') or d.get('speed_key') or digest([aid or d.get('vehicle_id'),d['mode'],d['compare_to'],PROFILE,VERSION]),stage,state,d['revision_id'],aid,tag,d['compare_to'],d.get('comparison_id'),J(d),d['step'],bool(d.get('cancel')),d['created'],d['updated']))
         if d.get('vehicle_id'):
             c.execute("update job set vehicle_id=%s where id=%s",(d['vehicle_id'],key))
             if state in ('completed','failed','cancelled','interrupted'):

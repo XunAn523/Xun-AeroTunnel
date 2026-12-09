@@ -15,6 +15,9 @@ def ready_mesh(j):
     return None
 class Cancelled(Exception):pass
 def run_job(j):
+    if PG and j.get('device_key'):
+        from app.device import execute
+        return execute(j)
     if PG and j.get('speed_key'):
         from app.speed import run_point
         return run_point(j)

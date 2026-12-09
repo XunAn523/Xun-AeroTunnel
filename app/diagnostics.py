@@ -1,8 +1,9 @@
 """Read-only comparison contract shared by the workbench, agent and engineering reviews."""
 from app.store import sql
 from math import isfinite
+from app import convergence
 
-RULE='review-1'
+RULE='review-2'
 METRICS={'front_down_N':('前轴下压力','Cl(f)'), 'rear_down_N':('后轴下压力','Cl(r)'),
          'down_N':('整车下压力','Cl'),'drag_N':('风阻','Cd')}
 CHECKS=('cells','checkMesh_fv','checkMesh_allGeometry','residual_pass','loads_pass','median_residuals','peak_nonorthogonality_deg','peak_skewness')
@@ -24,6 +25,9 @@ def attach(rows):
             values=dict(zip(METRICS,(front,rear,down,drag)))
             if n==nsteps==50 and all(x is not None and isfinite(x) for x in values.values()):
                 by[tag]['windows'].append(values)
+        history=convergence.series(c,by)
+        for tag,r in by.items():
+            r['stability']=convergence.evaluate(history[tag],r.get('wheelbase_m'))
     return rows
 
 def reason(a,b):
@@ -48,12 +52,16 @@ def assess(a,b):
         passed=[(r['checks'].get('loads_pass') or {}).get(test) is True for r in (a,b)]
         parts=[w[k]-v[k] for v,w in zip(a['windows'],b['windows'])] if complete else []
         direction='缺少完整步段' if not complete else '该段未分出方向' if 0 in parts else '方向不稳定' if parts[0]*parts[1]<0 else '两段同向'
-        if direction!='两段同向':
+        if direction!='两段同向' and direction!=convergence.compare(a,b,k)['verdict']:
             notes.append(label+' '+direction+('（'+ ' / '.join(f'{v:+.2f}' for v in parts)+' N）' if parts else ''))
         if not all(passed):notes.append(label+'稳定性未通过（'+ '、'.join(x for x,p in zip('AB',passed) if not p)+'）')
         out['metrics'][k]=dict(label=label,delta=d[k],halves=parts,judgement=direction,loads_pass=passed,
             means=[[seg[k] for seg in r['windows']] for r in (a,b)] if complete else [[],[]],
             absolute=[r['values'][k] for r in (a,b)])
+        trend=convergence.compare(a,b,k)
+        out['metrics'][k]['trend']=trend
+        if trend['verdict']!='窗口同向':
+            notes.append(label+' '+trend['verdict']+'（末 50/100/200 步 '+ ' / '.join(f'{n:+.3f}' for n in trend['deltas'])+' N）')
         summary.append(f'{label} {d[k]:+.2f} N')
     for k,axle in [('front_down_N','前轴'),('rear_down_N','后轴')]:
         if b['values'][k]<0:summary.append(f"B {axle}净升力 {-b['values'][k]:.2f} N")

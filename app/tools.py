@@ -176,6 +176,31 @@ def dataset_get()->dict:
     return status()
 
 if PG:
+    @op('只读逐项收敛回放。指定正式算例，读取末50/100/200步载荷、漂移与力矩')
+    def diagnostics_replay(run_id:str)->dict:
+        from app.convergence import replay
+        return replay(run_id)
+
+    @op('检查原车风道与抽吸装置。params 支持 position_pct、length_mm、width_mm、gap_mm、fan_pa、jet_pa、speed_kmh、efficiency、resolution、exhaust（both/left/right）、curtains（all/lateral/ends/front/rear）、state。只预览')
+    def device_preflight(vehicle_id:str,params:dict|None=None)->dict:
+        from app.device import preflight
+        return preflight(vehicle_id,params or {})
+
+    @op('只读风机试验预检、历史 A–E 工况、可比差值、缺失工况。不会提交任务')
+    def study_budget(vehicle_id:str,params:dict|None=None)->dict:
+        from app.device import budget
+        return budget(vehicle_id,params or {})
+
+    @op('确认后提交单次独立主动气动试验。params.state 为 stock 原车、off 停机、extract 抽吸、curtain 气幕、both 联动。只使用原车几何，禁止自动批量提交')
+    def device_submit(vehicle_id:str,params:dict,expected_group:str='',idempotency_key:str='')->dict:
+        from app.device import submit
+        return submit(vehicle_id,params,idempotency_key,expected_group)
+
+    @op('读取主动风道试验进度、每台风机流量与反力、能耗及同条件对照')
+    def device_result(job_id:str)->dict:
+        from app.device import result
+        return result(job_id)
+
     @op('只读工程复盘。selection 可传 vehicle_ids、schemes、speeds_kmh、references、pins。mode 为 stock、fixed 或 previous。example=true 选原车、尾翼和尾翼加风刃')
     def study_review(selection:dict|None=None)->dict:
         from app.projects import review
@@ -367,6 +392,9 @@ def study_control(study_id:str,action:Literal['pause','resume','cancel','retry']
 def job_retry(job_id:str,idempotency_key:str='')->dict:
     j=job_get(job_id)
     if j['stage'] not in ('failed','interrupted','cancelled'):raise ValueError('JOB_NOT_RETRYABLE')
+    if j.get('device_key'):
+        from app.device import submit
+        return submit(j['vehicle_id'],j['device'],idempotency_key,j['device_group'])
     if j.get('speed_key'):
         from app.speed import retry
         return retry(job_id,idempotency_key)

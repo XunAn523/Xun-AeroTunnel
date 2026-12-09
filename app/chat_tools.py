@@ -5,13 +5,13 @@ from app.store import BASE, get, pack, digest, now, sql, event, normalize
 from app import codex_runtime
 
 # New operations do not automatically acquire agent execution rights.
-READ=set("""study_review project_snapshot_list project_snapshot_get assembly_validate assembly_kit_list comparison_diagnostics custom_part_list engineering_report engineering_cases pressure_compare task_center assembly_transfer vehicle_calibrate training_plan fleet_matrix training_get surrogate_predict compute_get dataset_get project_get baseline_get case_list case_verify profile_get template_list template_get
+READ=set("""diagnostics_replay device_preflight study_budget device_result study_review project_snapshot_list project_snapshot_get assembly_validate assembly_kit_list comparison_diagnostics custom_part_list engineering_report engineering_cases pressure_compare task_center assembly_transfer vehicle_calibrate training_plan fleet_matrix training_get surrogate_predict compute_get dataset_get project_get baseline_get case_list case_verify profile_get template_list template_get
 design_get design_list geometry_export job_get job_list job_log job_progress
 study_plan study_get study_list result_get result_quality load_series surface_probe station_get streamlines_get
 comparison_get comparison_explain report_export artifact_list artifact_get help_get plan_preview knowledge_list
 knowledge_get citation_get knowledge_search vehicle_get vehicle_list vehicle_compare view_get""".split())
 VIEW=set('view_compare_pressure view_set_mode view_set_camera view_set_layers view_set_station view_set_layout'.split())
-CONFIRM=set("""project_snapshot_save project_snapshot_archive project_report assembly_kit_save custom_part_import training_submit training_control design_create design_restore part_add part_update part_remove part_set_enabled assembly_preview
+CONFIRM=set("""device_submit project_snapshot_save project_snapshot_archive project_report assembly_kit_save custom_part_import training_submit training_control design_create design_restore part_add part_update part_remove part_set_enabled assembly_preview
 job_control assembly_check run_submit job_cancel job_retry study_control study_submit comparison_create
 knowledge_import knowledge_reindex knowledge_retire vehicle_import vehicle_solve vehicle_batch configuration_apply
 view_set_case view_capture""".split())
@@ -172,6 +172,16 @@ def evidence(name,out):
     return d
 
 def summary(name,out):
+    if name=='diagnostics_replay':
+        return out['name']+' · '+('，'.join(out['issues']) or '窗口未触发试验阈值')+'。原质量状态 '+out['quality']+'，仅供趋势筛选。'
+    if name in ('device_preflight','study_budget'):
+        return out['name']+' · '+('风道装配预检通过，离地 '+str(round(out['gap_m']*1000))+' mm' if out['valid'] else ' / '.join(out['issues']))+('。尚缺 '+str(len(out['missing']))+' 个对照状态' if 'missing' in out else '')+'。未提交求解。'
+    if name=='device_submit':return '独立风机试验 '+out['job_id']+' · '+out['stage']
+    if name=='device_result':
+        j=out['job'];r=out['results'].get(j['device']['state'])
+        if not r:return j['name']+' · '+j['stage']
+        v=r['values']
+        return f"{j['name']} 前轴 {v['front_down_N']:+.2f} N，后轴 {v['rear_down_N']:+.2f} N，风阻 {v['drag_N']:.2f} N。仅为独立试验。"+'，'.join(r['warnings'])
     if name in ('study_review','project_snapshot_get'):
         return f"已有 {out['available']} 格，缺少 {out['missing']} 格，可比较 {out['comparable']} 组。未提交计算。"+'\n'+'\n'.join(r['vehicle']+' · '+str(r['speed_kmh'])+' km/h · '+r['scheme']+'　'+r['diagnostic']['conclusion'] for r in out['rows'] if r['diagnostic'])[:2200]
     if name=='project_snapshot_save':return '已保存工程项目 '+out['name']+' · v'+str(out['version'])+' · '+out['project_id']
@@ -206,7 +216,7 @@ def summary(name,out):
     if name=='study_control':return f"已处理批次 {out['study_id']}，变更计数 {out['changes']}。"
     if name=='job_log':return f"{out.get('stage') or '日志'}\n"+out.get('text','')[-2200:]
     if name in ('job_get','job_progress'):
-        return '任务 '+out['job_id']+' · '+out.get('label',out['stage'])+' · '+str(out.get('step',0))+'/1000'
+        return '任务 '+out['job_id']+' · '+out.get('label',out['stage'])+' · '+str(out.get('step',0))+'/'+str(out.get('steps') or out.get('total_steps') or 1000)
     if out.get('stage')=='preview':return '装配预览已生成，未启动求解。'
     if out.get('conclusion'):return out['conclusion']
     if out.get('job_id'):return '任务 '+out['job_id']+' · '+out.get('stage','已接收')

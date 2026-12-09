@@ -163,7 +163,7 @@ def vehicle_solve(vehicle_id:str,idempotency_key:str='',force_recompute:bool=Fal
     def start(c):
         if stopping(c):raise ValueError('SERVICE_STOPPING')
         c.execute("select id from vehicle where id=%s for update",(vehicle_id,))
-        row=c.execute("""select payload from job where vehicle_id=%s and assembly_id is null and not (payload ? 'speed_key') and state in ('queued','leased','running')""",(vehicle_id,)).fetchone()
+        row=c.execute("""select payload from job where vehicle_id=%s and assembly_id is null and not (payload ? 'speed_key') and not (payload ? 'device_key') and state in ('queued','leased','running')""",(vehicle_id,)).fetchone()
         if row:return chain(c,dict(row[0],deduplicated=True))
         row=c.execute("""select r.id from run r join vehicle_load l on l.id=r.id where r.vehicle_id=%s
                           and r.assembly_id is null order by r.verified_at desc limit 1""",(vehicle_id,)).fetchone()
