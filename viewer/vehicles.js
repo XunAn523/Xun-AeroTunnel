@@ -458,6 +458,7 @@ function fieldControl(k,f,b,values,enabled,v,update){
 }
 function editConfiguration(v){
  const root=$('parts');
+ if(root.querySelector('.devPane'))showLiveEdit(null);
  root.classList.add('assemblyEditor');
  const keys=[...Object.keys(templates),...Object.keys(draft).filter(k=>k.includes('__'))],vid=v.vehicle_id;
  const included=k=>k in draft&&!disabledParts.has(k);

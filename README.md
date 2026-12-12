@@ -1,5 +1,9 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[P16–P18 使用与验证](docs/v2/p16-p18-implementation.md)　[GR86 风道试验对照](http://127.0.0.1:18762/?run=flow-gr86-001&tab=parts&device=1&proof=proof-bbca08ee16fa52)　[Cayman S 风道装配](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=parts&device=1)
+
+在「任务中心 → 收敛」回放多窗口载荷，在「改装装配 → 风道」预检车底净空与气幕覆盖。主动装置采用独立稳态试验，当前停机与联动对照仍有收敛警告，只供趋势筛选，未写入正式算例库或训练集。
+
 [双车三方案复盘](http://127.0.0.1:18762/?tab=projects)　[P13–P15 使用与验证](docs/v2/p13-p15-implementation.md)
 
 [仿真任务中心](http://127.0.0.1:18762/?tab=jobs)　[双视图与工程报告](http://127.0.0.1:18762/?tab=engineering)　[导入自定义 STL](http://127.0.0.1:18762/?tab=parts)　[P10–P12 操作与验证](docs/v2/p10-p12.md)

@@ -74,6 +74,7 @@ const centerUI=(()=>{
      line.querySelector('.jobPhase').firstChild.textContent=t.reason||('#'+t.position+(t.priority?' 优先':' 排队'));
      if(!j.cancel)line.append(action(t.queue_hold?'继续':'暂停',()=>change(j,t.queue_hold?'resume':'hold')),action(t.priority?'普通':'优先',()=>change(j,t.priority?'normal':'promote')))
    }
+   if(j.stage==='completed'&&j.run_id&&!j.device_key)line.append(action('收敛',()=>devices.replay(j.run_id),'tcStability'));
    if(opened!==j.job_id)return;
    const sub=node('div',null,'tcDetail');
    const info=[t.vehicle,({cached:'命中结果',reuse:'复用网格',fresh:'独立建网'})[t.mesh_route],j.job_id,j.study_id,j.base_point&&'初始基线 '+j.base_point,j.mesh_source&&'网格 '+j.mesh_source,new Date(j.created*1000).toLocaleString(),t.elapsed_s!=null?'执行 '+time(t.elapsed_s):'总历时 '+time(t.age_s),t.estimate_s?'同车同后端执行中位数 '+time(t.estimate_s)+'（'+t.history_count+' 项，范围 '+t.estimate_range_s.map(time).join(' ～ ')+'）':''];

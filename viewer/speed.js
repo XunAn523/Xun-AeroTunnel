@@ -28,13 +28,13 @@ const speedUI=(()=>{
  }
  function phrase(p){
     if(!p)return '';
-    const count=p.stage==='solving'?p.step+'/1000':p.index+'/'+p.total;
+    const count=p.stage==='solving'?p.step+'/'+(p.steps||1000):p.index+'/'+p.total;
     return p.label+' '+count
  }
  function mark(j){
    const p=live?.job_id===j.job_id&&live.stage===j.stage?live:null;
    const b=action(p?phrase(p):j.speed_paused&&j.stage==='queued'?'已暂停':jobLabel(j),()=>logs(j),'jobPhase');
-   if(j.stage==='solving')b.append(bar(p?.step??j.step,1000));
+   if(j.stage==='solving')b.append(bar(p?.step??j.step,j.total_steps||1000));
    else if(!end(j))b.append(bar(p?Math.max(0,p.index-1):0,p?.total||1));
    b.title='点击查看阶段与日志';return b
  }
@@ -43,9 +43,9 @@ const speedUI=(()=>{
     const title=job?(job.name||job.job_id)+' · 点击查看日志':scene?'当前速度点的质量检查':'试算检查';
     button.title=title;button.setAttribute('aria-label',title);button.classList.toggle('running',!!job);
     const text=job?p?phrase(p):jobLabel(job):!storageOK?'原件服务不可用':'工程试算';
-    txt('topState',text);$('topState').dataset.compact=job?.stage==='solving'?job.step+'/1000':p?p.index+'/'+p.total:text;
+    txt('topState',text);$('topState').dataset.compact=job?.stage==='solving'?job.step+'/'+(job.total_steps||1000):p?p.index+'/'+p.total:text;
     if(job)button.disabled=false;
-    const n=job?.stage==='solving'?(p?.step??job.step)/1000:p?Math.max(0,p.index-1)/p.total:0;
+    const n=job?.stage==='solving'?(p?.step??job.step)/(job.total_steps||1000):p?Math.max(0,p.index-1)/p.total:0;
     button.style.setProperty('--done',n*100+'%');
     const t=q('[data-tab=jobs]');
     t.style.setProperty('--done',n*100+'%');t.classList.toggle('running',!!job);
@@ -58,7 +58,7 @@ const speedUI=(()=>{
     const progress=await tool('job_progress',{job_id:j.job_id});
     if(j.job_id!==liveJob()?.job_id)return;
     live=progress;status();
-    for(const box of all('.jobMessage[data-job="'+j.job_id+'"]')){const label=box.querySelector('.jobHeading span');if(label)label.textContent=phrase(progress);const strip=box.querySelector('.progress');if(strip){strip.classList.remove('pending');strip.firstChild.style.width=100*(j.stage==='solving'?progress.step/1000:Math.max(0,progress.index-1)/progress.total)+'%'}}const b=$('jobs').querySelector('[data-job="'+j.job_id+'"] .jobPhase');
+    for(const box of all('.jobMessage[data-job="'+j.job_id+'"]')){const label=box.querySelector('.jobHeading span');if(label)label.textContent=phrase(progress);const strip=box.querySelector('.progress');if(strip){strip.classList.remove('pending');strip.firstChild.style.width=100*(j.stage==='solving'?progress.step/(progress.steps||1000):Math.max(0,progress.index-1)/progress.total)+'%'}}const b=$('jobs').querySelector('[data-job="'+j.job_id+'"] .jobPhase');
     if(b)b.replaceWith(mark(j))
  }
  function change(j){
@@ -89,7 +89,8 @@ const speedUI=(()=>{
    for(const j of shown){
      const line=add(node('div',null,'listline'),mark(j),node('span',j.name||(j.cached?'已归档':j.mode==='mesh'?'仅建网':'整车试算'),'jobName'),node('span',j.run_id||j.job_id,'mono minor'),node('div',null,'space'));
      line.dataset.job=j.job_id;
-     if(j.speed_key)line.append(action('曲线',()=>openStudy(j)));
+     if(j.device_key){if(j.stage==='completed')line.append(action('试验结果',()=>devices.report(j.job_id)))}
+     else if(j.speed_key)line.append(action('曲线',()=>openStudy(j)));
      else if(j.stage==='completed')line.append(action('查看',async()=>{ref=j.compare_to||j.baseline||(modern?stockTag(j.run_id):BASE);await caseSelect(j.run_id)}));
      if(j.assembly_id&&!end(j)&&j.revision_id)line.append(action('预览装配',async()=>{ref=j.compare_to||BASE;await selectRevision(j.revision_id,true);await startChat(j.baseline||BASE,j.revision_id);selectTab('parts')}));
      if(j.stage==='mesh_ready')line.append(action('查看网格',async()=>{current=await tool('design_get',{revision_id:j.revision_id});draft=structuredClone(current.parts);disabledParts=new Set(current.disabled);await startChat(BASE,j.revision_id);await display(j.job_id);selectTab('parts')}));
@@ -142,6 +143,10 @@ const speedUI=(()=>{
      const detail=[p.hint,p.cells?p.cells.toLocaleString()+' 单元':'',p.residual_p?'p 残差 '+p.residual_p:''].filter(Boolean);
      const n=p.elapsed_s,clock=Math.floor(n/60)+'m '+n%60+'s';
      const summary=add(node('div',null,'jobFacts'),node('b',phrase(p)),node('span',detail.join('　')),node('span',clock,'mono'),node('code',l.stage||'等待日志'));
+     if(p.stability){
+        const st=p.stability,b=action(st.complete?'窗口诊断 · '+st.issues.length+' 提示':st.issues.join(' '),()=>devices.live(st),'tcMore');
+        summary.append(b)
+     }
      const flow=node('div',null,'jobSteps');
      for(const [i,s] of p.phases.entries()){
         const key=(targets[s.stage]||[s.stage]).find(k=>l.stages.includes(k))||(i<p.index&&l.stages.includes('timeline')?'timeline':'');
@@ -149,7 +154,7 @@ const speedUI=(()=>{
         b.disabled=!key;b.className=i+1===p.index?'current':i+1<p.index?'done':'';
         b.title=key||'此阶段没有独立的日志文件';flow.append(b)
      }
-     line.append(summary,flow,bar(p.stage==='solving'?p.step:Math.max(0,p.index-Number(!['completed','mesh_ready'].includes(p.stage))),p.stage==='solving'?1000:p.total))
+     line.append(summary,flow,bar(p.stage==='solving'?p.step:Math.max(0,p.index-Number(!['completed','mesh_ready'].includes(p.stage))),p.stage==='solving'?(p.steps||1000):p.total))
    }
    $('nextLog').disabled=l.cursor>=l.size;pre.dataset.offset=l.cursor;
    pre.textContent=l.text||'等待程序输出…';pre.scrollTop=cursor<0?pre.scrollHeight:0

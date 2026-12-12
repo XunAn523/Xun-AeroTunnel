@@ -21,7 +21,7 @@ async function post(url,body){
 }
 const tool=(key,p={})=>post('/api/tool/'+key,p);
 const loadResult=async id=>info[id]||=await tool('result_get',{run_id:id});
-const jobLabel=j=>states[j.stage]+(j.stage==='solving'?' '+j.step+'/1000':'');
+const jobLabel=j=>states[j.stage]+(j.stage==='solving'?' '+j.step+'/'+(j.total_steps||1000):'');
 function modal(title,...els){txt('modalTitle',title);$('contents').replaceChildren(...els);if(!$('modal').open)$('modal').showModal()}
 $('exit').onclick=()=>$('modal').close();
 function showError(e){modal('操作未完成',node('p',e.message||String(e)))}
@@ -588,7 +588,7 @@ $('prompt').onsubmit=async e=>{
     // A run link sets the initial view. A reload after sending should reopen the saved thread.
     const url=new URL(location.href);
     if(modern&&url.searchParams.has('run')){
-      for(const k of ['run','reference','split'])url.searchParams.delete(k);
+      for(const k of ['run','reference','split','device','proof'])url.searchParams.delete(k);
       window.history.replaceState(window.history.state,'',url);
     }
     const chat=$('chat');if(!conversation.messages.length)chat.replaceChildren();chat.append(node('p',message,'userText'),node('div','正在保存…','notice'));chat.scrollTop=chat.scrollHeight;
@@ -671,6 +671,7 @@ const paths={
  surface:'M3 6l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',mesh:'M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18',camera:'M2 6h6l2-3h5l2 3h5v14H2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',full:'M3 9V3h6 M15 3h6v6 M3 15v6h6 M15 21h6v-6',spin:'M3 8a10 10 0 0 1 17 1M15 9h5V4 M21 16A10 10 0 0 1 4 15 M9 15H4v5'};
 for(let b of all('[data-icon]'))b.insertAdjacentHTML('afterbegin','<svg class="ico" viewBox="0 0 24 24"><path d="'+paths[b.dataset.icon]+'"/></svg>');
 async function updateJob(j){
+ if(j.device_key){await refresh();if(tab==='jobs')renderJobs();return}
  if(j.speed_key){speedUI.change(j);return}
  const chained=!j.assembly_id&&stockPlans.has(j.vehicle_id);
  const relevant=j.vehicle_id?(j.assembly_id?(j.assembly_id===active||j.revision_id===current?.revision_id):carFor(active)?.vehicle_id===j.vehicle_id&&!current):j.revision_id===current?.revision_id||j.assembly_id===current?.assembly_id&&conversation?.jobs.at(-1)===j.job_id;
@@ -720,6 +721,12 @@ async function init(){
  else if(saved){try{await openChat(saved)}catch{await caseSelect(BASE)}}else await caseSelect(BASE);
  q('[data-tab=engineering]').hidden=!modern;
  const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
+ if(initial==='parts'&&modern){
+    const params=new URLSearchParams(location.search);
+    if(params.get('device')==='1')$('deviceOpen')?.click();
+    const proof=params.get('proof');
+    if(/^proof-[0-9a-f]{14}$/.test(proof||''))devices.report(proof).catch(showError)
+ }
  if(initial==='projects'&&modern){
    const p=new URLSearchParams(location.search);await selectTab('fleetLab');
    await reviewUI.launch(p.get('project')?{project_id:p.get('project'),version:Number(p.get('version'))||0}:undefined)

@@ -17,6 +17,7 @@ const reviewUI=(()=>{
    const t=table(['载荷 / N','901–950','951–1000','末 100 步','方向','稳定性 A / B'],Object.values(d.metrics).map(x=>[
     x.label,sign(x.halves[0]),sign(x.halves[1]),sign(x.delta),node('span',x.judgement,x.judgement!=='两段同向'?'warn':''),x.loads_pass.map(v=>v?'通过':'警告').join(' / ')]));
    root.append(t,node('p','Δ = B − A，正下压力向下。迭代分段用于检查方向，不能代替独立试验。','minor'));
+   if(Object.values(d.metrics).some(x=>x.trend))root.append(devices.windowTable(d));
    if(full)root.prepend(node('p',d.conclusion));evidence(d,root);return root
  }
  function evidence(d,root){
@@ -28,6 +29,7 @@ const reviewUI=(()=>{
       const a=s.checks||{},flag=v=>v==null?'未知':v?'通过':'未通过';
       const box=node('div',null,'revRow');
       box.append(node('b',(i?'B　':'A　')+s.run_id),node('span','网格 '+flag(a.checkMesh_fv)+'　扩展几何 '+flag(a.checkMesh_allGeometry)+'　残差 '+flag(a.residual_pass)));
+      box.append(action('收敛回放',()=>devices.replay(s.run_id)));
       for(const id of s.job_ids||[]){
          const j=jobs.find(j=>j.job_id===id);
          if(j)box.append(action('日志 '+id.slice(-6),()=>{$('modal').close();return logs(j)}))
