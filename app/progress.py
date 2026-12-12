@@ -122,7 +122,7 @@ def snapshot(j,files=None):
         text=read(files[name],n=24576)[0]
         if name in ('log.simpleFoam','solving'):
             steps=re.findall(r'^Time = (\d+)',text,re.M)
-            if steps:step=max(step,int(steps[-1]))
+            if steps:step=max(step,240*max(0,(j.get('ride_pass') or 1)-1)+int(steps[-1]))
             residuals=re.findall(r'Solving for p, Initial residual = ([^,\n]+)',text)
             if residuals:residual=residuals[-1]
         if stage in MESH:

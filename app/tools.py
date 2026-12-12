@@ -176,6 +176,11 @@ def dataset_get()->dict:
     return status()
 
 if PG:
+    @op('按历史 run_id 和前后整轴刚度 N/mm 只读回放静态挠度，不求解新流场')
+    def suspension_replay(run_id:str,front_rate:float,rear_rate:float)->dict:
+        from app.ride import replay
+        return replay(run_id,front_rate,rear_rate)
+
     @op('列出当前车型可比较的历史装配、独立证据及联合批次')
     def performance_options(vehicle_id:str)->dict:
         from app.performance import options
@@ -183,21 +188,21 @@ if PG:
 
     @op('只读性能曲线。parts 为被动件字典，device 为空走常规风洞，或传含 state 的风道参数。ref_state=stock 与原车对比，off 与同装配停机对比。区分实算和估算')
     def performance_curve(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,
-                          reference:str='',device:dict|None=None,ref_state:str='stock',estimate:bool=True,proof_id:str='')->dict:
+                          reference:str='',device:dict|None=None,ref_state:str='stock',estimate:bool=True,proof_id:str='',conditions:dict|None=None)->dict:
         from app.performance import curve
-        return curve(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,estimate,proof_id)
+        return curve(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,estimate,proof_id,conditions)
 
-    @op('统一多车速 CFD 预检，返回 plan_id 和新算、缓存及共享任务数。联合工况使用 CPU，零偏航 0–200 km/h。普通工况 20–240 km/h')
+    @op('统一多车速 CFD 预检，返回 plan_id 和新算、缓存及共享任务数。姿态 CPU 工况传 conditions.candidate 和可选 reference。height_mm 车高变化、pitch_deg 抬头正、yaw_deg 或 crosswind_ms、mode=fixed/table/elastic。front_mm/rear_mm 正为压缩，table 为 speed_kmh/front_mm/rear_mm 数组，弹性用 front_rate/rear_rate 整轴 N/mm。风道 0–200，普通 20–240 km/h')
     def performance_plan(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',
-                         device:dict|None=None,ref_state:str='stock',backend:str='cpu')->dict:
+                         device:dict|None=None,ref_state:str='stock',backend:str='cpu',conditions:dict|None=None)->dict:
         from app.performance import plan
-        return plan(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,backend)
+        return plan(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,backend,conditions=conditions)
 
     @op('用户确认后仅提交列出的 CFD 车速，plan_id 来自 performance_plan。联合工况与训练集隔离')
     def performance_submit(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',
-                           device:dict|None=None,ref_state:str='stock',backend:str='cpu',plan_id:str='',idempotency_key:str='')->dict:
+                           device:dict|None=None,ref_state:str='stock',backend:str='cpu',plan_id:str='',idempotency_key:str='',conditions:dict|None=None)->dict:
         from app.performance import plan
-        return plan(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,backend,True,idempotency_key,plan_id)
+        return plan(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,backend,True,idempotency_key,plan_id,conditions)
 
     @op('按联合试验 batch_id 查询多速度工况、任务 ID 和实时进度')
     def performance_batch(batch_id:str)->dict:

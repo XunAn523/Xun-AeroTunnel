@@ -2,6 +2,7 @@
 from pathlib import Path
 import numpy as np
 import math
+from app import ride
 
 def heights(body,x,y,hits=None):
     """Vertical intersections with the registered binary STL, conservative column envelope."""
@@ -78,6 +79,8 @@ def layout(g,body,p):
     depth=min(.126,floor-gap-.002)
     if depth<.054:warnings.append('底板至喷口净高不足 54 mm，请减小离地间隙或更改安装区')
     if np.isfinite(low).all() and low.max()-floor>.12:warnings.append('局部底板高度差超过 120 mm，需自定义支架')
+    if p.get('road_only'):
+        warnings=[];gap=min(.05,g['body_bounds_m'][0][2]*.36);depth=.09
     return dict(center_x_m=x0,reference_m=[0,0,0],floor_min_m=floor,gap_m=gap,depth_m=depth,
         extent_m=[[x0-a,-b,gap],[x0+a,b,gap+max(0.,depth)]],floor_probes=low.size,
         issues=warnings,valid=not warnings,axles_m=axles,
@@ -91,7 +94,7 @@ def extend(start,stop,step,near,far,dist):
     seq.append(stop)
     return seq
 
-def grid(g,body,p,plan):
+def grid(g,body,p,plan,st=None):
     (x1,y1,z1),(x2,y2,z2)=plan['extent_m']
     (bx,by,bz),(ex,ey,ez)=g['body_bounds_m']
     L=ex-bx
@@ -114,6 +117,8 @@ def grid(g,body,p,plan):
     cells=(layered_body(layers,(len(x),len(y),len(z)),Z) if layers is not None else
            np.where((K>=lo[:,:,None])&(K<=hi[:,:,None]),1,0).astype('i1'))
     patches=['fluid','body','fl','fr','rl','rr','housing']
+    if st:
+        I,K=ride.transform(I,J,K,st)
     for n,key in enumerate(patches[2:6],2):
         w=g['wheels'][key];cx,cy,cz=w['center_m']
         cells[((I-cx)**2+(K-cz)**2<=w['radius_m']**2)&(abs(J-cy)<=w['width_m']/2)]=n
@@ -163,7 +168,7 @@ def grid(g,body,p,plan):
 def header(name,typ):
     return 'FoamFile\n{\nversion 2.0;\nformat ascii;\nclass '+typ+';\nobject '+name+';\n}\n'
 
-def write_mesh(folder,axes,cells,patches,fans):
+def write_mesh(folder,axes,cells,patches,fans,st=None):
     root=folder/'constant/polyMesh';root.mkdir(parents=True,exist_ok=True)
     shape=np.array(cells.shape)
     points=np.indices(shape+1,dtype=np.int32).reshape(3,-1)
@@ -206,6 +211,8 @@ def write_mesh(folder,axes,cells,patches,fans):
             pos=np.array(np.nonzero(edge>=0))
             if not rev:pos[axis]+=shape[axis]
             key=(('outlet','inlet'),('far','far'),('far','ground'))[axis][int(rev)]
+            if st and st['crosswind_ms'] and axis==1:
+                key='sideLeft' if rev else 'sideRight'
             blocks.setdefault(key,[]).append((edge[edge>=0],corners(pos,rev)))
     t=np.vstack(internal);t=t[np.lexsort((t[:,1],t[:,0]))]
     owners=[t[:,0]];faces=[t[:,2:]];off=len(t)
@@ -220,6 +227,8 @@ def write_mesh(folder,axes,cells,patches,fans):
     faceids=np.vstack(faces)
     used=np.zeros(points.shape[1],bool);used[faceids]=True
     xyz=np.column_stack([ax[ids[used]] for ax,ids in zip(axes,points)])
+    if st:
+        xyz[:,0],xyz[:,2]=ride.transform(*xyz.T,st)
     for file,typ,array,fmt in [('points','vectorField',xyz,'(%.10g %.10g %.10g)'),
              ('faces','faceList',(used.cumsum()-1)[faceids],'4(%d %d %d %d)'),
              ('owner','labelList',np.concatenate(owners),'%d'),('neighbour','labelList',t[:,1],'%d')]:
@@ -229,7 +238,7 @@ def write_mesh(folder,axes,cells,patches,fans):
             f.write(')\n')
     return areas,list(blocks)
 
-def dictionaries(folder,p,g,areas,names,steps):
+def dictionaries(folder,p,g,areas,names,steps,st=None):
     v=p['speed_kmh']/3.6
     def emit(name,s,cls='dictionary'):
         f=folder/name;f.parent.mkdir(parents=True,exist_ok=True)
@@ -260,9 +269,11 @@ relaxationFactors { fields { p 0.24; } equations { ".*" 0.55; } }''')
                   or zone=='rear' and key=='aft')
         a['pa']=(p['fan_pa'] if key=='extractor' else p['jet_pa']) if active else 0.
     xyz=lambda a:'('+' '.join(str(float(x)) for x in a)+')'
-    k=max(.003,1.5*(.01*v)**2)
+    lat=st['crosswind_ms'] if st else 0.
+    out_side='sideRight' if lat>0 else 'sideLeft'
+    k=max(.003,1.5*(.01*math.hypot(v,lat))**2)
     for field,dim,init,wall in [
-        ('U','0 1 -1',xyz([v,0,0]),'noSlip'),('p','0 2 -2','0','zeroGradient'),
+        ('U','0 1 -1',xyz([v,lat,0]),'noSlip'),('p','0 2 -2','0','zeroGradient'),
         ('k','0 2 -2',str(k),'kqRWallFunction'),('omega','0 0 -1',str(math.sqrt(k)/.0274),'omegaWallFunction'),
         ('nut','0 2 -1','0','nutkWallFunction')]:
         s=f'dimensions [{dim} 0 0 0 0];\ninternalField uniform {init};\nboundaryField\n{{\n'
@@ -273,9 +284,9 @@ relaxationFactors { fields { p 0.24; } equations { ".*" 0.55; } }''')
                 if field=='p':
                     a=areas[name[:-1]];typ='fan'
                     opts=f'patchType cyclic; mode volumeFlowRate; jump uniform 0; jumpTable constant {a["pa"]/1.2:.12g};'
-            elif name in ('inlet','outlet','far'):
+            elif name in ('inlet','outlet','far','sideLeft','sideRight'):
                 if field=='nut':typ='calculated'
-                elif not v or name=='outlet':
+                elif not v or name in ('outlet',out_side):
                     typ='fixedValue' if field=='p' else 'pressureInletOutletVelocity' if field=='U' else 'inletOutlet'
                     if typ=='inletOutlet':opts='inletValue uniform '+init+';'
                 elif name=='far':typ='slip'
@@ -283,7 +294,7 @@ relaxationFactors { fields { p 0.24; } equations { ".*" 0.55; } }''')
             elif field=='U':
                 value='value uniform (0 0 0);'
                 if name=='ground':
-                    typ='fixedValue';value='value uniform '+init+';'
+                    typ='fixedValue';value='value uniform '+xyz([v,0,0])+';'
                 elif name in g['wheels']:
                     w=g['wheels'][name];typ='rotatingWallVelocity'
                     opts='origin '+xyz(w['center_m'])+f'; axis (0 -1 0); omega {v/w["center_m"][2]};'
@@ -297,20 +308,30 @@ functions
  loads {{ type forces; libs (forces); patches ({walls}); rho rhoInf; rhoInf 1.2;
    CofR (0 0 0); writeControl timeStep; writeInterval 1; log false; }}
 '''
-    for key in [n+'0' for n in areas]+['inlet','outlet','far']:
+    for key in [n+'0' for n in areas]+['inlet','outlet','far']+(['sideLeft','sideRight'] if lat else []):
         s+=f''' flux_{key} {{ type surfaceFieldValue; libs (fieldFunctionObjects); regionType patch; name {key};
           writeFields false; fields (phi); operation sum; writeControl timeStep; writeInterval 1; log false; }}
 '''
     emit('system/controlDict',s+'}')
 
-def build(folder,p,g,body,steps=240):
+def build(folder,p,g,body,steps=240,extra=(0.,0.)):
     plan=layout(g,body,p)
     if not plan['valid']:raise ValueError(' / '.join(plan['issues']))
-    axes,cells,patches,fans,boxes=grid(g,body,p,plan)
+    st=None
+    if p.get('ride'):
+        st=ride.pose(p['ride'],p['speed_kmh'],g['wheelbase_m'],extra)
+        ride.inspect(g,ride.probes(g,body),plan,st,not p.get('road_only'))
+    axes,cells,patches,fans,boxes=grid(g,body,p,plan,st)
     probe=probe_slice(axes,cells,plan,p)
-    areas,names=write_mesh(folder,axes,cells,patches,fans)
-    dictionaries(folder,p,g,areas,names,steps)
-    return dict(plan=plan,boxes=boxes,fans=areas,probe=probe,cell_count=int((cells==0).sum()),steps=steps)
+    if st:
+        x,y,_=plan['extent_m'][0]
+        i=int(np.searchsorted(axes[0],x));j=int(np.searchsorted(axes[1],y))
+        xx,yy=[(a[1:]+a[:-1])*.5 for a in axes[:2]]
+        heights=ride.transform(xx[i:i+36*p['resolution'],None],yy[None,j:j+32*p['resolution']],probe['z_m'],st)[1]
+        probe['z_range_m']=[float(heights.min()),float(heights.max())]
+    areas,names=write_mesh(folder,axes,cells,patches,fans,st)
+    dictionaries(folder,p,g,areas,names,steps,st)
+    return dict(plan=plan,boxes=boxes,fans=areas,probe=probe,pose=st,cell_count=int((cells==0).sum()),steps=steps)
 
 def probe_slice(axes,cells,plan,p):
     r=p['resolution'];x,y,_=plan['extent_m'][0]

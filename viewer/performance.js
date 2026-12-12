@@ -2,6 +2,8 @@
 const performanceUI=(()=>{
  const cols=[['down_N','整车下压力','N'],['front_down_N','前轴下压力','N'],['rear_down_N','后轴下压力','N'],
    ['drag_N','风阻','N'],['balance_pct','前轴空力占比','%'],['drag_W','阻力功率','kW']];
+ const lateral=[['side_N','侧向力','N'],['drag_wind_N','沿来流阻力','N'],['yaw_Nm','偏航力矩','N·m'],['roll_Nm','侧倾力矩','N·m']];
+ const posture=[['front_mm','前轴压缩','mm'],['rear_mm','后轴压缩','mm'],['pitch_deg','合成俯仰','°'],['yaw_deg','来流偏航','°'],['height_mm','车高变化','mm'],['q_Pa','动压','Pa']];
  const labels={stock:'无风道',off:'停机',extract:'主抽吸',curtain:'气幕',both:'联动'};
  const hasDevice=v=>v?.device!=null;
  const exact=p=>p.kind==='cfd'||p.kind==='proof';
@@ -17,14 +19,15 @@ const performanceUI=(()=>{
    if(v.length>60)throw Error('每批最多 60 个车速');return v
  }
  function exportRows(data){
-   const fields=[...cols.map(c=>c[0]),'pitch_Nm','fluid_W','electric_W'];
-   const rows=[['vehicle','kmh','role','scheme','source','anchor_kmh','ids','warning','config_group','reason',...fields]];
+   const fields=[...cols.map(c=>c[0]),'pitch_Nm','fluid_W','electric_W',...lateral.map(c=>c[0])];
+   const poseFields=[...posture.map(c=>c[0]),'min_body_mm','min_duct_mm','crosswind_ms','wind_ms','front_delta_mm','rear_delta_mm'];
+   const rows=[['vehicle','kmh','role','scheme','source','anchor_kmh','ids','warning','config_group','reason',...fields,'pose_source',...poseFields]];
    for(const r of data.rows){
      for(const [i,k] of ['a','b'].entries()){
        const p=r[k];
-       rows.push([data.vehicle_id,r.speed_kmh,k.toUpperCase(),data.labels[i],p.label,p.anchors.join('|'),p.source_ids.join('|'),p.warning,p.group,r.reason,...fields.map(f=>p.values?.[f])])
+       rows.push([data.vehicle_id,r.speed_kmh,k.toUpperCase(),data.labels[i],p.label,p.anchors.join('|'),p.source_ids.join('|'),p.warning,p.group,p.limit||r.reason,...fields.map(f=>p.values?.[f]),p.pose?(p.values?'CFD':'input'):'',...poseFields.map(f=>p.pose?.[f])])
      }
-     if(r.delta)rows.push([data.vehicle_id,r.speed_kmh,'B-A','差值',r.a.label+' / '+r.b.label,'','',r.a.warning||r.b.warning,'','',...fields.map(f=>r.delta[f])])
+     if(r.delta)rows.push([data.vehicle_id,r.speed_kmh,'B-A','差值',r.a.label+' / '+r.b.label,'','',r.a.warning||r.b.warning,'','',...fields.map(f=>r.delta[f]),'',...poseFields.map(f=>r.a.pose?.[f]!=null&&r.b.pose?.[f]!=null?r.b.pose[f]-r.a.pose[f]:null)])
    }
    const quote=x=>'"'+String(x??'').replaceAll('"','""')+'"';
    const link=node('a');link.download='performance-'+data.vehicle_id+'.csv';
@@ -39,7 +42,8 @@ const performanceUI=(()=>{
      Object.entries(attr).forEach(([k,v])=>e.setAttribute(k,v));if(t!=null)e.textContent=t;return e
    };
    const g=svg('svg',{viewBox:'0 0 308 102',role:'img','aria-label':title});
-   const value=p=>p?.values?.[key];
+   const isPose=posture.some(c=>key===c[0]);
+   const value=p=>isPose?p?.pose?.[key]:p?.values?.[key];
    const ts=rows.flatMap(r=>[value(r.a),value(r.b)]).filter(Number.isFinite);
    if(!ts.length){
      board.append(node('div',key==='balance_pct'&&rows.some(r=>r.b.values)?'存在升力或总下压力过小':'缺少可用工况','pfEmpty'));
@@ -59,7 +63,7 @@ const performanceUI=(()=>{
         const p=r[k],v=value(p);
         if(v==null){prev=null;continue}
         const s=x(r.speed_kmh)+','+y(v);
-        const continuous=prev&&p.group===prev.p.group&&(p.kind!=='square'||prev.p.kind!=='square'||p.source_ids[0]===prev.p.source_ids[0]);
+        const continuous=prev&&(isPose||p.group===prev.p.group)&&(p.kind!=='square'||prev.p.kind!=='square'||p.source_ids[0]===prev.p.source_ids[0]);
         segments+=(continuous?'L':'M')+s;
         prev={p,s}
      }
@@ -111,6 +115,7 @@ const performanceUI=(()=>{
    }),query,action('任务中心',()=>selectTab('jobs')));
    const jump=action('风道设置',()=>{selectTab('parts');$('deviceOpen')?.click()});
    const detail=node('div',null,'pfTable');
+   const ride=rideUI.create(meta,opts.ride,()=>{updateControls();load()});
    const enlarge=action('展开曲线',()=>expand(!page.classList.contains('pfWide')));enlarge.id='pfExpand';
    function expand(on){
       page.classList.toggle('pfWide',on);enlarge.textContent=on?'返回三维':'展开曲线';
@@ -121,25 +126,27 @@ const performanceUI=(()=>{
    form.hidden=true;
    page.onkeydown=e=>{if(e.key==='Escape'&&page.classList.contains('pfWide'))expand(false)};
    const sidebar=add(node('div',null,'pfScrub'),vbox,node('b','km/h'),speed,open);
-   head.append(action('‹ 车速批次',()=>speedUI.init()),node('b',meta.name+' · 性能工作台'),enlarge,modeMenu,fusion,save,showSetup);
+   head.append(action('‹ 车速批次',()=>speedUI.init()),node('b',meta.name+' · 性能工作台'),enlarge,ride.btn,modeMenu,fusion,save,showSetup);
    tools.append(node('b','A'),refMenu,against,node('b','B'),planMenu,phase,jump);
-   page.replaceChildren(head,tools,form,sampleInfo,sidebar,readout,summary,charts,hint,history,detail);
+   page.replaceChildren(head,tools,form,sidebar,ride.box,sampleInfo,readout,summary,hint,history,charts,detail);
    let data=null,seq=0,painters=[],speedNow=state.speed_kmh||108,saved=null,proof=null,cfg=null;
    modeMenu.value=opts.proof&&meta.proofs.some(x=>x.id===opts.proof)?opts.proof:opts.device?'active':'road';
    if(!opts.device&&allRuns.some(([id])=>id===active)&&!fit.length)planMenu.value=active;
    phase.value=state.state||'both';against.value=opts.device&&phase.value!=='off'&&phase.value!=='stock'?'off':'stock';
-   const max=()=>modeMenu.value==='road'?240:200;
+   const max=()=>modeMenu.value==='road'||saved&&!saved.config.device?240:200;
    function config(){
      if(proof)return {vehicle_id:vid,parts:{},proof_id:proof.id};
      if(saved){const {backend,speeds_kmh,...c}=saved.config;return c}
      const kit=meta.runs.find(r=>r.id===planMenu.value),custom=planMenu.value==='draft',joint=modeMenu.value==='active';
-     const dev={...state,state:phase.value};delete dev.layered;delete dev.parts;
-     return {vehicle_id:vid,parts:custom?copyDraft:kit?.parts||{},disabled:custom?off:[],device:joint?dev:null,
+     const dev={...state,state:phase.value};delete dev.layered;delete dev.parts;delete dev.road_only;delete dev.ride;
+     return {vehicle_id:vid,parts:custom?copyDraft:kit?.parts||{},disabled:custom?off:[],device:joint?dev:null,conditions:ride.read(),
        reference:joint&&against.value!=='stock'?'':refMenu.value,ref_state:joint?against.value:'stock'}
    }
    function updateControls(){
      proof=meta.proofs.find(p=>p.id===modeMenu.value);saved=meta.batches.find(b=>b.batch_id===modeMenu.value);
      const frozen=!!(proof||saved),joint=modeMenu.value==='active';
+     ride.freeze(frozen,saved?.config.conditions);
+     fusion.hidden=(!frozen&&ride.btn.getAttribute('aria-pressed')==='true')||!!saved?.config.conditions;
      tools.hidden=showSetup.hidden=frozen;form.hidden=frozen||showSetup.getAttribute('aria-expanded')!=='true';
      refMenu.disabled=joint&&against.value!=='stock';
      phase.hidden=against.hidden=jump.hidden=!joint;
@@ -172,11 +179,12 @@ const performanceUI=(()=>{
      const r=data.rows.reduce((a,b)=>Math.abs(wanted-a.speed_kmh)<=Math.abs(wanted-b.speed_kmh)?a:b);
      speedNow=r.speed_kmh;vbox.value=speedNow;speed.value=Math.round(speedNow);
      for(const draw of painters)draw(r);
+     ride.show(r,data);
      speed.setAttribute('aria-valuetext',speedNow+' km/h');
      const field=(p,k)=>fmt(p.values?.[k],k);
-     const pair=hasDevice(cfg)||proof||data.labels[0]!==data.labels[1]||JSON.stringify(data.parts[0])!==JSON.stringify(data.parts[1]);
+     const pair=!!cfg.conditions||hasDevice(cfg)||proof||data.labels[0]!==data.labels[1]||JSON.stringify(data.parts[0])!==JSON.stringify(data.parts[1]);
      readout.replaceChildren();
-     for(const [k,label,unit] of cols){
+     for(const [k,label,unit] of data.conditions&&r.b.values?[...cols,...lateral]:cols){
        const delta=r.delta?.[k],note=pair?'A '+field(r.a,k)+'　Δ '+fmt(delta,k,true):'';
        readout.append(add(node('div'),node('span',label+' '+unit),node('b',field(r.b,k)),node('small',note)))
      }
@@ -187,12 +195,15 @@ const performanceUI=(()=>{
        (r.b.values?.balance_pct==null&&r.b.values?'　存在升力或下压力不足 1 N，占比留空。':'')+
        (r.a.warning||r.b.warning?'　仅供趋势分析。':'');
      const info=[];
+     if(data.conditions?.reference)info.push('A/B 工况独立，差值反映设置的综合影响');
      if(r.b.values?.down_N<0)info.push('整车净升力 '+fmt(-r.b.values.down_N,'down_N')+' N');
      if(r.b.values?.front_down_N<0)info.push('前轴仍有升力');
      if(r.b.values?.rear_down_N<0)info.push('后轴仍有升力');
-     if(r.b.values&&data.configs)info.push('流体 '+fmt(r.b.values.fluid_W,'fluid_W')+' kW · 电功率 '+fmt(r.b.values.electric_W,'electric_W')+' kW');
+     if(r.b.values&&data.configs&&!data.configs[1].road_only)info.push('流体 '+fmt(r.b.values.fluid_W,'fluid_W')+' kW · 电功率 '+fmt(r.b.values.electric_W,'electric_W')+' kW');
      if(r.delta&&pair)info.push('B − A · 前轴 '+fmt(r.delta.front_down_N,'front_down_N',true)+' N · 后轴 '+fmt(r.delta.rear_down_N,'rear_down_N',true)+' N · 风阻 '+fmt(r.delta.drag_N,'drag_N',true)+' N');
-     if(!r.b.values)info.push('此车速无可用结果。请查看已知实算点或单独预检 CFD。');
+     if(data.conditions&&!r.a.values&&!r.b.values){readout.replaceChildren();summary.textContent=''}
+     if(!r.b.values)info.push(data.conditions?'当前为姿态预览。气动力留空，未使用零姿态结果代替。':'此车速无可用结果。请查看已知实算点或单独预检 CFD。');
+     if(r.a.limit||r.b.limit)info.push(r.a.limit||r.b.limit);
      hint.textContent=info.join('　');
      if(speedUI.scene()&&!r.b.source_ids.includes(speedUI.scene().ids.at(-1)))speedUI.resetView()
    }
@@ -200,7 +211,11 @@ const performanceUI=(()=>{
      const ticket=++seq;
      speedUI.resetView();
      data=null;open.disabled=save.disabled=query.disabled=true;
-     cfg=config();
+     ride.clear();detail.replaceChildren();
+     try{cfg=config()}catch(e){
+        for(const part of [readout,sampleInfo,hint,charts])part.replaceChildren();
+        summary.textContent=e.message;return
+     }
      const targets=Array.from({length:max()+1},(_,i)=>i);
      targets.push(Math.min(max(),wanted),...saved?.config.speeds_kmh||[]);
      charts.replaceChildren();summary.textContent='读取同配置 CFD 数据…';readout.replaceChildren();hint.replaceChildren();sampleInfo.replaceChildren();
@@ -212,22 +227,27 @@ const performanceUI=(()=>{
           d.rows.push(...extra.rows);d.rows.sort((x,y)=>x.speed_kmh-y.speed_kmh)
        }
        if(!valid()||ticket!==seq)return;
-       data=d;open.disabled=save.disabled=false;
+       data=d;ride.commit();open.disabled=save.disabled=false;
        sampleInfo.append(node('b','A　'+d.labels[0],'pfa'),node('b','B　'+d.labels[1],'pfb'));
        const sources=add(node('span'),node('span',' ● 实算  '));
        const known=[...new Set(d.available.flat())].sort((a,b)=>a-b);
        for(const v of known)sources.append(action(v,()=>seek(v)));
        if(!known.length)sources.append('暂无');
-       sampleInfo.append(sources,node('span','虚线为估算 · 横轴 km/h · 下压力向下为正'));
-       if(d.configs){
+       sampleInfo.append(sources,node('span',d.conditions?'虚线为输入姿态 · 载荷仅显示实算 · 正侧向力向右':'虚线为估算 · 横轴 km/h · 下压力向下为正'));
+       if(d.configs&&!d.configs[1].road_only){
           const p=d.configs[1];
           sampleInfo.append(node('span',p.length_mm+' × '+p.width_mm+' mm · 离地 '+p.gap_mm+' mm · '+p.fan_pa+' / '+p.jet_pa+' Pa · '+(proof?'独立验证 · 未收敛':'联合试验 · 禁止跨区间外推')));
        }
        if(d.rows.some(r=>r.a.warning&&exact(r.a)||r.b.warning&&exact(r.b)))sampleInfo.append(node('span','存在收敛或网格警告','warn'));
-       const measures=d.configs?[...cols,['fluid_W','风机流体功率','kW'],['electric_W','风机电功率','kW']]:cols;
+       const measures=d.conditions?[...posture]:[];
+       if(!d.conditions||known.length){
+          measures.push(...cols);
+          if(d.conditions)measures.push(...lateral);
+          if(d.configs&&!d.configs[1].road_only)measures.push(['fluid_W','风机流体功率','kW'],['electric_W','风机电功率','kW'])
+       }
        painters=measures.map(c=>drawChart(c,d,charts,locate));
        locate(wanted);
-       const desc=node('p','估算只更新下方数值。上方保留当前算例，点「查看实算」切换对应压力场或风道记录。前轴占比的差值单位为百分点。','minor');
+       const desc=node('p',d.conditions?'姿态与风况仅改变预览数据。压力场与常规风洞分开保存。未达行程平衡的载荷只可在试验结果中查看。':'估算只更新下方数值。上方保留当前算例，点「查看实算」切换对应压力场或风道记录。前轴占比的差值单位为百分点。','minor');
        detail.replaceChildren(desc,pointsTable(d));
        if(saved)watchBatch(saved.batch_id,ticket)
      }catch(e){if(ticket===seq)summary.textContent=e.message}
@@ -246,7 +266,7 @@ const performanceUI=(()=>{
        const old=history.dataset.batch===id?history.dataset.done:null;
        history.dataset.batch=id;history.dataset.done=b.done;
        history.replaceChildren(node('b','完成 '+b.done+'/'+b.total));
-       for(const p of b.jobs)history.append(action((p.index?'B':'A')+' '+p.speed_kmh+' · '+(p.stage==='solving'?p.step+'/240':states[p.stage]||p.stage),async()=>{
+       for(const p of b.jobs)history.append(action((p.index?'B':'A')+' '+p.speed_kmh+' · '+(p.stage==='solving'?p.step+'/'+(p.total_steps||240):states[p.stage]||p.stage),async()=>{
          if(p.stage==='completed')return devices.report(p.job_id);
          const job=await tool('job_get',{job_id:p.job_id});return logs(job)
        }));
@@ -265,7 +285,7 @@ const performanceUI=(()=>{
      speedUI.showScene(ids,labels,id,speedNow,name,compare)
    }
    async function preview(){
-     const args={...config(),speeds_kmh:ticks(input.value,max()),backend:modeMenu.value==='road'?computeUI.backend():'cpu'};
+     const args={...config(),speeds_kmh:ticks(input.value,max()),backend:modeMenu.value==='road'&&!cfg?.conditions?computeUI.backend():'cpu'};
      const n=seq;query.disabled=true;query.textContent='检查中…';
      try{
        const p=await tool('performance_plan',args);
@@ -281,9 +301,10 @@ const performanceUI=(()=>{
             return speedUI.workbench({batch:b.batch_id})
          }finally{ok.disabled=false}
        },'black');ok.id='pfCommit';
-       const facts=[node('p',meta.name+' · '+p.labels.join(' / ')),node('p',p.speeds_kmh.join('、')+' km/h · '+p.backend.toUpperCase()+' · 每个新工况 '+p.steps+' 步'),
+       const facts=[node('p',meta.name+' · '+p.labels.join(' / ')),node('p',p.speeds_kmh.join('、')+' km/h · '+p.backend.toUpperCase()+' · 每轮 '+p.steps+' 步'),
          node('p','新算 '+p.counts.new+'　复用 '+p.counts.cached+'　共享 '+p.counts.shared+'　合计 '+p.total+' 个工况'),
-         node('p',p.cells?'各方案单元数 '+p.cells.join(' / ')+'。联合试验采用阶梯网格和固定压升，试验数据不进入训练集。':'按常规批次计算，含必要的同车原车参照。估算点不会作为实算复用。')];
+         node('p',args.conditions?'各速度分别检查网格与轮拱间隙。姿态试验仅供筛选，不进入训练集。':p.cells?'各方案单元数 '+p.cells.join(' / ')+'。联合试验采用阶梯网格和固定压升，试验数据不进入训练集。':'按常规批次计算，含必要的同车原车参照。估算点不会作为实算复用。')];
+       if(args.conditions)facts.push(rideUI.budget(p));
        if(p.counts.new||p.counts.shared)facts.push(ok);
        else facts.push(action('定位已有结果',()=>{$('modal').close();seek(p.speeds_kmh[0])}));
        modal('CFD 预检 · 尚未提交',...facts)
@@ -293,6 +314,7 @@ const performanceUI=(()=>{
    for(const s of [modeMenu,phase,against,refMenu,planMenu,fusion])s.onchange=()=>{updateControls();load()};
    if(opts.batch&&meta.batches.some(b=>b.batch_id===opts.batch))modeMenu.value=opts.batch;
    if(modeMenu.value==='road')speedNow=108;
+   if(opts.ride)expand(true);
    updateControls();await load()
  }
  return {mount}

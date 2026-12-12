@@ -200,15 +200,16 @@ const devices=(()=>{
  async function report(id,state){
     const d=await tool('device_result',{job_id:id}),j=d.job,r=d.results[state||j.device.state];
     if(state){j.device.state=state;j.name=d.title+' · '+states[state]}
-    const box=node('div',null,'qaDetail');modal('风道试验 · '+j.name,box);
+    const box=node('div',null,'qaDetail');modal((j.device.ride?'姿态试验 · ':'风道试验 · ')+j.name,box);
     if(d.title){
        box.append(node('p','独立验证 · 第 100 步续算至 240 步 · 未写入训练集或正式算例。'));
        for(const k in d.results)if(k!==j.device.state)box.append(action('查看 '+states[k],()=>report(id,k)))
     }
     if(!r){box.append(node('p',j.error||j.stage));return}
     const cfg=r.params;
+    if(r.pose)box.append(rideUI.report(r));
     if(Object.keys(cfg.parts||{}).length)box.append(node('p','联合装配 · '+Object.keys(cfg.parts).map(k=>templates[garageUI.base(k)]?.name||k).join(' + ')+'，A 表示保留被动件、移除风道。'));
-    box.append(node('p',cfg.speed_kmh+' km/h　离地 '+cfg.gap_mm+' mm　位置 '+cfg.position_pct+'% 轴距　'+cfg.length_mm+' × '+cfg.width_mm+' mm　主机 / 气幕设定 '+cfg.fan_pa+' / '+cfg.jet_pa+' Pa　'+r.cell_count.toLocaleString()+' 单元'));
+    if(cfg.road_only)box.append(node('p',cfg.speed_kmh+' km/h · '+r.cell_count.toLocaleString()+' 单元 · 无风道'));else box.append(node('p',cfg.speed_kmh+' km/h　离地 '+cfg.gap_mm+' mm　位置 '+cfg.position_pct+'% 轴距　'+cfg.length_mm+' × '+cfg.width_mm+' mm　主机 / 气幕设定 '+cfg.fan_pa+' / '+cfg.jet_pa+' Pa　'+r.cell_count.toLocaleString()+' 单元'));
     const fields=['front_down_N','rear_down_N','down_N','drag_N'];
     box.append(node('p',r.warnings.filter(w=>!r.stability.issues.includes(w)).join(' · '),'warn'),node('p','同工况 · 末 100 步 · 向下为正 · 停机零压升。缺项不补算。'));
     box.append(grid(['状态','前轴 N','后轴 N','整车 N','风阻 N','流体 W','电功率 W'],Object.keys(states).map(k=>{
@@ -241,7 +242,7 @@ const devices=(()=>{
       }));
       field.onpointermove=e=>{const rect=field.getBoundingClientRect();let x=Math.floor((e.clientX-rect.left)/rect.width*w),y=Math.floor((e.clientY-rect.top)/rect.height*h);
          caption.textContent='第 '+(x+1)+' 列 · 第 '+(y+1)+' 行　'+fmt(data.pressure_Pa[y]?.[x])+' Pa　色标 ±'+fmt(bound,0)+' Pa'};
-      box.append(node('h4','装置下方表压 · 离地 '+fmt(data.z_m*1000,1)+' mm · 第 '+data.step+' 步瞬时场'),field,caption);
+      box.append(node('h4',(cfg.road_only?'底盘下方表压':'装置下方表压')+' · 离地 '+(data.z_range_m?data.z_range_m.map(z=>fmt(z*1000,1)).join('–'):fmt(data.z_m*1000,1))+' mm · 第 '+data.step+' 步瞬时场'),field,caption);
     }
     stability(box,{...r.stability,chart:r.chart});
     box.append(action('导出试验 JSON',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)}))

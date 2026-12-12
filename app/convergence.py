@@ -85,10 +85,11 @@ def live(job,files):
         if job.get('device_key'):
             if not re.fullmatch(r'fan-[a-f0-9]{14}',job['job_id']):return
             folder=WSROOT/job['job_id']
+            if job.get('ride_pass'):folder=folder/('pass-'+str(int(job['ride_pass'])))
             g=decode(folder/'device.json')
-            for fan in g['metadata']['fans'].values():
-                force=fan['pa']*fan['area']*fan['sign']
-                reaction+=force;torque+=force*fan['x']
+            from app.ride import loads
+            for force,moment,*_ in loads(g['metadata']['fans'],g['metadata'].get('pose')):
+                reaction+=force;torque+=moment
         else:
             src=files.get('log.simpleFoam')
             if not src or isinstance(src,tuple):return

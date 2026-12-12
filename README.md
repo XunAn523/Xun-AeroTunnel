@@ -1,5 +1,9 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[P22–P24 姿态、侧风与悬架](docs/v2/p22-p24-implementation.md)　[GR86 姿态工作台](http://127.0.0.1:18762/?run=flow-gr86-001&tab=ride)　[Cayman S 姿态工作台](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=ride)
+
+在「车速曲线 → 性能工作台 → 姿态与侧风」设置车高、俯仰、偏航或固定横风。可按车速输入轴行程，或输入整轴刚度回放历史载荷。预览和预检均不启动求解。变姿态 CFD 为独立 CPU 试验，具备相同工况实算点时才显示气动力。
+
 [P19–P21 性能工作台说明](docs/v2/p19-p21-implementation.md)　[GR86 多车速性能](http://127.0.0.1:18762/?run=flow-gr86-001&tab=performance)　[Cayman S 多车速性能](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=performance)
 
 打开「车速曲线 → 性能工作台」，选择原车、历史方案或当前草稿。实心点显示 CFD 结果，虚线显示估算。需要风机与常规零件共同求解时，选择「联合风道 → 多车速 CFD」，先核对预检预算。

@@ -721,6 +721,7 @@ async function init(){
  else if(saved){try{await openChat(saved)}catch{await caseSelect(BASE)}}else await caseSelect(BASE);
  q('[data-tab=engineering]').hidden=!modern;
  const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
+ if(initial==='ride'&&modern)await speedUI.workbench({ride:true});
  if(initial==='performance'&&modern)await speedUI.workbench({proof:new URLSearchParams(location.search).get('proof')});
  if(initial==='parts'&&modern){
     const params=new URLSearchParams(location.search);
