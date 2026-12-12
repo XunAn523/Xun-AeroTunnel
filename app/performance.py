@@ -1,14 +1,14 @@
 """Performance curves and explicit CFD batches. Estimates never enter the run catalog."""
 from collections import defaultdict
 from decimal import Decimal
-from app import device, speed, fleet, ride
+from app import device, speed, fleet, ride, drag
 from app.store import digest, normalize, sql, get, put, once, uid, now, res
 import math
 
 LOADS=('front_down_N','rear_down_N','drag_N','pitch_Nm')
 EXTRA=('side_N','drag_wind_N','roll_Nm','yaw_Nm')
 POWER=('fluid_W','electric_W')
-FIELDS=(*LOADS,'down_N','balance_pct','drag_W',*POWER,*EXTRA)
+FIELDS=(*LOADS,'Cd','CdA','Cd_wind','CdA_wind','down_N','balance_pct','drag_W',*POWER,*EXTRA)
 MODES={'cfd':'CFD 实算','coefficient':'系数插值','linear':'载荷插值','square':'平方估算',
        'still':'静止解析值','missing':'缺少依据','proof':'独立试算'}
 VERSION='performance-1'
@@ -71,7 +71,9 @@ def passive(rows,parts):
         if r['profile_id']==speed.PROFILE_SPEED and not r['recipe']:continue
         grp=digest([r[k] for k in ('vehicle_id','source_sha256','profile_id','recipe','solver','backend',
                     'backend_hash','area_m2','density_kg_m3','wheelbase_m','yaw_deg','step_window')])
-        result.append(anchor(r['speed_kmh'],r['run_id'],grp,r['values'],r['warning'] or bool(r['stability']['issues'])))
+        item=anchor(r['speed_kmh'],r['run_id'],grp,r['values'],r['warning'] or bool(r['stability']['issues']))
+        item.update(area_m2=r['area_m2'],density_kg_m3=r['density_kg_m3'])
+        result.append(item)
     return result
 
 def params(p):
@@ -150,6 +152,7 @@ def curve(vid,speeds,parts,disabled=None,reference='',act=None,ref_state='stock'
     if conditions is not None:
         _,_,base_body=device.inputs(vid)
         shape=ride.silhouette(g,base_body)
+    basis={item['source']:item for group in series for item in group}
     rows=[]
     for v in target:
         a,b=[sample(s,v,bool(configs),estimate and conditions is None) for s in series]
@@ -163,6 +166,17 @@ def curve(vid,speeds,parts,disabled=None,reference='',act=None,ref_state='stock'
                         st['preview_body_mm']=1000*min(st['h']-st['s']*x+st['c']*z for x,z,_ in shape)
                         point['pose']=st
                     except ValueError as exc:point['limit']=str(exc)
+        for point in (a,b):
+            values=point['values']
+            if not values:continue
+            src=basis.get(next(iter(point['source_ids']),''),{})
+            area=src.get('area_m2',g['area_m2'])
+            rho=src.get('density_kg_m3',1.2)
+            st=point.get('pose')
+            q=st['q_Pa'] if st else .5*rho*(v/3.6)**2
+            if st and st['yaw_deg'] and values.get('drag_wind_N') is None:raise ValueError('偏航工况缺少风轴投影')
+            point.update(area_m2=area,density_kg_m3=rho,q_Pa=q)
+            values.update(drag.coefficients(values['drag_N'],q,area,values.get('drag_wind_N')))
         why='缺少同速依据' if not (a['values'] and b['values']) else '求解配置不同，仅并列' if a['group']!=b['group'] else ''
         delta=None if why else {k:b['values'][k]-a['values'][k] if None not in (a['values'][k],b['values'][k]) else None for k in FIELDS}
         rows.append(dict(speed_kmh=v,a=a,b=b,delta=delta,reason=why))

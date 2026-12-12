@@ -140,6 +140,21 @@ def answer(c,m,external_token=''):
         return send(d['name']+' · 原车默认风道预检，72 km/h，离地 50 mm。'+
             (f"预检通过，底板最低 {d['floor_min_m']*1000:.1f} mm，预计 {d['cells']} 单元。" if d['valid'] else ' / '.join(d['issues']))+
             '在改装装配 → 风道中可调整参数和选择工况。本次未提交求解。',engine='OpenFOAM · 装配预检')
+    def include_drag(reply,refs):
+        if not refs or not re.search('阻力系数|风阻系数|阻力面积|阻力分解|风阻分解|压力阻力|黏性|粘性|摩擦阻力|压差阻力|CdA',text,re.I):return reply
+        from app.drag import report
+        lines=[reply]
+        for i,ref in enumerate(refs,1):
+            tag=ref.get('run_id')
+            if not tag:continue
+            try:b=report(tag)['candidate']
+            except (ValueError,OSError,KeyError):
+                lines.append(f'[{i}] 受力原件未能通过核对，分量留空。')
+                continue
+            v=b['values']
+            status='通过' if b['cd_window_pass'] else '未确认通过'
+            lines.append(f"[{i}] 整车 Cd {v['Cd']:.5f}，CdA {v['CdA']:.5f} m²，压力阻力 {v['pressure_N']:.2f} N，黏性阻力 {v['viscous_N']:.2f} N，Cd 窗口{status}。"+('算例仍有质量警告。' if b['quality']=='QUALITY_WARNING' else ''))
+        return chr(10).join(lines)
     from app.vehicles import car_answer
     from app.speed import speed_answer
     from app.projects import answer as project_answer
@@ -147,7 +162,7 @@ def answer(c,m,external_token=''):
     if car:
         reply,refs=car
         m['fact_ids']=[x['run_id'] for x in refs]
-        return send(reply,refs,'PostgreSQL · 车型')
+        return send(include_drag(reply,refs),refs,'PostgreSQL · 车型')
     if re.search('上次|上一步|当前',text) and re.search('多少度|翼展|角度|参数|攻角',text) and not re.search('改成|调到|改为',text):
         r=c['active_revision_id'];p=get('revision',r)['active'].get('rear_wing') if r else None
         return send(f"当前版本 {r} 的尾翼攻角 {p['geometric_angle_deg']}°，翼展 {p['span_mm']} mm，弦长 {p['chord_mm']} mm。" if p else '当前版本未安装尾翼。',engine='会话修订')
@@ -157,13 +172,13 @@ def answer(c,m,external_token=''):
         from app.spec import TEMPLATES
         return send('支持单片尾翼、后扩散器、前风刃及自定义 STL。可复制独立实例并逐车试装。\n'+'\n'.join(p['name']+' · '+', '.join(f"{k} {r[1]}–{r[2]}" for k,r in p['fields'].items() if len(r)==3 and type(r[0]) in (float,int)) for p in TEMPLATES.values()),engine='本地模板')
     if not question and (explicit or re.search(r'进度|状态|网格$|压力图|测站|查看车底|排名|哪个最好|比较结果|^对比$|^比较$|^模板',text)):return False
-    if re.search('下压力|阻力|风阻|升力|前轴|后轴|载荷|工况|车速|参考面积|\\bCd\\b|\\bCl\\b|翼.*对比|组合.*单翼|对比.*原车|实车',text,re.I) and not re.search('为什么|怎么|原理|定义|含义|解释|公式|资料|手册',text):
+    if re.search('下压力|阻力|风阻|升力|前轴|后轴|载荷|工况|车速|参考面积|CdA|\\bCd\\b|\\bCl\\b|翼.*对比|组合.*单翼|对比.*原车|实车',text,re.I) and not re.search('为什么|怎么|原理|定义|含义|解释|公式|资料|手册',text):
         from app.spec import BASE
         if c.get('baseline',BASE)!=BASE or c.get('vehicle_id','cayman-987-2')!='cayman-987-2':
             return send('当前车型没有与要求完全一致的已核验数据。请指定原车或已计算的装配，并确认工况。')
         reply,refs=facts(c,text)
         m['fact_ids']=[x['run_id'] for x in refs]
-        return send(reply,refs,'PostgreSQL · 载荷')
+        return send(include_drag(reply,refs),refs,'PostgreSQL · 载荷')
     if not question and re.search('尾翼|扩散器|风刃|攻角|翼展',text):
         return send('请明确选择“添加并试算”或“只预览”。查询已有结果可问“单尾翼相对原车的下压力是多少？”')
     result=knowledge_search(text);items=result['items'];m['duration_ms']=result['duration_ms']

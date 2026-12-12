@@ -1,13 +1,13 @@
 'use strict';
 const performanceUI=(()=>{
  const cols=[['down_N','整车下压力','N'],['front_down_N','前轴下压力','N'],['rear_down_N','后轴下压力','N'],
-   ['drag_N','风阻','N'],['balance_pct','前轴空力占比','%'],['drag_W','阻力功率','kW']];
- const lateral=[['side_N','侧向力','N'],['drag_wind_N','沿来流阻力','N'],['yaw_Nm','偏航力矩','N·m'],['roll_Nm','侧倾力矩','N·m']];
+   ['drag_N','风阻','N'],['balance_pct','前轴空力占比','%'],['drag_W','阻力功率','kW'],['Cd','整车纵向 Cd',''],['CdA','纵向 CdA','m²']];
+ const lateral=[['side_N','侧向力','N'],['drag_wind_N','沿来流阻力','N'],['yaw_Nm','偏航力矩','N·m'],['roll_Nm','侧倾力矩','N·m'],['Cd_wind','风轴 Cd',''],['CdA_wind','风轴 CdA','m²']];
  const posture=[['front_mm','前轴压缩','mm'],['rear_mm','后轴压缩','mm'],['pitch_deg','合成俯仰','°'],['yaw_deg','来流偏航','°'],['height_mm','车高变化','mm'],['q_Pa','动压','Pa']];
  const labels={stock:'无风道',off:'停机',extract:'主抽吸',curtain:'气幕',both:'联动'};
  const hasDevice=v=>v?.device!=null;
  const exact=p=>p.kind==='cfd'||p.kind==='proof';
- const fmt=(n,k,sign=false)=>n==null?'—':(sign&&n>0?'+':'')+(k.endsWith('_W')?n/1000:n).toFixed(k.endsWith('_W')?3:2);
+ const fmt=(n,k,sign=false)=>n==null?'—':(sign&&n>0?'+':'')+(k.endsWith('_W')?n/1000:n).toFixed(k.startsWith('Cd')?5:k.endsWith('_W')?3:2);
  function menu(id,label,items){
    const s=node('select');s.id=id;s.ariaLabel=label;s.title=label;
    for(const [k,v] of items)option(s,k,v);return s
@@ -21,13 +21,13 @@ const performanceUI=(()=>{
  function exportRows(data){
    const fields=[...cols.map(c=>c[0]),'pitch_Nm','fluid_W','electric_W',...lateral.map(c=>c[0])];
    const poseFields=[...posture.map(c=>c[0]),'min_body_mm','min_duct_mm','crosswind_ms','wind_ms','front_delta_mm','rear_delta_mm'];
-   const rows=[['vehicle','kmh','role','scheme','source','anchor_kmh','ids','warning','config_group','reason',...fields,'pose_source',...poseFields]];
+   const rows=[['vehicle','kmh','role','scheme','source','anchor_kmh','ids','warning','config_group','reason',...fields,'ref_area_m2','density_kg_m3','dynamic_pressure_Pa','pose_source',...poseFields]];
    for(const r of data.rows){
      for(const [i,k] of ['a','b'].entries()){
        const p=r[k];
-       rows.push([data.vehicle_id,r.speed_kmh,k.toUpperCase(),data.labels[i],p.label,p.anchors.join('|'),p.source_ids.join('|'),p.warning,p.group,p.limit||r.reason,...fields.map(f=>p.values?.[f]),p.pose?(p.values?'CFD':'input'):'',...poseFields.map(f=>p.pose?.[f])])
+       rows.push([data.vehicle_id,r.speed_kmh,k.toUpperCase(),data.labels[i],p.label,p.anchors.join('|'),p.source_ids.join('|'),p.warning,p.group,p.limit||r.reason,...fields.map(f=>p.values?.[f]),p.area_m2,p.density_kg_m3,p.q_Pa,p.pose?(p.values?'CFD':'input'):'',...poseFields.map(f=>p.pose?.[f])])
      }
-     if(r.delta)rows.push([data.vehicle_id,r.speed_kmh,'B-A','差值',r.a.label+' / '+r.b.label,'','',r.a.warning||r.b.warning,'','',...fields.map(f=>r.delta[f]),'',...poseFields.map(f=>r.a.pose?.[f]!=null&&r.b.pose?.[f]!=null?r.b.pose[f]-r.a.pose[f]:null)])
+     if(r.delta)rows.push([data.vehicle_id,r.speed_kmh,'B-A','差值',r.a.label+' / '+r.b.label,'','',r.a.warning||r.b.warning,'','',...fields.map(f=>r.delta[f]),'','','','',...poseFields.map(f=>r.a.pose?.[f]!=null&&r.b.pose?.[f]!=null?r.b.pose[f]-r.a.pose[f]:null)])
    }
    const quote=x=>'"'+String(x??'').replaceAll('"','""')+'"';
    const link=node('a');link.download='performance-'+data.vehicle_id+'.csv';
@@ -36,7 +36,7 @@ const performanceUI=(()=>{
  function drawChart(desc,data,container,select){
    const [key,title,unit]=desc,rows=data.rows,last=rows.at(-1).speed_kmh||1;
    const board=node('div',null,'pfPlot'),read=node('b');
-   board.append(add(node('div',null,'pfLine'),node('span',title+' · '+unit),read));container.append(board);
+   board.append(add(node('div',null,'pfLine'),node('span',title+(unit?' · '+unit:'')),read));container.append(board);
    const svg=(tag,attr,t)=>{
      const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
      Object.entries(attr).forEach(([k,v])=>e.setAttribute(k,v));if(t!=null)e.textContent=t;return e
@@ -50,10 +50,15 @@ const performanceUI=(()=>{
      return ()=>{}
    }
    let lo=Math.min(0,...ts),hi=Math.max(0,...ts);if(lo===hi)hi=1;
+   const coefficient=key.startsWith('Cd');
+   if(coefficient){
+     const low=Math.min(...ts),high=Math.max(...ts),pad=Math.max(.00015,(high-low)*.12);
+     lo=low-pad;hi=high+pad
+   }
    const x=v=>49+242*v/last,y=v=>9+(hi-v)*71/(hi-lo);
-   for(const v of [...new Set([lo,0,hi])]){
+   for(const v of [...new Set([lo,coefficient?(lo+hi)/2:0,hi])]){
      g.append(svg('line',{x1:49,x2:291,y1:y(v),y2:y(v),class:v?'pfGrid':'pfZero'}),
-        svg('text',{x:44,y:y(v)+3,'text-anchor':'end'},+(v/(key.endsWith('_W')?1000:1)).toFixed(2)))
+        svg('text',{x:44,y:y(v)+3,'text-anchor':'end'},+(v/(key.endsWith('_W')?1000:1)).toFixed(coefficient?5:2)))
    }
    for(let i=0;i<=4;i++)g.append(svg('text',{x:x(last*i/4),y:97,'text-anchor':'middle'},+(last*i/4).toFixed(1)));
    for(const k of ['a','b']){
@@ -160,7 +165,7 @@ const performanceUI=(()=>{
    function pointsTable(d){
       const wrap=node('div',null,'pfPoints'),table=node('table');
       const seen=new Set();
-      const head=['车速 km/h','方案','来源','整车 N','前轴 N','后轴 N','风阻 N','前轴 %','阻力 kW','算例'];
+      const head=['车速 km/h','方案','来源','整车 N','前轴 N','后轴 N','风阻 N','前轴 %','阻力 kW','纵向 Cd','CdA m²','算例'];
       table.append(add(node('thead'),add(node('tr'),...head.map(s=>node('th',s)))));
       const body=node('tbody');table.append(body);
       for(const row of d.rows)for(const [i,k] of ['a','b'].entries()){
@@ -183,7 +188,7 @@ const performanceUI=(()=>{
      speed.setAttribute('aria-valuetext',speedNow+' km/h');
      const field=(p,k)=>fmt(p.values?.[k],k);
      const pair=!!cfg.conditions||hasDevice(cfg)||proof||data.labels[0]!==data.labels[1]||JSON.stringify(data.parts[0])!==JSON.stringify(data.parts[1]);
-     readout.replaceChildren();
+     readout.replaceChildren();readout.classList.toggle('withDrag',!data.conditions);
      for(const [k,label,unit] of data.conditions&&r.b.values?[...cols,...lateral]:cols){
        const delta=r.delta?.[k],note=pair?'A '+field(r.a,k)+'　Δ '+fmt(delta,k,true):'';
        readout.append(add(node('div'),node('span',label+' '+unit),node('b',field(r.b,k)),node('small',note)))
@@ -204,7 +209,13 @@ const performanceUI=(()=>{
      if(data.conditions&&!r.a.values&&!r.b.values){readout.replaceChildren();summary.textContent=''}
      if(!r.b.values)info.push(data.conditions?'当前为姿态预览。气动力留空，未使用零姿态结果代替。':'此车速无可用结果。请查看已知实算点或单独预检 CFD。');
      if(r.a.limit||r.b.limit)info.push(r.a.limit||r.b.limit);
+     if(r.b.values&&r.b.q_Pa===0)info.push('静止动压为零，系数无定义。');
+     if(r.b.values&&r.b.q_Pa>0)info.push('参考面积 '+r.b.area_m2.toFixed(5)+' m² · 动压 '+r.b.q_Pa.toFixed(1)+' Pa');
      hint.textContent=info.join('　');
+     if(!data.configs&&exact(r.b)){
+       const show=action('阻力分解 ↗',()=>dragUI.open(r.b.source_ids[0],exact(r.a)&&!r.reason?r.a.source_ids[0]:''));
+       show.id='pfDrag';hint.append('　',show)
+     }
      if(speedUI.scene()&&!r.b.source_ids.includes(speedUI.scene().ids.at(-1)))speedUI.resetView()
    }
    async function load(wanted=speedNow){

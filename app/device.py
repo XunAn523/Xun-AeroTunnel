@@ -1,6 +1,6 @@
 """Independent, versioned active-aero experiments. Never publish to the CFD training catalog."""
 from app.store import ROOT,DATA,WSROOT,sha,decode,digest,get,put,once,sql,now,uid,job_update,stopping,END
-from app import device_mesh as mesh,convergence,ride
+from app import device_mesh as mesh,convergence,ride,drag
 import os,json,math,shutil,subprocess,time,re,traceback,zipfile
 from pathlib import Path
 from contextlib import contextmanager
@@ -71,7 +71,7 @@ def fitted(vid,g,body,p):
 
 def group_key(vid,g,p):
     return digest([PROFILE,vid,g['stl_sha256'],g['wheelbase_m'],g['area_m2'],g['wheels'],
-        {k:v for k,v in p.items() if k!='state'},STEPS,sha(ROOT/'app/ride.py') if p.get('ride') else '',sha(ROOT/'app/device_mesh.py'),sha(ROOT/'app/device.py'),
+        {k:v for k,v in p.items() if k!='state'},STEPS,sha(ROOT/'app/ride.py') if p.get('ride') else '',sha(ROOT/'app/device_mesh.py'),sha(ROOT/'app/device.py'),sha(ROOT/'app/drag.py'),
         [sha(ROOT/('app/'+n+'.py')) for n in ('geometry','fit_geometry','refit','stl_mount','spec')] if p.get('parts') else []])
 
 def history(group):
@@ -241,6 +241,12 @@ def analyse(folder,meta,p,g,solver_log,check_log):
         values.update(ride.axes(values['drag_N'],avg(fy),avg(mx)+roll,avg(mz)+yaw_m,st))
     q=st['q_Pa'] if st else .6*(p['speed_kmh']/3.6)**2
     ref=q*g['area_m2']
+    coeffs=drag.coefficients(values['drag_N'],q,g['area_m2'],values.get('drag_wind_N'))
+    split=None
+    raw=(post/'loads/0/force.dat').read_text()
+    if 'pressure_x' in raw or 'viscous_x' in raw:
+        pressure,viscous=drag.table(raw,n,['pressure_x','viscous_x'])
+        split=drag.components(values['drag_N'],avg(pressure),avg(viscous),q,g['area_m2'],rx)
     residuals=[float(x) for x in re.findall('Solving for p, Initial residual = ([^,]+)',solver_log)]
     if not residuals or not math.isfinite(residuals[-1]):raise ValueError('缺少压力残差证据')
     if residuals[-1]>.001:issues.append('压力初始残差高于 0.001')
@@ -248,8 +254,8 @@ def analyse(folder,meta,p,g,solver_log,check_log):
     eta=p.get('efficiency')
     return dict(profile=ride.VERSION if st else PROFILE,params=p,pose=st,steps=n,
         flux_m3s={key:avg(x) for key,x in flux.items()},reaction_x_N=rx,
-        Cd_wind=values['drag_wind_N']/ref if ref and st else None,Cy=values['side_N']/ref if ref and st else None,window=[n-last+1,n],values=values,
-        pressure_residual=residuals[-1],Cd=values['drag_N']/ref if ref else None,
+        **coeffs,drag_components=split,area_m2=g['area_m2'],Cy=values['side_N']/ref if ref and st else None,window=[n-last+1,n],values=values,
+        pressure_residual=residuals[-1],
         Cl=-values['down_N']/ref if ref else None,fluid_W=None if invalid_power else power,
         electric_W=None if invalid_power else (0. if not power else power/eta if eta else None),
         dynamic_pressure_Pa=q,reaction_down_N=reaction,reaction_pitch_Nm=moment,wall_down_N=-avg(fz),fans=devices,

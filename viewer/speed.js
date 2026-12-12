@@ -483,11 +483,12 @@ const speedUI=(()=>{
    $('sweepPlots').replaceChildren(...names.map(([key,label])=>plot(key,label)));
    const table=node('table'),thead=node('thead'),tbody=node('tbody');
    table.append(thead,tbody);
-   thead.append(add(node('tr'),...['km/h','方案','前轴 N','后轴 N','风阻 N','状态','操作'].map(s=>node('th',s))));
+   thead.append(add(node('tr'),...['km/h','方案','前轴 N','后轴 N','风阻 N','整车 Cd','CdA m²','状态','操作'].map(s=>node('th',s))));
    for(const p of batch.points){
       const state=node('td',jobLabel(p));state.id='pt-'+p.index+'-'+p.kmh10;
       const tools=node('td');
-      const row=add(node('tr'),node('td',p.kmh10/10),node('td',batch.series[p.index].name),...names.map(([k])=>node('td',fmt(p.values?.[k]))),state,tools);
+      const row=add(node('tr'),node('td',p.kmh10/10),node('td',batch.series[p.index].name),...names.map(([k])=>node('td',fmt(p.values?.[k]))),node('td',fmt(p.values?.Cd,5)),node('td',fmt(p.values?.CdA,5)),state,tools);
+      if(p.values)tools.append(action('阻力',()=>dragUI.open(p.run_id,byIndex(batch.reference_index,p.kmh10)?.run_id||'')));
       if(p.values)tools.append(action('三维',async()=>{await inspectPoint(p);$('speeds').scrollTop=0}));
       if(p.job_id)tools.append(action('日志',()=>pointLog(p)));
       if(terminal.includes(p.stage)){tools.append(action('重试',()=>canControl?operate('retry',p.job_id):retry(p.job_id)));state.title=p.error||''}
@@ -520,10 +521,10 @@ const speedUI=(()=>{
     for(const e of charts.querySelectorAll('.marker'))e.remove();
     doc.body.append(charts);
     const table=node('table');
-    table.append(add(node('tr'),...['km/h','方案','前轴','后轴','总下压力','风阻','检查','算例'].map(t=>node('th',t))));
+    table.append(add(node('tr'),...['km/h','方案','前轴','后轴','总下压力','风阻','Cd','CdA m²','检查','算例'].map(t=>node('th',t))));
     for(const p of batch.points){
        const values=['front_down_N','rear_down_N','down_N','drag_N'].map(k=>fmt(p.values?.[k]));
-       const cells=[p.kmh10/10,batch.series[p.index].name,...values,p.values?p.warning?'警告':'通过':jobLabel(p),p.run_id||'—'];
+       const cells=[p.kmh10/10,batch.series[p.index].name,...values,fmt(p.values?.Cd,5),fmt(p.values?.CdA,5),p.values?p.warning?'警告':'通过':jobLabel(p),p.run_id||'—'];
        table.append(add(node('tr'),...cells.map(v=>node('td',v))))
     }
     doc.body.append(table);
@@ -533,13 +534,13 @@ const speedUI=(()=>{
     saveFile('<!doctype html>'+doc.documentElement.outerHTML,'html','text/html;charset=utf-8')
  }
  function download(){
-    const cols=['front_down_N','rear_down_N','drag_N','down_N','Cd','Cl','pitch_Nm'];
-    const rows=[['vehicle','speed_kmh','yaw_deg','setup','setup_key','role','origin','stage','run_id','quality',...cols,'delta_front_N','delta_rear_N','delta_drag_N','backend']];
+    const cols=['front_down_N','rear_down_N','drag_N','down_N','Cd','Cl','pitch_Nm','CdA'];
+    const rows=[['vehicle','speed_kmh','yaw_deg','setup','setup_key','role','origin','stage','run_id','quality',...cols,'delta_front_N','delta_rear_N','delta_drag_N','delta_Cd','delta_CdA','backend']];
     for(const p of batch.points){
        const base=byIndex(batch.reference_index,p.kmh10);
        const role=[p.index===batch.candidate_index?'B':'',p.index===batch.reference_index?'A':''].join('')||'stock';
        rows.push([batch.vehicle_id,p.kmh10/10,0,batch.series[p.index].name,batch.series[p.index].key,role,p.origin,p.stage,p.run_id,p.values?p.warning?'warning':'checked':'',
-         ...cols.map(k=>p.values?.[k]),...names.map(([k])=>p.values&&base.values?p.values[k]-base.values[k]:''),batch.backend||'cpu'])
+         ...cols.map(k=>p.values?.[k]),...[...names,['Cd'],['CdA']].map(([k])=>p.values&&base?.values?p.values[k]-base.values[k]:''),batch.backend||'cpu'])
     }
     const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
     saveFile('\ufeff'+csv,'csv','text/csv;charset=utf-8')

@@ -176,6 +176,11 @@ def dataset_get()->dict:
     return status()
 
 if PG:
+    @op('只读核验已发布算例的整车阻力系数 Cd、阻力面积 CdA、压力和黏性分量、动压与窗口质量。reference 可选同工况参照 run_id')
+    def drag_report(run_id:str,reference:str='')->dict:
+        from app.drag import report
+        return report(run_id,reference)
+
     @op('按历史 run_id 和前后整轴刚度 N/mm 只读回放静态挠度，不求解新流场')
     def suspension_replay(run_id:str,front_rate:float,rear_rate:float)->dict:
         from app.ride import replay

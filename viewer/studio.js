@@ -9,7 +9,7 @@ let storageOK=true;
 let active=BASE,ref=BASE,cid='',conversation=null,current=null,mode='cp',split=false,preset='home',camera=null,spin=false;
 let runs=[],info={},result=null,comparison=null,templates={},jobs=[],tab='loads',model='',draft={},saving=false,sceneNo=0,following=true;
 const isRun=id=>id?.startsWith('cayman-')||id?.startsWith('flow-'),title=id=>runs.find(x=>x.run_id===id)?.name||(isFleet(id)?carFor(id)?.name:'待求解装配');
-const labels={down_N:'总下压力',front_down_N:'前轴增载',rear_down_N:'后轴增载',drag_N:'阻力',Cd:'Cd',Cl:'Cl'};
+const labels={down_N:'总下压力',front_down_N:'前轴增载',rear_down_N:'后轴增载',drag_N:'阻力',Cd:'整车 Cd',Cl:'Cl'};
 const states={queued:'排队中',checking:'装配检查',assembling:'组合中',meshing:'建网中',mesh_check:'复检壁面',solving:'求解中',postprocessing:'提取流场',verifying:'验证中',comparing:'对比中',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'中断',quality:'质量检查',clone_mesh:'核验并复制网格',snapshot:'保存网格校验',mesh_export:'导出网格',mesh_ready:'网格就绪'};
 const end=j=>['completed','failed','cancelled','interrupted','mesh_ready'].includes(j.stage);
 let disabledParts=new Set();
@@ -162,7 +162,7 @@ function renderLoads(){
     const change=values===delta;
     for(const k of Object.keys(labels)){
        const n=values?.[k];
-       const cell=node('td',(change?signed:fmt)(n,k.length===2?4:2));
+       const cell=node('td',(change?signed:fmt)(n,k==='Cd'?5:k==='Cl'?4:2));
        cell.dataset.metric=labels[k]+(k.endsWith('_N')?' N':'');
        if(change&&n)cell.dataset.sign=n>0?'plus':'minus';
        tr.append(cell)
@@ -173,7 +173,10 @@ function renderLoads(){
  q('#loads table').hidden=!data;
  q('.loadReference').hidden=!hasReference;
  txt('hint',!result?(baseline?'当前版本未求解，仅显示参照':'当前车型未求解'):'下压力为正时向下');
- txt('loadPeek',result?'下压力 '+fmt(data.down_N)+' N　·　阻力 '+fmt(data.drag_N)+' N':'待求解');
+ const cd=$('cdOpen');
+ cd.hidden=!modern||!result||!Number.isFinite(data?.Cd);
+ cd.onclick=()=>dragUI.open(active,delta?ref:'');
+ txt('loadPeek',result?'下压力 '+fmt(data.down_N)+' N　·　阻力 '+fmt(data.drag_N)+' N　·　Cd '+fmt(data.Cd,5):'待求解');
  q('#loads .qaWhy')?.remove();
  if(compare&&comparison.diagnostic)$('hint').after(reviewUI.why(comparison.diagnostic));
  renderAxles(result?delta||data:null,!!delta);
@@ -723,6 +726,7 @@ async function init(){
  const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
  if(initial==='ride'&&modern)await speedUI.workbench({ride:true});
  if(initial==='performance'&&modern)await speedUI.workbench({proof:new URLSearchParams(location.search).get('proof')});
+ if(initial==='drag'&&modern&&!$('cdOpen').hidden&&id===active)$('cdOpen').click();
  if(initial==='parts'&&modern){
     const params=new URLSearchParams(location.search);
     if(params.get('device')==='1')$('deviceOpen')?.click();

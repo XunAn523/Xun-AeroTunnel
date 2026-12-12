@@ -211,9 +211,15 @@ const devices=(()=>{
     if(Object.keys(cfg.parts||{}).length)box.append(node('p','联合装配 · '+Object.keys(cfg.parts).map(k=>templates[garageUI.base(k)]?.name||k).join(' + ')+'，A 表示保留被动件、移除风道。'));
     if(cfg.road_only)box.append(node('p',cfg.speed_kmh+' km/h · '+r.cell_count.toLocaleString()+' 单元 · 无风道'));else box.append(node('p',cfg.speed_kmh+' km/h　离地 '+cfg.gap_mm+' mm　位置 '+cfg.position_pct+'% 轴距　'+cfg.length_mm+' × '+cfg.width_mm+' mm　主机 / 气幕设定 '+cfg.fan_pa+' / '+cfg.jet_pa+' Pa　'+r.cell_count.toLocaleString()+' 单元'));
     const fields=['front_down_N','rear_down_N','down_N','drag_N'];
+    const split=r.drag_components;
+    if(r.Cd!=null)box.append(node('p','整车纵向 Cd '+fmt(r.Cd,5)+' · 风轴 Cd '+fmt(r.Cd_wind??r.Cd,5)
+      +(r.dynamic_pressure_Pa?' · 纵向 CdA '+fmt(r.values.drag_N/r.dynamic_pressure_Pa,5)+' m²':'')
+      +(r.area_m2?' · 参考面积 '+fmt(r.area_m2,6)+' m²':'')));
+    else box.append(node('p','动压为零，Cd 和 CdA 无定义。'));
+    if(split)box.append(node('p','压力阻力 '+fmt(split.pressure_N)+' N · 黏性阻力 '+fmt(split.viscous_N)+' N · 风机纵向反力 '+fmt(split.reaction_N)+' N'));
     box.append(node('p',r.warnings.filter(w=>!r.stability.issues.includes(w)).join(' · '),'warn'),node('p','同工况 · 末 100 步 · 向下为正 · 停机零压升。缺项不补算。'));
-    box.append(grid(['状态','前轴 N','后轴 N','整车 N','风阻 N','流体 W','电功率 W'],Object.keys(states).map(k=>{
-        const t=d.results[k];return [k==='stock'&&Object.keys(cfg.parts||{}).length?'A 无风道':states[k],...fields.map(f=>fmt(t?.values[f])),fmt(t?.fluid_W),fmt(t?.electric_W)]
+    box.append(grid(['状态','前轴 N','后轴 N','整车 N','风阻 N','纵向 Cd','流体 W','电功率 W'],Object.keys(states).map(k=>{
+        const t=d.results[k];return [k==='stock'&&Object.keys(cfg.parts||{}).length?'A 无风道':states[k],...fields.map(f=>fmt(t?.values[f])),fmt(t?.Cd,5),fmt(t?.fluid_W),fmt(t?.electric_W)]
     })));
     if(d.comparisons.length){
        box.append(grid(['对照','前轴 Δ N','后轴 Δ N','整车 Δ N','风阻 Δ N','阻力功率 Δ W'],d.comparisons.map(c=>[

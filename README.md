@@ -1,5 +1,9 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[整车 Cd、CdA 与阻力分解](docs/v2/vehicle-drag.md)　[15 个算例核验表](docs/v2/drag-evidence.csv)　[GR86 对比](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=drag)　[Cayman S 对比](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=drag)
+
+在「气动载荷 → 阻力分解」核对压力与黏性阻力，查看原车和改装的差值。在「车速曲线 → 性能工作台」查看 Cd、CdA 曲线和导出数据。
+
 [P22–P24 姿态、侧风与悬架](docs/v2/p22-p24-implementation.md)　[GR86 姿态工作台](http://127.0.0.1:18762/?run=flow-gr86-001&tab=ride)　[Cayman S 姿态工作台](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=ride)
 
 在「车速曲线 → 性能工作台 → 姿态与侧风」设置车高、俯仰、偏航或固定横风。可按车速输入轴行程，或输入整轴刚度回放历史载荷。预览和预检均不启动求解。变姿态 CFD 为独立 CPU 试验，具备相同工况实算点时才显示气动力。
