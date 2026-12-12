@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import math
 
-def heights(body,x,y):
+def heights(body,x,y,hits=None):
     """Vertical intersections with the registered binary STL, conservative column envelope."""
     nx,ny=len(x),len(y)
     low=np.full(nx*ny,np.inf);high=-low.copy()
@@ -24,11 +24,40 @@ def heights(body,x,y):
         with np.errstate(divide='ignore',invalid='ignore'):
             s=(dx*v[:,1]-dy*v[:,0])/det
             q=(dy*u[:,0]-dx*u[:,1])/det
-        ok=(s>=-1e-8)&(q>=-1e-8)&(s+q<=1.00000001)
+            ok=(s>=-1e-8)&(q>=-1e-8)&(s+q<=1.00000001)
         ids=(i*ny+j)[ok]
         z=r[ok,2]+s[ok]*u[ok,2]+q[ok]*v[ok,2]
+        if hits is not None and len(ids):hits.append((ids,z))
         np.minimum.at(low,ids,z);np.maximum.at(high,ids,z)
     return low.reshape(nx,ny),high.reshape(nx,ny)
+
+def layered_body(hits,shape,Z):
+    # One solid interval per pair of distinct intersections. A single envelope
+    # from sill to wing would block the entire gap under a rear foil.
+    nx,ny,nz=shape
+    solids=np.zeros((nx*ny,nz),dtype='i1')
+    if not hits:raise ValueError('未命中车身表面')
+    idx,h=[np.concatenate(v) for v in zip(*hits)]
+    order=np.lexsort((h,idx));idx,h=idx[order],h[order]
+    keep=np.r_[True,(np.diff(idx)!=0)|(np.diff(h)>1e-6)]
+    idx,h=idx[keep],h[keep]
+    centers=(Z[:-1]+Z[1:])/2
+    start=np.flatnonzero(np.r_[True,np.diff(idx)!=0])
+    ends=np.r_[start[1:],len(idx)]
+    if np.count_nonzero((ends-start)%2)>max(2,.005*len(start)):
+        raise ValueError('装配体剖面不闭合，请检查车身网格')
+    for a,b in zip(start,ends):
+        # Ignore isolated grazing hits, reject ambiguous through-body columns.
+        if b==a+1:continue
+        if (b-a)%2:raise ValueError('装配体存在不明确的实体交界，请调整安装位置')
+        for lo,hi in zip(h[a:b:2],h[a+1:b:2]):
+            l,r=np.searchsorted(centers,[lo,hi])
+            if l==r:
+                l=np.clip(np.searchsorted(Z,(lo+hi)/2)-1,0,nz-1)
+                r=l+1
+            solids[idx[a],l:r]=1
+    if not solids.any():raise ValueError('装配体未形成有效网格')
+    return solids.reshape(shape)
 
 def layout(g,body,p):
     axles=[np.mean([g['wheels'][pair+k]['center_m'][0] for k in 'lr']) for pair in 'fr']
@@ -79,9 +108,11 @@ def grid(g,body,p,plan):
         extend(z2,ez+2*L,dz,.075,.85,ez))
     x,y,z=[(e[1:]+e[:-1])/2 for e in (X,Y,Z)]
     if len(x)*len(y)*len(z)>2500000:raise ValueError('设备网格超出单机试验上限')
-    lo,hi=heights(body,x,y)
+    layers=[] if p.get('layered') or p.get('parts') else None
+    lo,hi=heights(body,x,y,layers)
     I=x[:,None,None];J=y[None,:,None];K=z[None,None,:]
-    cells=np.where((K>=lo[:,:,None])&(K<=hi[:,:,None]),1,0).astype('i1')
+    cells=(layered_body(layers,(len(x),len(y),len(z)),Z) if layers is not None else
+           np.where((K>=lo[:,:,None])&(K<=hi[:,:,None]),1,0).astype('i1'))
     patches=['fluid','body','fl','fr','rl','rr','housing']
     for n,key in enumerate(patches[2:6],2):
         w=g['wheels'][key];cx,cy,cz=w['center_m']

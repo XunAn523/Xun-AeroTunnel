@@ -176,12 +176,40 @@ def dataset_get()->dict:
     return status()
 
 if PG:
+    @op('列出当前车型可比较的历史装配、独立证据及联合批次')
+    def performance_options(vehicle_id:str)->dict:
+        from app.performance import options
+        return options(vehicle_id)
+
+    @op('只读性能曲线。parts 为被动件字典，device 为空走常规风洞，或传含 state 的风道参数。ref_state=stock 与原车对比，off 与同装配停机对比。区分实算和估算')
+    def performance_curve(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,
+                          reference:str='',device:dict|None=None,ref_state:str='stock',estimate:bool=True,proof_id:str='')->dict:
+        from app.performance import curve
+        return curve(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,estimate,proof_id)
+
+    @op('统一多车速 CFD 预检，返回 plan_id 和新算、缓存及共享任务数。联合工况使用 CPU，零偏航 0–200 km/h。普通工况 20–240 km/h')
+    def performance_plan(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',
+                         device:dict|None=None,ref_state:str='stock',backend:str='cpu')->dict:
+        from app.performance import plan
+        return plan(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,backend)
+
+    @op('用户确认后仅提交列出的 CFD 车速，plan_id 来自 performance_plan。联合工况与训练集隔离')
+    def performance_submit(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',
+                           device:dict|None=None,ref_state:str='stock',backend:str='cpu',plan_id:str='',idempotency_key:str='')->dict:
+        from app.performance import plan
+        return plan(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,backend,True,idempotency_key,plan_id)
+
+    @op('按联合试验 batch_id 查询多速度工况、任务 ID 和实时进度')
+    def performance_batch(batch_id:str)->dict:
+        from app.performance import batch_detail
+        return batch_detail(batch_id)
+
     @op('只读逐项收敛回放。指定正式算例，读取末50/100/200步载荷、漂移与力矩')
     def diagnostics_replay(run_id:str)->dict:
         from app.convergence import replay
         return replay(run_id)
 
-    @op('检查原车风道与抽吸装置。params 支持 position_pct、length_mm、width_mm、gap_mm、fan_pa、jet_pa、speed_kmh、efficiency、resolution、exhaust（both/left/right）、curtains（all/lateral/ends/front/rear）、state。只预览')
+    @op('检查风道与抽吸装置。params 支持 parts 被动件、 position_pct、length_mm、width_mm、gap_mm、fan_pa、jet_pa、speed_kmh、efficiency、resolution、exhaust（both/left/right）、curtains（all/lateral/ends/front/rear）、state。只预览')
     def device_preflight(vehicle_id:str,params:dict|None=None)->dict:
         from app.device import preflight
         return preflight(vehicle_id,params or {})
@@ -191,7 +219,7 @@ if PG:
         from app.device import budget
         return budget(vehicle_id,params or {})
 
-    @op('确认后提交单次独立主动气动试验。params.state 为 stock 原车、off 停机、extract 抽吸、curtain 气幕、both 联动。只使用原车几何，禁止自动批量提交')
+    @op('确认后提交单次独立主动气动试验。params.state 为 stock 原车、off 停机、extract 抽吸、curtain 气幕、both 联动。可带 parts 被动件，禁止自动批量提交')
     def device_submit(vehicle_id:str,params:dict,expected_group:str='',idempotency_key:str='')->dict:
         from app.device import submit
         return submit(vehicle_id,params,idempotency_key,expected_group)

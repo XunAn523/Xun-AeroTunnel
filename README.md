@@ -1,5 +1,9 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[P19–P21 性能工作台说明](docs/v2/p19-p21-implementation.md)　[GR86 多车速性能](http://127.0.0.1:18762/?run=flow-gr86-001&tab=performance)　[Cayman S 多车速性能](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=performance)
+
+打开「车速曲线 → 性能工作台」，选择原车、历史方案或当前草稿。实心点显示 CFD 结果，虚线显示估算。需要风机与常规零件共同求解时，选择「联合风道 → 多车速 CFD」，先核对预检预算。
+
 [P16–P18 使用与验证](docs/v2/p16-p18-implementation.md)　[GR86 风道试验对照](http://127.0.0.1:18762/?run=flow-gr86-001&tab=parts&device=1&proof=proof-bbca08ee16fa52)　[Cayman S 风道装配](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=parts&device=1)
 
 在「任务中心 → 收敛」回放多窗口载荷，在「改装装配 → 风道」预检车底净空与气幕覆盖。主动装置采用独立稳态试验，当前停机与联动对照仍有收敛警告，只供趋势筛选，未写入正式算例库或训练集。

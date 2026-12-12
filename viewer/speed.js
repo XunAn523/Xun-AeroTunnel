@@ -211,7 +211,7 @@ const speedUI=(()=>{
       option(menu,s.study_id,(s.backend&&s.backend!=='cpu'?s.backend.toUpperCase()+' · ':'CPU · ')+s.name+' · '+v[0]+(v.length>1?'–'+v.at(-1):'')+' km/h · '+s.study_id.slice(-4))
    }
    const newButton=action('＋ 新计算',()=>{menu.value='';configure()});newButton.id='newStudy';
-   const ctrl=add(node('div',null,'sweepHead'),node('b','车速曲线'),menu,newButton);
+   const ctrl=add(node('div',null,'sweepHead'),action('性能工作台',()=>workbench(),'perfOpen'),menu,newButton);
    const extra=node('div',null,'sweepActions');extra.id='sweepActions';
    ctrl.append(extra);
    const board=node('div');board.id='sweepBoard';root.replaceChildren(ctrl,board);root.scrollTop=0;
@@ -234,7 +234,7 @@ const speedUI=(()=>{
    ++epoch;resetView();batch=null;requested='';$('newStudy').hidden=true;
    const v=selected(),vid=v.vehicle_id,board=$('sweepBoard'),root=node('div',null,'speedForm');
    board.replaceChildren(root);$('sweepActions').replaceChildren(node('span','零偏航 · 移动地面','minor'));
-   const candidate=Object.keys(draft).filter(k=>!disabledParts.has(k)).map(k=>templates[k].name).join(' + ')||'原车';
+   const candidate=Object.keys(draft).filter(k=>!disabledParts.has(k)).map(k=>templates[garageUI.base(k)].name).join(' + ')||'原车';
    const c=add(node('div',null,'sweepLine'),node('span','当前方案'),node('b',candidate),action('编辑装配',()=>selectTab('parts')));
    const refSelect=selectMenu('sweepRef','同车型参照');
    option(refSelect,'','原车');
@@ -564,6 +564,11 @@ const speedUI=(()=>{
         node('p','新算 '+plan.counts.new+'　复用 '+plan.counts.cached+'　队列共用 '+plan.counts.shared+'。新工况独立求解 1,000 步。'),
         node('p',plan.backend==='cpu'?(plan.scheduling?.reason||'使用 CPU 基准'):'GPU 后端仍在试验中，结果请与 CPU 基准复核。','minor'),button)
  }
- return {single,showScene,install,change,quality,tasks,openLog,openStudy,status,tabChanged,init,resetView,enabled:()=>available,scene:()=>scene,
+ async function workbench(opts={}){
+   if(tab!=='speeds')selectTab('speeds');
+   ++epoch;++preview;requested='';pending='';resetView();batch=null;
+   return performanceUI.mount(opts)
+ }
+ return {workbench,single,showScene,install,change,quality,tasks,openLog,openStudy,status,tabChanged,init,resetView,enabled:()=>available,scene:()=>scene,
    fromDraft:()=>{forceNew=true;selectTab('speeds')}}
 })();

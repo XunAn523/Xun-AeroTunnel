@@ -132,6 +132,8 @@ const devices=(()=>{
     const home=action('‹ 常规装配',()=>{showLiveEdit(null);renderParts()}),submit=action('计算此状态',run,'black'),status=node('span');
     submit.id='deviceSubmit';submit.disabled=true;
     const head=add(node('div',null,'devHead'),home,node('b','风道与主动地效'),select,action('车底视角',()=>setCamera({preset:'base'})),action('恢复默认',()=>{localStorage.removeItem(key);editor(v)}));
+    const multi=action('联合多车速',()=>speedUI.workbench({device:structuredClone(p)}));
+    multi.id='deviceMulti';multi.disabled=true;head.append(multi);
     body.append(form,evidence);
     footer.append(status,submit);
     const pane=add(node('div',null,'devPane'),head,body,footer);
@@ -152,7 +154,7 @@ const devices=(()=>{
        menu.onchange=()=>{p[id]=menu.value;change()};
        form.append(add(node('label'),node('span',label),menu))
     }
-    form.append(add(node('label'),node('span','网格'),level),node('small','独立试验 · 基于当前车型原车，不含常规改装草稿。停机为零压升通流。'))
+    form.append(add(node('label'),node('span','网格'),level),node('small','单次计算使用原车。点「联合多车速」可叠加常规装配草稿。停机零压升通流。'))
     async function run(){
        if(!ready||!valid())return;
        const cfg=ready;
@@ -164,7 +166,7 @@ const devices=(()=>{
        }finally{if(ready===cfg)submit.disabled=false}
     }
     function change(){
-       const token=++seq;ready=null;clearTimeout(timer);submit.disabled=true;
+       const token=++seq;ready=null;clearTimeout(timer);submit.disabled=multi.disabled=true;
        if(!valid())return;
        evidence.replaceChildren();showLiveEdit(null);
        if(form.querySelector(':invalid')){status.textContent='请检查参数范围';return}
@@ -177,7 +179,7 @@ const devices=(()=>{
            localStorage.setItem(key,JSON.stringify(p));status.textContent=d.issues.join(' / ');
            const clearance=action('净空与气幕覆盖',()=>clearanceMap(d));
            if(!d.valid){evidence.append(clearance,node('p',d.issues.join(' / '),'warn'));return}
-           ready=d;submit.disabled=false;
+           ready=d;submit.disabled=multi.disabled=false;
            const hit=d.existing[p.state];
            submit.textContent=hit?(hit.stage==='completed'?'查看结果':'查看任务'):'计算此状态';
            status.textContent=d.cells.toLocaleString()+' 单元 · '+d.steps+' 步 · CPU · '+Object.keys(d.existing).length+'/5 已有';
@@ -205,11 +207,12 @@ const devices=(()=>{
     }
     if(!r){box.append(node('p',j.error||j.stage));return}
     const cfg=r.params;
+    if(Object.keys(cfg.parts||{}).length)box.append(node('p','联合装配 · '+Object.keys(cfg.parts).map(k=>templates[garageUI.base(k)]?.name||k).join(' + ')+'，A 表示保留被动件、移除风道。'));
     box.append(node('p',cfg.speed_kmh+' km/h　离地 '+cfg.gap_mm+' mm　位置 '+cfg.position_pct+'% 轴距　'+cfg.length_mm+' × '+cfg.width_mm+' mm　主机 / 气幕设定 '+cfg.fan_pa+' / '+cfg.jet_pa+' Pa　'+r.cell_count.toLocaleString()+' 单元'));
     const fields=['front_down_N','rear_down_N','down_N','drag_N'];
     box.append(node('p',r.warnings.filter(w=>!r.stability.issues.includes(w)).join(' · '),'warn'),node('p','同工况 · 末 100 步 · 向下为正 · 停机零压升。缺项不补算。'));
     box.append(grid(['状态','前轴 N','后轴 N','整车 N','风阻 N','流体 W','电功率 W'],Object.keys(states).map(k=>{
-        const t=d.results[k];return [states[k],...fields.map(f=>fmt(t?.values[f])),fmt(t?.fluid_W),fmt(t?.electric_W)]
+        const t=d.results[k];return [k==='stock'&&Object.keys(cfg.parts||{}).length?'A 无风道':states[k],...fields.map(f=>fmt(t?.values[f])),fmt(t?.fluid_W),fmt(t?.electric_W)]
     })));
     if(d.comparisons.length){
        box.append(grid(['对照','前轴 Δ N','后轴 Δ N','整车 Δ N','风阻 Δ N','阻力功率 Δ W'],d.comparisons.map(c=>[

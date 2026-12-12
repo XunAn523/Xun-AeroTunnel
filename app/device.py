@@ -3,6 +3,9 @@ from app.store import ROOT,DATA,WSROOT,sha,decode,digest,get,put,once,sql,now,ui
 from app import device_mesh as mesh,convergence
 import os,json,math,shutil,subprocess,time,re,traceback,zipfile
 from pathlib import Path
+from contextlib import contextmanager
+import tempfile
+from app.store import normalize,run_py,pack
 from statistics import fmean
 from typing import Literal
 from pydantic import BaseModel,Field,ConfigDict
@@ -12,6 +15,8 @@ STEPS=240
 STATES={'stock':'A 原车','off':'B 停机','extract':'C 主抽吸','curtain':'D 气幕','both':'E 联动'}
 class Setup(BaseModel):
     model_config=ConfigDict(extra='forbid',allow_inf_nan=False,strict=True)
+    parts:dict=Field(default_factory=dict)
+    layered:bool=False
     position_pct:float=Field(default=45.,ge=18,le=82)
     length_mm:float=Field(default=960.,ge=650,le=1600)
     width_mm:float=Field(default=840.,ge=500,le=1450)
@@ -46,9 +51,25 @@ def inputs(vid):
         raise ValueError('请先补齐车身边界和正投影面积')
     return row['name'],g,path
 
+@contextmanager
+def fitted(vid,g,body,p):
+    if not p.get('parts'):
+        yield g,body
+        return
+    with tempfile.TemporaryDirectory(prefix='xa-hybrid-') as tmp:
+        out=run_py('app.refit',payload=pack(dict(vehicle_id=vid,parts=p['parts'],export=tmp)))
+        report=json.loads(out.strip().splitlines()[-1])
+        if not report['valid']:raise ValueError(report['error'])
+        geom=decode(Path(tmp)/'geometry.json')
+        path=Path(tmp)/'body.stl'
+        if (report['body']!=g['stl_sha256']['body'] or geom['variant']['parameters']!=p['parts']
+            or sha(path)!=geom['stl_sha256']['body']):raise ValueError('联合装配几何签名不符')
+        yield geom,path
+
 def group_key(vid,g,p):
     return digest([PROFILE,vid,g['stl_sha256'],g['wheelbase_m'],g['area_m2'],g['wheels'],
-        {k:v for k,v in p.items() if k!='state'},STEPS,sha(ROOT/'app/device_mesh.py'),sha(ROOT/'app/device.py')])
+        {k:v for k,v in p.items() if k!='state'},STEPS,sha(ROOT/'app/device_mesh.py'),sha(ROOT/'app/device.py'),
+        [sha(ROOT/('app/'+n+'.py')) for n in ('geometry','fit_geometry','refit','stl_mount','spec')] if p.get('parts') else []])
 
 def history(group):
     with sql() as c:
@@ -58,15 +79,19 @@ def history(group):
 
 def preflight(vid,params):
     p=Setup.model_validate(params).model_dump()
+    p['parts']=normalize(p['parts'])
+    p['layered']=p['layered'] or bool(p['parts'])
     name,g,body=inputs(vid)
-    plan=mesh.layout(g,body,p)
-    if plan['valid']:
-        _,cells,_,_,boxes=mesh.grid(g,body,p,plan)
-        plan.update(boxes=boxes,cells=int((cells==0).sum()))
+    with fitted(vid,g,body,p) as (actual,stl):
+        plan=mesh.layout(actual,stl,p)
+        plan['fitted_sha']=actual['stl_sha256']['body']
+        if plan['valid']:
+            _,cells,_,_,boxes=mesh.grid(actual,stl,p,plan)
+            plan.update(boxes=boxes,cells=int((cells==0).sum()))
     group=group_key(vid,g,p)
     return dict(profile=PROFILE,vehicle_id=vid,name=name,params=p,group=group,steps=STEPS,
         geometry_sha=g['stl_sha256']['body'],air_density=1.2,wheelbase_m=g['wheelbase_m'],
-        mesh_note='全车柱状包络 · 等效旋转轮 · 单相稳态 SST · 零偏航 · 理想定压升 · 仅作趋势试验',
+        mesh_note=('联合装配分层网格' if p['layered'] else '全车柱状包络')+' · 等效旋转轮 · 单相稳态 SST · 零偏航 · 理想定压升 · 仅作趋势试验',
         slot_width_mm=[p['length_mm']/18,p['width_mm']/16],**plan)
 
 def contrasts(results,speed):
@@ -95,7 +120,7 @@ def summary(group,speed):
 def budget(vid,params):
     a=preflight(vid,params)
     with sql() as c:
-        refs=[dict(id=t,name=n) for t,n in c.execute("select id,data->>'title' from record where kind='device_evidence' and data->>'vehicle_id'=%s and data->>'geometry_sha'=%s",(vid,a['geometry_sha']))]
+        refs=[] if a['params']['parts'] else [dict(id=t,name=n) for t,n in c.execute("select id,data->>'title' from record where kind='device_evidence' and data->>'vehicle_id'=%s and data->>'geometry_sha'=%s",(vid,a['geometry_sha']))]
     return {**a,**summary(a['group'],a['params']['speed_kmh']), 'evidence':refs}
 
 def result(jid):
@@ -110,19 +135,24 @@ def submit(vid,params,key,expected=''):
     group=a['group'];p=a['params']
     if expected and expected!=group:raise ValueError('车模或配置已变，重新预检')
     dk=digest([group,p['state']])
-    def insert(c):
-        if stopping(c):raise ValueError('SERVICE_STOPPING')
-        c.execute('select pg_advisory_xact_lock(hashtextextended(%s,0))',(dk,))
-        found=c.execute("""select payload from job where dedupe_key=%s and state in
-          ('queued','running','leased','completed') limit 1""",(dk,)).fetchone()
-        if found:return dict(found[0],deduplicated=True)
-        jid=uid('fan')
-        j=dict(job_id=jid,name=a['name']+' · 风道 '+STATES[p['state']]+f" · {p['speed_kmh']:g} km/h",
-            mode='solve',backend='cpu',device=p,device_group=group,device_key=dk,profile=PROFILE,vehicle_id=vid,
-            assembly_id=None,revision_id=None,compare_to=None,created=now(),updated=now(),stage='queued',
-            run_id=None,step=0,total_steps=STEPS,cached=False)
-        return put('job',jid,j,c)
-    return once(key,['device_submit',dk],insert)
+    return once(key,['device_submit',dk],lambda c:enqueue(c,a))
+
+def enqueue(c,a,batch=''):
+    vid,group,p=a['vehicle_id'],a['group'],a['params']
+    dk=digest([group,p['state']])
+    if stopping(c):raise ValueError('SERVICE_STOPPING')
+    c.execute('select pg_advisory_xact_lock(hashtextextended(%s,0))',(dk,))
+    found=c.execute("""select payload from job where dedupe_key=%s and state in
+      ('queued','running','leased','completed') limit 1""",(dk,)).fetchone()
+    if found and found[0].get('cancel'):raise ValueError('正在取消同工况，请稍后重试')
+    if found:return dict(found[0],deduplicated=True)
+    jid=uid('fan')
+    label='A 无风道' if p.get('parts') and p['state']=='stock' else STATES[p['state']]
+    j=dict(job_id=jid,performance_id=batch,name=a['name']+(' · 联合装配 ' if p.get('parts') else ' · 风道 ')+label+f" · {p['speed_kmh']:g} km/h",
+        mode='solve',backend='cpu',device=p,device_group=group,device_key=dk,profile=PROFILE,vehicle_id=vid,
+        assembly_id=None,revision_id=None,compare_to=None,created=now(),updated=now(),stage='queued',
+        run_id=None,step=0,total_steps=STEPS,cached=False)
+    return put('job',jid,j,c)
 
 def series(path,n,col):
     rows=[]
@@ -232,7 +262,9 @@ wait "$pid"
         if shutil.disk_usage(WSROOT).free<4*1024**3:raise ValueError('WSL 磁盘空间不足')
         stage('meshing','车身投影、通道、喷口、支架与风机面')
         case.mkdir()
-        meta=mesh.build(case,p,g,body,STEPS)
+        with fitted(vid,g,body,p) as (actual,stl):
+            meta=mesh.build(case,p,actual,stl,STEPS)
+            meta['fitted_sha']=actual['stl_sha256']['body']
         (case/'device.json').write_text(json.dumps(dict(params=p,metadata=meta,wheelbase_m=g['wheelbase_m'],sha=g['stl_sha256']),allow_nan=False),encoding='utf8')
         (log/'meshing.log').write_text('cells: '+str(meta['cell_count'])+'\n'+json.dumps(meta,ensure_ascii=False),encoding='utf8')
         test=phase('mesh_check','checkMesh')
@@ -242,6 +274,7 @@ wait "$pid"
         r=analyse(case,meta,p,g,solve,test)
         stage('verifying','核对载荷与原始场归档')
         r['slice']=gap_field(case,meta,STEPS)
+        r['fitted_sha']=meta['fitted_sha']
         r.update(vehicle_id=vid,job_id=jid,group=j['device_group'],geometry_sha=g['stl_sha256']['body'])
         (log/'report.json').write_text(json.dumps(r,ensure_ascii=False,allow_nan=False),encoding='utf8')
         with zipfile.ZipFile(log/'device.zip','w',zipfile.ZIP_DEFLATED,compresslevel=1) as z:
