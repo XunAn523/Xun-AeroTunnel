@@ -5,15 +5,27 @@ const regionView=(()=>{
  const mix=(a,b,t)=>[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]),a[2]+t*(b[2]-a[2])];
  const sign=x=>mix(neutral,x<0?dec:inc,Math.sqrt(clamp(Math.abs(x))));
  const sep=[[102,116,133],[73,176,201],[255,207,67],[255,63,36]];
- async function read(r){
-   const res=await fetch('/api/region-field/'+r.field_id);
-   if(!res.ok)throw Error('场数据读取失败');
-   const buf=await res.arrayBuffer(),[version,count,slices]=new Uint32Array(buf,0,3);
+ async function read(r,signal){
+   const get=async suffix=>{
+     const request=()=>fetch('/api/region-field/'+r.field_id+suffix,{signal});
+     let res=await request();
+     if(res.status>=500&&!signal?.aborted){
+        await new Promise(f=>setTimeout(f,800));
+        res=await request()
+     }
+     if(!res.ok)throw Error('场数据读取失败 '+res.status);
+     return res.arrayBuffer()
+   };
+   const [buf,loads]=await Promise.all([get(''),get('?vertical=true')]);
+   const [version,count,slices]=new Uint32Array(buf,0,3);
+   if(loads.byteLength!==count*12)throw Error('垂向壁面数据长度不符');
+   const vertical=new Float32Array(loads);
+   if(!vertical.every(Number.isFinite))throw Error('垂向壁面数据无效');
    if(version!==1||buf.byteLength!==12+4*(14*count+15*slices))throw Error('末场网格长度不符');
    const wall=new Float32Array(buf,12,count*14),wake=new Float32Array(buf,12+count*56);
    const pos=new Float32Array(count*9);
    for(let i=0;i<count;i++)for(let j=0;j<9;j++)pos[i*9+j]=wall[i*14+j];
-   return {r,wall,wake,pos,count}
+   return {r,wall,wake,pos,count,vertical}
  }
  // Rasterize the actual triangles at pixel centres; shared by wake cuts and CPU fallback.
  function triangle(x0,y0,x1,y1,x2,y2,w,h,visit){
@@ -63,13 +75,18 @@ const regionView=(()=>{
     let last,painted='';
     function draw(state,fast=false){
       const {mode,key,metric,values,span,az,el,scale}=state;
-      const signature=[mode,key,metric,span].join('/');
+      const signature=[mode,key,metric,span,state.local].join('/');
       if(painted!==signature){
+        const local=i=>{
+           const p=data.vertical[3*i],v=data.vertical[3*i+1],m=data.vertical[3*i+2]/r.wheelbase_m;
+           return sign((metric==='front_down_N'?(p+v)/2-m:metric==='rear_down_N'?(p+v)/2+m:
+             metric==='pressure_down_N'?p:metric==='viscous_down_N'?v/.015:p+v)/r.q_Pa)
+        };
         const bands=r.regions.map(q=>sign(values[q.key]/span));
         for(let i=0;i<count;i++){
            const j=14*i,k=wall[j+9],reg=r.regions[k].key;
            const c=key&&reg!==key?[66,78,95]:mode==='separation'?sep[wall[j+13]]:
-             mode==='density'?sign((metric==='viscous_N'?wall[j+11]/.015:metric==='pressure_N'?wall[j+10]:wall[j+10]+wall[j+11])/r.q_Pa):bands[k];
+             state.local?local(i):mode==='density'?sign((metric==='viscous_N'?wall[j+11]/.015:metric==='pressure_N'?wall[j+10]:wall[j+10]+wall[j+11])/r.q_Pa):bands[k];
            const p=i*9;
            for(let a=0;a<3;a++)color[p+a]=color[p+a+3]=color[p+a+6]=Math.round(c[a])
         }

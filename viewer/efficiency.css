@@ -1,0 +1,64 @@
+.efControls,.efControls label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.efControls label{color:var(--sub);font-size:12px}
+.efChart{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(340px,1fr);border-bottom:1px solid var(--rgRule)}
+.efPlot{min-width:0;padding:8px 12px;display:grid;align-items:center}
+.efPlot svg{width:100%;display:block;height:clamp(300px,36dvh,460px);overflow:visible}
+.efPlot text{font-size:12px;fill:var(--sub);user-select:none;pointer-events:none}
+.efPlot .efAxis,.efPlot .efName{fill:var(--ink);font-weight:550}
+.efPlot .efChosen{fill:var(--warm);font-weight:700}
+.efGrid,.efZero,.efLeader{stroke:var(--sub);stroke-opacity:.18;stroke-dasharray:3 4}
+.efZero,.efLeader{stroke-dasharray:none;stroke-opacity:.75}
+.efLeader{stroke-opacity:.65}
+.efPoint{cursor:pointer;stroke:var(--ui-panel,#fff);stroke-width:1.4}
+.efPoint:is(:hover,:focus,[aria-pressed=true]){stroke:var(--ink);stroke-width:2.5;outline:none}
+.efRead{display:flex;flex-direction:column;justify-content:center;min-width:0;border-left:1px solid var(--rgRule)}
+.efRead header,.efBars header,.efFoot{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.efRead header,.efRead p{padding:12px 18px;margin:0;line-height:1.55}
+.efRead header{font-size:15px}
+.efRead p,.efRead small,.efStat span,.efFoot{color:var(--sub);font-size:12px}
+.efStats{display:grid;grid-template-columns:1fr 1fr;border-block:1px solid var(--rgRule)}
+.efStat{min-width:0;padding:17px;display:grid;align-content:start;gap:7px;background:var(--ui-tint);overflow-wrap:anywhere}
+.efStat:nth-child(odd){border-right:1px solid var(--rgRule)}
+.efStat:nth-child(-n+2){border-bottom:1px solid var(--rgRule)}
+.efStat strong{font:600 clamp(15px,1.23vw,23px)/1.35 var(--mono);letter-spacing:-.03em}
+.efStat small{font-size:11px;line-height:1.4}
+.efAxles{padding:18px 5%;display:flex;flex-direction:column;justify-content:center}
+.efBars{padding:14px 0}
+.efBars+.efBars{border-top:1px solid var(--rgRule)}
+.efBars header{margin-bottom:9px}
+.efBars header strong{font:600 15px var(--mono)}
+.efBars>div{display:grid;align-items:center;grid-template-columns:18px 1fr 74px;gap:5px;font:13px var(--mono)}
+.efBars>div+div{margin-top:6px}
+.efBars>div b{text-align:right;font-weight:500}
+.efTrack{height:20px;position:relative;background:var(--ui-tint)}
+.efTrack:after{content:'';position:absolute;inset:0 50% 0 auto;border-right:1px solid var(--sub)}
+.efTrack i{position:absolute;top:3px;bottom:3px}
+.efPos{background:#ee673c}.efNeg{background:#258ee2}
+.efBars>div:not(:last-child) i{opacity:.58}
+.efFoot{padding:0 79px 0 23px;display:grid;grid-template-columns:1fr auto 1fr;font-size:11px}
+.efFoot span:last-child{text-align:right}
+.efTable table :is(th,td){padding-inline:8px}
+.efTable table td:first-child{min-width:112px}
+#regDialog .efTable tr td:first-child,.efTable table th:first-child{position:sticky;left:0;z-index:1;background:var(--ui-panel,#fff)}
+.efTable table th:first-child{z-index:2;background:var(--ui-tint)}
+#regDialog .efTable td i{opacity:.18}
+#regDialog .efTable tr.isPicked button{font-weight:700}
+#regDialog:has(.efTable) .rgTop{z-index:3}
+@media(max-width:1050px){
+ .efChart{grid-template-columns:minmax(0,1fr) 316px}
+ .efStat{padding:12px}
+ .efPlot{padding:6px}
+}
+@media(max-width:850px){
+ .efChart{grid-template-columns:minmax(0,1fr)}
+ .efRead{border:0;border-top:1px solid var(--rgRule)}
+ .efRead p,.efRead header{padding:7px 10px}
+ .efStat{padding:10px;gap:3px}
+ .efAxles{padding:12px}
+ .efPlot svg{height:auto;max-height:330px}
+}
+@media(max-width:440px){
+ .efFoot{padding-right:69px;gap:1px}
+ .efBars>div{grid-template-columns:16px 1fr 64px;font-size:12px}
+ .efStat strong{font-size:14px}
+}

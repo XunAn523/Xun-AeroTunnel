@@ -728,7 +728,7 @@ async function init(){
  const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
  if(initial==='ride'&&modern)await speedUI.workbench({ride:true});
  if(initial==='performance'&&modern)await speedUI.workbench({proof:new URLSearchParams(location.search).get('proof')});
- if(['regions','wake','separation'].includes(initial)&&modern&&id){
+ if(['regions','wake','separation','loads3d','efficiency','balance'].includes(initial)&&modern&&id){
     await regionUI.open(id,new URLSearchParams(location.search).get('reference')||'',initial==='regions'?'region':initial)
  }
  if(initial==='drag'&&modern&&!$('cdOpen').hidden&&id===active)$('cdOpen').click();

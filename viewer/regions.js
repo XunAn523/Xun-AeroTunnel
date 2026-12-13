@@ -3,19 +3,23 @@ const regionUI=(()=>{
  const fmt=(n,d=2)=>n==null?'—':n.toFixed(d),sign=(x,d)=>x==null?'—':(x>0?'+':'')+fmt(x,d);
  const stations=[[-1,'纵向近中面'],[.05,'车尾后 0.05 L'],[.15,'车尾后 0.15 L'],[.30,'车尾后 0.30 L'],[.50,'车尾后 0.50 L'],[1,'车尾后 1.00 L']];
  const metrics=[['drag_N','总阻力'],['pressure_N','压力阻力'],['viscous_N','黏性阻力']];
- const modes=[['region','分区贡献'],['density','局部受力'],['wake','车尾流场'],['separation','分离迹象']];
+ const modes=[['region','阻力贡献'],['loads3d','下压力'],['efficiency','空力效率'],['balance','轴荷平衡'],['density','局部阻力'],['wake','车尾流场'],['separation','分离迹象']];
  function menu(id,title,items){
    const el=node('select');el.id=id;el.ariaLabel=title;el.title=title;
    for(const [k,name] of items)option(el,String(k),name);
    return el
  }
  function csv(d){
-   const cols=['faces','area_m2','drag_N','pressure_N','viscous_N','Cd','eligible_m2','reverse_m2'];
+   const cols=['faces','area_m2','drag_N','pressure_N','viscous_N','Cd','eligible_m2','reverse_m2',
+     'down_N','pressure_down_N','viscous_down_N','front_down_N','rear_down_N','pitch_Nm','Cl','down_coeff',
+     'drag_pitch_Nm','height_transfer_N','drag_W','efficiency','incremental_efficiency','balance_pct','balance_effect_pp','front_gain_pct','tradeoff'];
    const rows=[['role','run_id','step','type','region_or_station_L',...cols,'low_m2','mean_ux_ratio','quality','coverage','speed_kmh','q_Pa','reference_area_m2']];
    for(const [k,s] of [['A',d.reference],['B',d.candidate]])if(s){
+     rows.push([k,s.run_id,s.end_step,'vehicle','total',...cols.map(c=>s[c]),'','',s.quality,'',s.speed_kmh,s.q_Pa,s.area_m2]);
      for(const f of s.regions)rows.push([k,s.run_id,s.end_step,'surface',f.name,...cols.map(c=>f[c]),'','',s.quality,'',s.speed_kmh,s.q_Pa,s.area_m2]);
      for(const p of s.wake)rows.push([k,s.run_id,s.end_step,'wake',p.station<0?'centre':p.station,...cols.map(c=>p[c]),p.low_m2,p.mean_ux_ratio,s.quality,p.coverage,s.speed_kmh,s.q_Pa,s.area_m2])
    }
+   if(d.reference)rows.push(['B-A',d.candidate.run_id,d.candidate.end_step,'vehicle','total',...cols.map(c=>d.delta_loads[c]),'','','','',d.candidate.speed_kmh,d.candidate.q_Pa,d.candidate.area_m2]);
    if(d.reference)for(const f of d.rows)rows.push(['B-A',d.candidate.run_id,d.candidate.end_step,'surface',f.name,...cols.map(c=>f.delta[c]),'','','','','','','']);
    if(d.reference)for(const [i,f] of d.candidate.wake.entries()){
       const a=d.reference.wake[i];
@@ -35,6 +39,7 @@ const regionUI=(()=>{
    top.append(node('b','整车流场分析'),node('span','A'),a,node('span','B'),b,download,close);
    dlg.replaceChildren(top,status,panel);
    if(!dlg.open)dlg.showModal();
+   const defaultMode=regionEfficiency.modes.includes(start)?'region':start;
    let seq=0,clear=()=>{},report;
    dispose=()=>{++seq;clear();dlg.onclose=null;panel.replaceChildren();dispose=null};
    dlg.onclose=dispose;
@@ -57,15 +62,15 @@ const regionUI=(()=>{
       try{
         const d=await tool('region_report',{run_id:b.value,reference:a.value});
         if(seq!==n)return;
-        status.textContent='读取三维壁面和原始流场截面…';
-        const data=await Promise.all([d.reference,d.candidate].filter(Boolean).map(regionView.read));
-        if(seq!==n)return;
-        report=d;clear=mount(panel,d,data,start);download.disabled=false;status.hidden=true;dlg.scrollTop=0
+        const data=[d.reference,d.candidate].filter(Boolean).map(r=>({r}));
+        report=d;
+        clear=mount(panel,d,data,start,k=>{start=regionEfficiency.modes.includes(k)?k:defaultMode},download);
+        status.hidden=true;dlg.scrollTop=0
       }catch(e){if(seq===n){status.textContent=e.message;panel.replaceChildren()}}
    }
    b.onchange=()=>{sync('');load()};a.onchange=load;sync(ref);await load()
  }
- function mount(host,d,fields,initial){
+ function mount(host,d,fields,initial,onMode,download){
     const pair=!!d.reference,base=d.reference,b=d.candidate,L=b.bounds[1][0]-b.bounds[0][0];
     const modeBar=node('div',null,'rgBar'),actions=node('div',null,'rgActions'),deck=node('div',null,'rgDeck');
     const state={mode:initial,key:'',metric:'drag_N',az:.60,el:.32,scale:1,values:{},span:1};
@@ -77,17 +82,21 @@ const regionUI=(()=>{
     const grid=node('div',null,'rgTable'),insight=node('div',null,'rgInsight');
     let vectors=true,difference=false,frame=0,dead=false;
     const tabs=modes.map(([k,name])=>{
-       const t=action(name,()=>{state.mode=k;state.key='';update()});t.dataset.regionMode=k;modeBar.append(t);return t
+       const t=action(name,()=>{onMode(k);if(!regionEfficiency.modes.includes(state.mode)||!regionEfficiency.modes.includes(k))state.key='';state.mode=k;update()});t.dataset.regionMode=k;modeBar.append(t);return t
     });
     actions.append(metric,views,reset,plane,arrows,diff);modeBar.append(actions);
     deck.classList.toggle('pairView',pair);lower.append(grid,insight);
-    host.append(modeBar,summary,deck,legend,lower);
+    const chart=node('div',null,'efChart');
+    const message=node('div',null,'rgStatus'),controller=new AbortController();
+    host.append(modeBar,summary,message,deck,chart,legend,lower);
+    let ready=false,busy=false,failed=false;
     const slots=fields.map((data,i)=>{
        const pane=node('div',null,'rgView'),head=node('div',null,'rgName'),canvas=node('canvas'),cut=node('canvas'),note=node('div',null,'rgNote');
        canvas.className='rgCar';cut.className='rgCut';cut.hidden=true;canvas.ariaLabel=data.r.name+' 可旋转三维视图';
        const probe=node('div',null,'rgProbe');probe.hidden=true;
        pane.append(head,canvas,cut,note,probe);deck.append(pane);
-       const renderer=regionView.surface(canvas,data);canvas.dataset.backend=renderer.backend;
+       const slot={pane,head,canvas,cut,renderer:null,note,data};
+       pane.hidden=true;
        let down;
        canvas.onpointerdown=e=>{down=[e.clientX,e.clientY,state.az,state.el];canvas.setPointerCapture(e.pointerId)};
        canvas.onpointermove=e=>{
@@ -97,15 +106,39 @@ const regionUI=(()=>{
           paint(true)
        };
        canvas.onpointerup=e=>{
-          if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<4)focus(renderer.pick(e));
+          if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<4)focus(slot.renderer.pick(e));
           down=null;paint()
        };
        canvas.onpointercancel=()=>{down=null;paint()};
        canvas.onwheel=e=>{e.preventDefault();state.scale=Math.max(.6,Math.min(4,state.scale*Math.exp(-.001*e.deltaY)));paint()};
-       return {pane,head,canvas,cut,renderer,note,data}
+       return slot
     });
+    async function fetchGeometry(){
+       if(ready||busy||deck.hidden||dead)return;
+       busy=true;failed=false;download.disabled=true;
+       message.hidden=false;message.textContent='读取三维壁面与尾流… 可直接切换空力效率或轴荷平衡。';
+       try{
+          const data=await Promise.all(fields.map(s=>regionView.read(s.r,controller.signal)));
+          if(dead)return;
+          for(const [i,s] of slots.entries()){
+             Object.assign(s.data,data[i]);
+             s.renderer=regionView.surface(s.canvas,s.data);
+             s.canvas.dataset.backend=s.renderer.backend
+          }
+          ready=true;
+          for(const s of slots)s.pane.hidden=false;
+          message.hidden=true;paint()
+       }catch(e){
+          if(dead)return;
+          for(const s of slots){s.renderer?.close();s.renderer=null}
+          failed=true;
+          message.replaceChildren(node('span',e.message+'。仍可查看表格、效率图和轴荷平衡。 '),action('重试加载三维',fetchGeometry))
+       }finally{
+          busy=false;if(!dead)download.disabled=false
+       }
+    }
     function paint(fast=false){
-       cancelAnimationFrame(frame);
+       cancelAnimationFrame(frame);if(deck.hidden||!ready)return;
        frame=requestAnimationFrame(()=>{
           if(dead)return;
           if(state.mode==='wake'){
@@ -116,7 +149,7 @@ const regionUI=(()=>{
           }else for(const s of slots)s.renderer.draw(state,fast)
        })
     }
-    const observer=new ResizeObserver(()=>paint());observer.observe(deck);
+    const observer=new ResizeObserver(()=>{if(!deck.hidden)paint();else if(state.mode==='efficiency'&&!dead)loads.resize()});observer.observe(deck);observer.observe(chart);
     views.onchange=()=>{
        [state.az,state.el]=({home:[.6,.32],side:[0,0],base:[0,-1.57],top:[0,1.57],front:[-Math.PI/2,0],back:[Math.PI/2,0]})[views.value];
        state.scale=1;paint()
@@ -126,12 +159,25 @@ const regionUI=(()=>{
        const row=grid.querySelector('.isPicked');
        if(row)grid.scrollTop=Math.max(0,row.getBoundingClientRect().top-grid.getBoundingClientRect().top+grid.scrollTop-grid.clientHeight*.45)
     }
+    const loads=regionEfficiency.setup({d,pair,state,actions,chart,slots,summary,legend,grid,insight,menu,focus,paint,update});
     function update(){
       const mode=state.mode,wake=mode==='wake',separation=mode==='separation',density=mode==='density';
       metric.hidden=separation||wake;views.hidden=reset.hidden=wake;
       plane.hidden=arrows.hidden=!wake;diff.hidden=!wake||!pair;
       arrows.setAttribute('aria-pressed',String(vectors));diff.setAttribute('aria-pressed',String(difference));
       for(const el of tabs)el.setAttribute('aria-pressed',String(mode===el.dataset.regionMode));
+      state.local=false;
+      const isLoad=regionEfficiency.modes.includes(mode);
+      chart.hidden=mode!=='efficiency'&&mode!=='balance';
+      deck.hidden=!chart.hidden;
+      message.hidden=deck.hidden||ready;
+      if(!failed&&!ready&&!deck.hidden)fetchGeometry();
+      download.disabled=busy&&!deck.hidden;
+      if(deck.hidden)views.hidden=reset.hidden=true;
+      metric.hidden=metric.hidden||isLoad;
+      loads.controls.hidden=!isLoad;
+      grid.classList.toggle('efTable',isLoad);
+      if(isLoad)return loads.render();
       const k=separation?'reverse_m2':metric.value,unit=separation?' m²':' N',dig=separation?4:2;
       const sorted=d.rows.slice().sort((x,y)=>(y.delta||y.b)[k]-(x.delta||x.b)[k]);
       state.metric=k;state.values=Object.fromEntries(sorted.map(s=>[s.key,(s.delta||s.b)[k]]));
@@ -230,7 +276,7 @@ const regionUI=(()=>{
     }
     plane.onchange=metric.onchange=update;
     update();
-    return ()=>{dead=true;cancelAnimationFrame(frame);observer.disconnect();slots.forEach(s=>s.renderer.close())}
+    return ()=>{dead=true;controller.abort();cancelAnimationFrame(frame);observer.disconnect();slots.forEach(s=>s.renderer?.close())}
  }
  return {open}
 })();

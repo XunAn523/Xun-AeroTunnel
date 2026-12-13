@@ -63,7 +63,8 @@ const dragUI=(()=>{
    if(list.some(r=>r.quality==='QUALITY_WARNING'))footer.append(node('div','算例有质量警告，数值仅供趋势比较。','warn'));
    const dl=action('导出阻力明细 CSV',()=>csv(set));dl.id='cdCSV';
    const regions=action('分区阻力与尾流 ↗',()=>{$('modal').close();return regionUI.open(b.run_id,a?.run_id)});
-   footer.append(add(node('div',null,'rgLinks'),regions,dl));box.append(footer);return box
+   const loads=action('下压力与效率 ↗',()=>{$('modal').close();return regionUI.open(b.run_id,a?.run_id,'efficiency')});
+   footer.append(add(node('div',null,'rgLinks'),regions,loads,dl));box.append(footer);return box
  }
  async function open(run_id,reference=''){
    const wait=node('p','正在核对原始整车受力与系数记录…');

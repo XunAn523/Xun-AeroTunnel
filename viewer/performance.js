@@ -214,7 +214,7 @@ const performanceUI=(()=>{
      hint.textContent=info.join('　');
      if(!data.configs&&exact(r.b)){
        const show=action('阻力分解 ↗',()=>dragUI.open(r.b.source_ids[0],exact(r.a)&&!r.reason?r.a.source_ids[0]:''));
-       show.id='pfDrag';hint.append('　',show,' ',action('分区与尾流 ↗',()=>regionUI.open(r.b.source_ids[0],exact(r.a)&&!r.reason?r.a.source_ids[0]:'')))
+       show.id='pfDrag';hint.append('　',show,' ',action('分区与效率 ↗',()=>regionUI.open(r.b.source_ids[0],exact(r.a)&&!r.reason?r.a.source_ids[0]:'','loads3d')))
      }
      if(speedUI.scene()&&!r.b.source_ids.includes(speedUI.scene().ids.at(-1)))speedUI.resetView()
    }
