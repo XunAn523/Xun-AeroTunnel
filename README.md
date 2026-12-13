@@ -1,14 +1,44 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[分区下压力、效率与轴荷平衡](docs/v2/region-efficiency.md)　[GR86 空力效率](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=efficiency)　[Cayman S 轴荷](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=balance)　[15 个算例与 24 组对比](docs/v2/efficiency-evidence.csv)
+
+[分区阻力、尾流与分离迹象](docs/v2/region-wake.md)　[GR86 三维分区对比](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=regions)　[Cayman S 尾流对比](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=wake)
+
+在「气动载荷 → 分区与效率」选择同车型、同工况的参照方案。点选车身、散点图或表格，查看各部位的下压力变化、阻力代价和前后轴贡献。也可查看逆剪切与尾流截面，导出各项差值。
+
+[整车 Cd、CdA 与阻力分解](docs/v2/vehicle-drag.md)　[15 个算例核验表](docs/v2/drag-evidence.csv)　[GR86 对比](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=drag)　[Cayman S 对比](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=drag)
+
+在「气动载荷 → 阻力分解」核对压力与黏性阻力，查看原车和改装的差值。在「车速曲线 → 性能工作台」查看 Cd、CdA 曲线和导出数据。
+
+[P22–P24 姿态、侧风与悬架](docs/v2/p22-p24-implementation.md)　[GR86 姿态工作台](http://127.0.0.1:18762/?run=flow-gr86-001&tab=ride)　[Cayman S 姿态工作台](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=ride)
+
+在「车速曲线 → 性能工作台 → 姿态与侧风」设置车高、俯仰、偏航或固定横风。可按车速输入轴行程，或输入整轴刚度回放历史载荷。预览和预检均不启动求解。变姿态 CFD 为独立 CPU 试验，具备相同工况实算点时才显示气动力。
+
+[P19–P21 性能工作台说明](docs/v2/p19-p21-implementation.md)　[GR86 多车速性能](http://127.0.0.1:18762/?run=flow-gr86-001&tab=performance)　[Cayman S 多车速性能](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=performance)
+
+打开「车速曲线 → 性能工作台」，选择原车、历史方案或当前草稿。实心点显示 CFD 结果，虚线显示估算。需要风机与常规零件共同求解时，选择「联合风道 → 多车速 CFD」，先核对预检预算。
+
+[P16–P18 使用与验证](docs/v2/p16-p18-implementation.md)　[GR86 风道试验对照](http://127.0.0.1:18762/?run=flow-gr86-001&tab=parts&device=1&proof=proof-bbca08ee16fa52)　[Cayman S 风道装配](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=parts&device=1)
+
+在「任务中心 → 收敛」回放多窗口载荷，在「改装装配 → 风道」预检车底净空与气幕覆盖。主动装置采用独立稳态试验，当前停机与联动对照仍有收敛警告，只供趋势筛选，未写入正式算例库或训练集。
+
+[双车三方案复盘](http://127.0.0.1:18762/?tab=projects)　[P13–P15 使用与验证](docs/v2/p13-p15-implementation.md)
+
+[仿真任务中心](http://127.0.0.1:18762/?tab=jobs)　[双视图与工程报告](http://127.0.0.1:18762/?tab=engineering)　[导入自定义 STL](http://127.0.0.1:18762/?tab=parts)　[P10–P12 操作与验证](docs/v2/p10-p12.md)
+
+在「改装装配」中选择 **自定义 STL → 导入 / 件库**，指定模型单位、轴向和安装区域。系统按当前车型重新定位支架，几何检查完成后显示预览。每套方案可组合多个模板件与自定义 STL 实例，单个 STL 仍要求封闭实体。进入「压力对比」可选择已发布 A、B 算例，查看原始 Cp、匹配区域 ΔCp 和分区压差，导出带来源与质量警告的离线工程报告。
+
 [GR86 单尾翼与原车实算](docs/gr86-wing.md)　[导入车型与批量求解](docs/vehicles.md)　[下压力数据与质量检查](docs/vehicle-results.md)　[查看 GR86 与 Cayman 对比](http://127.0.0.1:18762/?run=flow-gr86-001&reference=cayman-qv8oi07i&split=1)
 
 [直接调试 GR86 装配](http://127.0.0.1:18762/?run=flow-gr86-001&tab=parts)　[三维实时装配](docs/v2/assembly-editor.png)　[扩散器近景](docs/v2/assembly-detail.png)　[零件组合与底栏高度操作](docs/v2/operations.md#改装装配与底栏高度)
 
 **改装装配** 支持按车型定位单尾翼、后扩散器和前风刃。勾选零件、拖动滑块或输入有效数值就能在上方车模看到橙色改装件。点「聚焦」查看安装位置，点「复位」回到整车。调参只生成本地几何草稿。点击 **计算并对比** 后默认与同车型原车比较，也可以选择该车的已完成装配为参照。完成核验后自动显示前后轴载荷、总下压力和阻力的变化与判断。
 
-新导入车型可以立即调参。首次计算并对比时，请保留工作台页面，等原车基线完成并自动提交改装方案后再关闭。
+新导入车型可以立即调参。首次计算并对比时，后端保存原车和后续装配的依赖关系。提交成功后可以关闭浏览器。原车取消或失败时，后续装配停止。
 
-右侧顶部可切换 Porsche Cayman S 和 Toyota GR86，导入 GLB、OBJ 或 STL。选择“多车对比”查看独立求解的整车下压力、前后轴和风阻。
+[多车、多方案、多速度工作台](http://127.0.0.1:18762/?tab=fleetLab)　[使用说明与验证记录](docs/v2/p7-p9.md)
+
+右侧顶部可切换已登记的车型，导入 GLB、OBJ 或 STL。选择“多车对比”查看实际载荷、同车方案差值和缺项。装配区的“迁移与检查”可将一组设计参数重新适配到另一辆车。
 
 [![Cayman S 与 GR86 的三维压力图](docs/v2/vehicle-split.png)](docs/vehicle-results.md)
 
@@ -17,6 +47,10 @@
 [新版使用与运维](docs/v2/operations.md)　[验收记录](docs/v2/validation.md)　[对话与三维分屏实景](docs/v2/chat-workspace.png)　[展开历史（示例会话）](docs/v2/chat-history.png)　[历史菜单](docs/v2/chat-menu-example.png)
 
 工作台使用 WSL2 Docker Engine、PostgreSQL 17、pgvector 和 SeaweedFS。桌面默认左侧对话占 30%，右侧风洞占 70%。拖动分隔线可调整并记住宽度，双击恢复默认比例。
+
+工作台首次打开跟随系统深浅色。点击右上角「导出」旁的月亮或太阳切换主题，浏览器会记住选择。窄屏进入对话后，主题按钮在「返回风洞」旁边。切换时保留三维视角、对话草稿和压力色标。
+
+拖动三维区下方的横向分隔线可调整数据区高度，双击恢复当前标签的默认高度。每个标签分别记忆设置，窗口缩放时按可用高度调整。手机竖屏的 A/B 视图上下排列，横屏并排显示。
 
 点最左侧的侧栏图标展开历史，当前对话和输入框仍可使用。收起时保留 48 px 图标栏，可直接新建或搜索。点击会话后历史保持展开，刷新会记住开合状态。输入框的「＋」可导入 PDF、Markdown 或打开本地资料库。空间不足时点「返回风洞」恢复三维区。已打开的旧页面请按 Ctrl + F5 刷新。
 
@@ -27,7 +61,7 @@
 [使用说明](docs/workbench-guide.md)　[改装试算数据与限制](docs/workbench-results.md)　[验收与开发说明](docs/workbench-acceptance.md)　[改装报告总表](results/agent-plan/summary.html)　[打开单翼算例](http://127.0.0.1:18762/?run=cayman-dpnz8f04)
 
 - 2011 Cayman S 保留原基线，支持单独或组合装配尾翼、后扩散器、前风刃。新导入车型目前支持整车求解。
-- 手动参数、中文 Agent 与 71 项 MCP 工具共用操作目录。预览、建网和求解相互区分。已核验的同装配同工况结果可复用。
+- 本机 V2 注册 105 个 MCP 工具，其中 94 个可由对话 Agent 调用，另 11 个由工作台管理。预览、建网和求解相互区分。已核验的同装配同工况结果可复用。
 - Cayman S 在 108 km/h 下，单片尾翼使整车升力减少 173.51 N，后轴增载 202.01 N，前轴减载 28.50 N，阻力增加 49.35 N。改装车仍有 170.61 N 净升力。**仅作试算趋势筛选，残差与网格检查有警告，未经实车验证。**
 
 [![单翼工作台](results/agent-plan/wing-mvp.png)](results/agent-plan/wing-comparison.png)

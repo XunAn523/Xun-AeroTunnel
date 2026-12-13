@@ -1,0 +1,49 @@
+.cdPanel{--cpres:var(--series-0,#3676a4);--cvis:var(--series-1,#ba5517);font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums;container:cd / inline-size;min-width:0}
+#modal:has(.cdPanel){width:min(94vw,720px)}
+#modal:has(.cdPanel) #contents{padding-block:12px}
+.cdHero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--ui-tint);border-block:1px solid var(--line)}
+.cdHero>div{display:grid;gap:2px;padding:10px 12px;min-width:0;color:var(--sub);font-size:12px}
+.cdHero>div+div{border-inline-start:1px solid var(--line)}
+.cdHero b{font:600 clamp(15px,4cqw,26px)/1.2 var(--mono);color:var(--ink)}
+.cdBands{margin-block:12px 16px}
+.cdLine,.cdKeys{display:flex;align-items:baseline;justify-content:space-between;gap:3px 12px;flex-wrap:wrap}
+.cdLine{margin-top:12px;overflow-wrap:anywhere}
+.cdLine span{font:600 13px var(--mono)}
+.cdKeys{justify-content:flex-start;color:var(--sub);font-size:12px}
+.cdKeys span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px}
+.cdStack{display:flex;height:10px;margin-block:6px;background:var(--ui-tint)}
+.cdStack span:first-child,.cdKeys span:first-child:before{background:var(--cpres)}
+.cdStack span+span,.cdKeys span+span:before{background:var(--cvis)}
+.cdGrid{overflow:auto}
+.cdPanel table{width:100%;border-collapse:collapse;font-size:12px}
+.cdPanel table :is(th,td){padding:4px 7px;text-align:right;font-weight:400;white-space:nowrap;border-bottom:1px solid var(--line)}
+.cdPanel table :is(th,td):first-child{text-align:left;color:var(--sub)}
+.cdPanel table th{background:var(--ui-tint)}
+.cdPanel table td:not(:first-child){font-family:var(--mono)}
+.cdFooter{display:grid;gap:3px;color:var(--sub);font-size:12px;padding-top:12px;overflow-wrap:anywhere}
+.cdFooter b{color:var(--ink)}
+.cdFooter button,#cdOpen{height:26px;padding:0 9px;border:1px solid var(--rule,var(--line));flex-shrink:0}
+.cdFooter button{justify-self:start;margin-top:5px}
+#cdOpen:hover,.cdFooter button:hover{color:var(--warm)}
+@container cd (max-width:425px){
+ .cdHero>div{padding:6px 4px;font-size:10px}
+ .cdHero small{font-size:10px;overflow-wrap:anywhere}
+ .cdHero b{font-size:clamp(12px,4.7cqw,17px)}
+ .cdPanel table :is(th,td){padding:4px;font-size:11px}
+}
+@container performance (min-width:841px){
+ .pfRead.withDrag{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .pfCharts:has(>.pfPlot:nth-child(8):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container performance (max-width:840px){
+ .pfRead.withDrag{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container performance (max-width:520px){
+ .pfRead{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.cdPanel .cdGrid tbody tr:last-child td{background:transparent;color:var(--ink);font-weight:400}
+.cdPanel .cdGrid tbody tr:last-child td:first-child{color:var(--sub)}
+#modal .cdGrid table :is(td,th){height:auto;line-height:1.4}
+.cdHero small{font-variant-numeric:tabular-nums}
+#speeds .pfHint #pfDrag{padding-inline:8px}
+

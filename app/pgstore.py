@@ -44,7 +44,7 @@ def put(kind,key,d,c=None,stamp=None,quiet=False):
         values(%s,%s,%s,%s,%s,%s,%s,(select id from run where id=%s),%s,(select id from comparison where id=%s),%s,%s,%s,to_timestamp(%s),to_timestamp(%s))
         on conflict(id) do update set stage=excluded.stage,state=excluded.state,payload=excluded.payload,run_id=excluded.run_id,comparison_id=excluded.comparison_id,
         step=excluded.step,cancel_requested=excluded.cancel_requested,updated_at=excluded.updated_at""",
-        (key,d['mode'],d.get('speed_key') or digest([aid or d.get('vehicle_id'),d['mode'],d['compare_to'],PROFILE,VERSION]),stage,state,d['revision_id'],aid,tag,d['compare_to'],d.get('comparison_id'),J(d),d['step'],bool(d.get('cancel')),d['created'],d['updated']))
+        (key,d['mode'],d.get('device_key') or d.get('speed_key') or digest([aid or d.get('vehicle_id'),d['mode'],d['compare_to'],PROFILE,VERSION]),stage,state,d['revision_id'],aid,tag,d['compare_to'],d.get('comparison_id'),J(d),d['step'],bool(d.get('cancel')),d['created'],d['updated']))
         if d.get('vehicle_id'):
             c.execute("update job set vehicle_id=%s where id=%s",(d['vehicle_id'],key))
             if state in ('completed','failed','cancelled','interrupted'):
@@ -78,9 +78,8 @@ def claim(owner):
     with sql(True) as c:
         if (get('lifecycle','server',c,True) or {}).get('stop_until',0)>time.time():return
         if c.execute("select 1 from job where kind in ('mesh','solve') and state in ('leased','running')").fetchone():return
-        r=c.execute("""select id,payload from job where state='queued' and kind in ('mesh','solve')
-            and not coalesce((payload->>'speed_paused')::boolean,false)
-            order by created_at,id limit 1 for update skip locked""").fetchone()
+        from app.center import head
+        r=head(c,lock=True)
         if not r or r[0]!=admitted:return
         jid,d=r;d['stage']='checking'
         epoch=c.execute("update job set lease_owner=%s,lease_until=now()+interval '60 seconds',lease_epoch=lease_epoch+1,attempt=attempt+1 where id=%s returning lease_epoch",(owner,jid)).fetchone()[0]

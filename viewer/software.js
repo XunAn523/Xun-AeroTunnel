@@ -10,10 +10,11 @@ export function software(){
   const $=k=>document.getElementById(k),root=$('stage'),c=document.createElement('canvas');
   root.replaceChildren(c);
   c.style.width=c.style.height='100%';
-  const ctx=c.getContext('2d'),original=array(data.wall.x,Int16Array),originalIdx=array(data.wall.i,Uint32Array),cp=data.meta.preview?new Float32Array(original.length/3):array(data.wall.cp);
+  const ctx=c.getContext('2d'),original=array(data.wall.x,Int16Array),originalIdx=array(data.wall.i,Uint32Array),rawCp=data.meta.preview?new Float32Array(original.length/3):array(data.wall.cp);
   let yaw=-2.23,pitch=.34,zoom=1,ox=0,oy=0,start,spin=false,queued=false;
+  let cp=rawCp,pressureSpan=0;
   let live=null,pos=original,idx=originalIdx,pts=new Float32Array(pos.length);
-  let previewPos,previewIdx,previewPts,faces=0;
+  let previewPos,previewIdx,previewPts,faces=0,pickAt,partIds,partNames;
   const outlines=new WeakMap();
   function featureEdges(vertices){
     if(!outlines.has(vertices)){
@@ -26,7 +27,7 @@ export function software(){
     return outlines.get(vertices);
   }
   function renderAssembly(model){
-    live=model;probe=null;$('tip').style.display='none';
+    live=model;probe=null;pickAt=null;$('tip').style.display='none';
     if(!live){
       pos=original;idx=originalIdx;pts=new Float32Array(pos.length);
     }else{
@@ -42,7 +43,12 @@ export function software(){
         for(let i=stock.index.length;i<previewIdx.length;i++)previewIdx[i]=stock.xyz.length/3+i-stock.index.length;
       }
       let offset=stock.xyz.length;
-      for(const a of Object.values(pieces))for(const n of a)previewPos[offset++]=n*10000;
+      partIds=new Uint8Array(extra/9);partNames=['',...Object.keys(pieces)];
+      let first=0;
+      for(const [i,a] of Object.values(pieces).entries()){
+        partIds.fill(i+1,first,first+a.length/9);first+=a.length/9;
+        for(const n of a)previewPos[offset++]=n*10000
+      }
       pos=previewPos.subarray(0,size);pts=previewPts;faces=stock.index.length;
       idx=previewIdx.subarray(0,faces+extra/3);
     }
@@ -54,7 +60,7 @@ export function software(){
     const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
     const light=clampLight((-.33*x-.55*y+.77*z)/(Math.sqrt(x*x+y*y+z*z)||1));
     const k=part?.84+.16*light:.69+.31*light;
-    const rgb=part?[255,126,35]:[203,216,227];
+    const rgb=part?(live.selected&&partNames[part]!==live.selected?[22,158,156]:[255,126,35]):[203,216,227];
     return 0xff000000|(rgb[0]*k)|((rgb[1]*k)<<8)|((rgb[2]*k)<<16);
   }
   const clampLight=n=>Math.max(-.35,Math.min(n,1));
@@ -78,6 +84,15 @@ export function software(){
     const pic=ctx.createImageData(W,H),pixels=new Uint32Array(pic.data.buffer),Z=new Float32Array(W*H);
     Z.fill(-Infinity);
     const si=Math.sin(yaw),co=Math.cos(yaw),ct=Math.cos(pitch),st=Math.sin(pitch),scale=zoom*Math.min(W/5.42,H/3.87)/10000;
+    const owners=live?new Uint8Array(W*H):null;
+    if(live)pickAt=e=>{
+       const b=c.getBoundingClientRect(),u=Math.round((e.clientX-b.left)*W/b.width),v=Math.round((e.clientY-b.top)*H/b.height),k=v*W+u;
+       if(u<0||v<0||u>=W||v>=H||!Number.isFinite(Z[k]))return;
+       if(owners[k])return window.parent.selectDraftPart?.(partNames[owners[k]]);
+       if(!e.shiftKey)return;
+       const x=(u-W/2-ox*ratio)/scale,y=(v-H/2-oy*ratio)/scale,p=y*st+Z[k]*ct;
+       window.parent.mountDraftPoint?.([(p*co-x*si)/10000,(p*si+x*co)/10000,(Z[k]*st-y*ct+5900)/10000])
+    };
     for(let i=0;i<pos.length;i+=3){
       let x=pos[i],y=pos[i+1],z=pos[i+2]-5900,p=co*x+si*y;
       pts[i]=W/2+ox*ratio+(-si*x+co*y)*scale;
@@ -90,7 +105,8 @@ export function software(){
       if(Math.abs(det)<1e-7)continue;
       const xmax=Math.min(W-1,Math.max(x,u,m)),ymax=Math.min(H-1,Math.max(y,v,n));
       const xmin=Math.max(0,Math.ceil(Math.min(x,u,m))),ymin=Math.max(0,Math.ceil(Math.min(y,v,n)));
-      const tint=live?shade(a,b,d,t>=faces):0;
+      const owner=live&&t>=faces?partIds[(t-faces)/3]:0;
+      const tint=live?shade(a,b,d,owner):0;
       const cut=live&&t<faces&&live.cut;
       const fa=cp[a/3],fb=cp[b/3],fc=cp[d/3];
       for(let j=ymin;j<=ymax;j++)for(let i=xmin;i<=xmax;i++){
@@ -107,9 +123,9 @@ export function software(){
                 if(Math.abs(y)<cut[2]&&z>.09&&z<cut[3]+(x-cut[0])*cut[4])continue;
               }
             }
-            Z[k]=zz;pixels[k]=tint;continue;
+            Z[k]=zz;pixels[k]=tint;owners[k]=owner;continue;
           }
-          Z[k]=zz;const val=fa*(1-l-h)+fb*l+fc*h;pressures[k]=val;pixels[k]=mode==="cp"?lut[Math.max(0,Math.min(255,Math.round((1.5+val)*102)))]:0xffe9e1dc}
+          Z[k]=zz;const val=fa*(1-l-h)+fb*l+fc*h;pressures[k]=val;pixels[k]=mode==="cp"?(Number.isFinite(val)?lut[Math.max(0,Math.min(255,Math.round(pressureSpan?153+val/pressureSpan*(val<0?153:102):(1.5+val)*102)))]:0xffb2aba5):0xffe9e1dc}
       }
     }
 
@@ -237,7 +253,10 @@ export function software(){
     else{yaw=start[2]-dx*.008;pitch=Math.max(-1.57,Math.min(1.57,start[3]+dy*.008))}
     redraw()
   };
-  root.onpointerup=root.onpointercancel=()=>{start=null;redraw()};
+  root.onpointerup=root.onpointercancel=e=>{
+    if(e.type==='pointerup'&&start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<4&&live)pickAt?.(e);
+    start=null;redraw()
+  };
   root.onwheel=e=>{e.preventDefault();zoom=Math.min(6,Math.max(.38,zoom*Math.exp(-.001*e.deltaY)));redraw()};
   const views={home:[-2.23,.34],top:[-1.57,1.57],base:[-1.57,-1.57],front:[-Math.PI,.02],rear:[0,.02],side:[-1.57,0]};
   function choose(k){station=null;selected=k;chooseFlows(k);indicators(mode,k);spin=false;[yaw,pitch]=views[k];ox=oy=0;zoom=k==='front'||k==='rear'?1.28:1;redraw()}
@@ -252,7 +271,7 @@ export function software(){
     if(live||!probe?.pressures||start||mode!=='cp')return;
     const r=root.getBoundingClientRect(),x=e.clientX-r.x,y=e.clientY-r.y;
     const v=probe.pressures[Math.floor(y*probe.ratio)*probe.W+Math.floor(x*probe.ratio)],tip=$('tip');
-    tip.style.display=Number.isFinite(v)?'block':'none';tip.style.left=Math.min(x+10,r.width-180)+'px';tip.style.top=y+8+'px';tip.textContent='Cp '+v.toFixed(3)+' / '+Math.round(v*(data.meta.dynamic_pressure_Pa??540))+' Pa'
+    tip.style.display=Number.isFinite(v)?'block':'none';tip.style.left=Math.min(x+10,r.width-180)+'px';tip.style.top=y+8+'px';tip.textContent=(pressureSpan?'ΔCp ':'Cp ')+v.toFixed(3)+' / '+Math.round(v*(data.meta.dynamic_pressure_Pa??540))+' Pa'
   });
   root.onpointerleave=()=>$('tip').style.display='none';
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;indicators(mode,selected);redraw()});
@@ -268,6 +287,9 @@ export function software(){
     const ox=(si*x-co*y)*scale,oy=((z-.59)*Math.cos(pitch)-(co*x+si*y)*Math.sin(pitch))*scale;
     return {yaw,pitch,zoom,ox,oy};
   }
-  window.tunnel={renderAssembly,airflow:()=>({renderer:'Canvas',reference:data.meta.speed_mps||30,frames,seconds,active:!live&&$('motion').checked&&!spin&&!!counts().reduce((a,b)=>a+b,0)}),framePart,camera:()=>({yaw,pitch,zoom,ox,oy,spin}),setCamera:s=>{if(s.yaw!==undefined){({yaw,pitch,zoom,ox,oy}=s);redraw()}},capture:()=>c.toDataURL()};
+  window.tunnel={difference:(values,span)=>{
+    if(values&&values.length!==rawCp.length)throw Error('压力网格版本不一致');
+    cp=values||rawCp;pressureSpan=values?span:0;$('tip').style.display='none';redraw()
+  },renderAssembly,airflow:()=>({renderer:'Canvas',reference:data.meta.speed_mps||30,frames,seconds,active:!live&&$('motion').checked&&!spin&&!!counts().reduce((a,b)=>a+b,0)}),framePart,camera:()=>({yaw,pitch,zoom,ox,oy,spin}),setCamera:s=>{if(s.yaw!==undefined){({yaw,pitch,zoom,ox,oy}=s);redraw()}},capture:()=>c.toDataURL()};
   new ResizeObserver(redraw).observe(root);redraw();
 }

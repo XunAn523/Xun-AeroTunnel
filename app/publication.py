@@ -85,8 +85,8 @@ def comparison(d,existing=False):
             values(%s,%s,%s,%s,%s,%s) on conflict(id) do update set values_json=excluded.values_json,proof=excluded.proof""",
             (key,d['reference'],d['candidate'],VERSION,J(d),J(d['proof'])))
         attach(c,'comparison',key,folder)
-def require_evidence(tags):
-    for tag in set([BASE,*tags]):
+def require_evidence(tags,*,include_base=True):
+    for tag in (set(tags)|({BASE} if include_base else set())):
         metrics(tag)
         with sql() as c:
             files=dict(c.execute("""select role,sha from run_file f join artifact a on a.id=f.artifact_id
@@ -103,7 +103,7 @@ def catalog():
 def metrics(tag):
     if tag.startswith('flow-'):
         with sql() as c:
-            if c.execute("select 1 from run where id=%s and profile_id='road-speed-v1' and status='verified'",(tag,)).fetchone():
+            if c.execute("select 1 from run where id=%s and profile_id='road-speed-v1' and id in (select id from case_catalog)",(tag,)).fetchone():
                 from app.speed import point_values
                 v=point_values(c,tag)['values']
                 return dict(v,lift_N=-v['down_N'])

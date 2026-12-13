@@ -29,7 +29,8 @@ fs.mkdirSync(output,{recursive:true});
    await p.waitForTimeout(150)
  }
  async function submit(id){
-   await click(id);await wait('#modal[open]');assert.match(await p.innerText('#contents'),/Test stopped/);
+   // Multi-part geometry checks can outlast the normal UI timeout, especially on a cold cache.
+   await p.locator(id).click({timeout:60000});await wait('#modal[open]');assert.match(await p.innerText('#contents'),/Test stopped/);
    await click('#exit');return payloads.at(-1)
  }
  try{

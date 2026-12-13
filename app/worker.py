@@ -15,6 +15,9 @@ def ready_mesh(j):
     return None
 class Cancelled(Exception):pass
 def run_job(j):
+    if PG and j.get('device_key'):
+        from app.device import execute
+        return execute(j)
     if PG and j.get('speed_key'):
         from app.speed import run_point
         return run_point(j)
@@ -160,6 +163,8 @@ def main():
             (DATA/'heartbeat').touch()
             if PG:
                 try:
+                    from app.vehicles import resume_fit
+                    if resume_fit():continue
                     job=claim(owner)
                     if job:
                         try:run_job(job)

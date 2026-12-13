@@ -4,44 +4,43 @@ const stockID='cayman-987-2';
 function carFor(id){
  return vehicleOf(id);
 }
-function isFleet(id){return id?.startsWith('flow-')||id?.startsWith('car-')||id==='gr86-zn8'}
+function isFleet(id){return id?.startsWith('flow-')||fleet.some(v=>v.vehicle_id===id&&!v.profile?.fixed)}
 function drawFleet(){
  if(!fleet.length)return;
- const v=carFor(active),custom=v.vehicle_id!==stockID;
+ const reading=engineeringUI.scene()||fleetUI.scene(),v=carFor(reading?.vehicle_id||active);if(!v){txt('topState','车型待核对');return}const custom=!v.profile?.fixed;
  $('legacyCar').hidden=true;$('fleetControls').hidden=false;
  const menu=$('vehicle');menu.replaceChildren();
  for(const i of fleet)option(menu,i.vehicle_id,i.name);
- menu.value=v.vehicle_id;menu.disabled=saving;
+ menu.value=v.vehicle_id;menu.disabled=saving||!!reading;
+ menu.title=reading?'三维区只读预览 · 原对话和当前草稿保持不变':'';
  menu.onchange=()=>{
    const keepEditor=tab==='parts',vid=menu.value;
    pickCar(vid).then(()=>{
      if(keepEditor&&tab!=='parts'&&vehicleOf(active)?.vehicle_id===vid)selectTab('parts');
    }).catch(showError);
  };
- $('compareCars').onclick=()=>compareCars().catch(showError);
+ $('compareCars').onclick=()=>q('[data-tab=fleetLab]').hidden?compareCars().catch(showError):selectTab('fleetLab');
  $('importCar').onclick=importCar;
  const job=jobs.find(j=>j.vehicle_id===v.vehicle_id&&!j.assembly_id&&!j.speed_key&&!end(j));
- const solve=$('solveCar');solve.hidden=!custom||!!v.baseline_id;solve.disabled=false;
+ const solve=$('solveCar');solve.hidden=!!reading||!custom||!!v.baseline_id;solve.disabled=false;
  solve.textContent=job?'查看任务':v.baseline_id?'重新计算':'计算下压力';
  solve.onclick=()=>job?selectTab('jobs'):submitCar(v).catch(showError);
  partsHeader(v);
  q('[data-tab=parts]').textContent='改装装配';
  const credit=$('modelCredit');credit.replaceChildren('模型改自 ');
- if(!custom||v.vehicle_id==='gr86-zn8'){
-   credit.append(link(custom?'Mona x Supercars':'Nieve5677',custom?v.spec.source:'https://sketchfab.com/3d-models/porsche-cayman-s-2011-be2ffcfb789a40c5b8ebaa23c880caf6'),' · ',link('CC BY 4.0','https://creativecommons.org/licenses/by/4.0/'))
- }else{
-   const by=v.spec.credit||'本地导入';
-   credit.append(v.spec.source?link(by,v.spec.source):by)
- }
+ const by=v.profile?.credit||v.spec.credit||'本地导入',src=v.profile?.source||v.spec.source;
+ credit.append(src?link(by,src):by);
+ if(/CC BY/i.test(by))credit.append(' · ',link('许可','https://creativecommons.org/licenses/by/4.0/'))
 }
 async function pickCar(vid){
  const v=fleet.find(a=>a.vehicle_id===vid);
+ if(!v)throw Error('目标车型未登记，请核对车型编号');
  storeDraft();ref=v.baseline_id||BASE;split=false;
  if(v.baseline_id)return caseSelect(v.baseline_id);
  current=null;disabledParts.clear();draft={};await display(vid,false);await startChat(vid);selectTab('parts')
 }
 async function submitCar(v){
- if(computeUI.useStudy())return speedUI.single(v,{},[],'');
+ if(v.baseline_id&&computeUI.useStudy())return speedUI.single(v,{},[],'');
  async function launch(){
   $('modal').close();$('solveCar').disabled=true;
   try{
@@ -57,7 +56,7 @@ const carFields=[
  ['length_mm','车长',3600,5100],['width_mm','车宽（不含后视镜）',1480,2120],['height_mm','车高',1050,1850],
  ['wheelbase_mm','轴距',2100,3180],['overhang_mm','前悬长度',480,1230],['clearance_mm','最小离地间隙',75,245],
  ['front_track_mm','前轮距',1250,1870],['rear_track_mm','后轮距',1250,1870],
- ['diameter_mm','轮胎外径',510,815],['tyre_mm','胎宽',155,355]
+ ['diameter_mm','前轮外径',510,815],['tyre_mm','前胎宽',155,355],['rear_diameter_mm','后轮外径（选填）',510,815],['rear_tyre_mm','后胎宽（选填）',155,355]
 ];
 async function compareCars(){
  const ready=fleet.filter(v=>v.baseline_id),base=carFor(ref);
@@ -98,12 +97,12 @@ async function compareCars(){
    }
    if(menu.value!==data.reference)return;
    const t=node('table'),tr=node('tr');
-   for(const title of ['车型','下压力 N','Δ N','前轴 N','后轴 N','阻力 N','Cd','Cl'])tr.append(node('th',title));
+   for(const title of ['车型','下压力 N','并列差值 N','前轴 N','后轴 N','阻力 N','Cd','Cl'])tr.append(node('th',title));
    t.append(add(node('thead'),tr));
    for(const row of data.rows){
     const val=row.values;
     const button=action(row.name,async()=>{$('modal').close();ref=menu.value;split=row.run_id!==ref;await caseSelect(row.run_id)});
-    t.append(add(node('tr'),add(node('td'),button),...[fmt(val.down_N),signed(row.delta.down_N),fmt(val.front_down_N),fmt(val.rear_down_N),fmt(val.drag_N),fmt(val.Cd,4),fmt(val.Cl,4)].map(v=>node('td',v))))
+    t.append(add(node('tr'),add(node('td'),button),...[fmt(val.down_N),(row.descriptive_delta||row.delta)?signed((row.descriptive_delta||row.delta).down_N):'—',fmt(val.front_down_N),fmt(val.rear_down_N),fmt(val.drag_N),fmt(val.Cd,4),fmt(val.Cl,4)].map(v=>node('td',v))))
    }
    body.replaceChildren(t)
  }
@@ -127,18 +126,51 @@ function importCar(){
    for(const a of ['-X','+X','-Y','+Y','-Z','+Z'])option(el,a,a)
  }
  for(const [k,t,min,max] of carFields){
-   const el=field(k,t,'number');el.min=min;el.max=max;el.step='any';el.placeholder=min+' – '+max
+   const optional=['rear_diameter_mm','rear_tyre_mm'].includes(k);
+   const el=field(k,t,'number',!optional);el.min=min;el.max=max;el.step='any';el.placeholder=optional?'默认与前轮相同':min+' – '+max
  }
+ field('aliases','车型别名（逗号分隔）','text',false).placeholder='可选，例如车辆代号';
  field('credit','署名与授权（选填）','text',false);
  field('source','来源网址（选填）','url',false).placeholder='https://…';
  const fill=action('填入 GR86 示例参数',()=>{
   const v=fleet.find(x=>x.vehicle_id==='gr86-zn8');
   if(v)for(const [k,s] of Object.entries(v.spec))if(inputs[k])inputs[k].value=s
  });
- const submit=node('button','导入并预览','black'),state=node('p','','warn');
+ const submit=node('button','导入并预览','black'),state=node('p','','warn'),hints=node('div',null,'axisHints');
+ let cached=null;
+ function params(){
+   const spec=Object.fromEntries(Object.entries(inputs).filter(([k,x])=>k!=='file'&&(x.type!=='number'||x.value!=='')).map(([k,x])=>[k,x.type==='number'?x.valueAsNumber:x.value.trim()]));
+   if(spec.aliases)spec.aliases=spec.aliases.split(/[,，、]/).map(x=>x.trim()).filter(Boolean);else delete spec.aliases;
+   return spec
+ }
+ async function upload(){
+   const f=file.files[0];
+   if(!f||f.size>104857600)throw Error('请选择 100 MiB 以内的车模文件。');
+   if(cached?.file===f)return cached.id;
+   state.textContent='正在上传模型…';
+   const u=await fetch('/api/vehicle-upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});
+   const a=await u.json();if(!u.ok)throw Error(a.detail||a.error||'上传失败');
+   if(file.files[0]!==f)throw Error('文件已切换，请重新检查。');
+   cached={file:f,id:a.artifact_id};return cached.id
+ }
+ const scan=action('识别朝向与轮位',async()=>{
+   for(const [k,x] of Object.entries(inputs))if(!['front','up'].includes(k)&&!x.reportValidity())return;
+   scan.disabled=submit.disabled=true;hints.replaceChildren();
+   try{
+     const spec=params(),artifact_id=await upload();
+     state.textContent='正在匹配车身比例和四轮接地点…';
+     const d=await tool('vehicle_calibrate',{artifact_id,spec});
+     if(JSON.stringify(spec)!==JSON.stringify(params())||cached.file!==file.files[0])throw Error('输入已变更，请重新识别');
+     state.textContent=d.ambiguous?'车头朝向不唯一，请核对源文件后选择。':'请核对朝向，点击候选项填入。';
+     for(const v of d.choices.slice(0,2)){
+       const btn=action('车头 '+v.front+' · 向上 '+v.up,()=>{inputs.front.value=v.front;inputs.up.value=v.up;state.textContent='请确认模型朝向与尺寸，然后导入。'});
+       hints.append(add(node('div',null,'flFlex'),btn,node('small',v.dimensions_mm.join(' × ')+' mm（含镜） · 四轮最低点 '+v.contacts.map(x=>x??'缺失').join(' / ')+' mm')))
+     }
+   }catch(e){state.textContent=e.message}finally{scan.disabled=submit.disabled=false}
+ });
  submit.type='submit';
  file.onchange=()=>{if(!name.value)name.value=file.files[0]?.name.replace(/\.[^.]+$/,'').slice(0,56)||''};
- form.append(note,grid,state,add(node('div',null,'pair'),fill,submit));
+ form.append(note,grid,hints,state,add(node('div',null,'flFlex'),fill,scan,submit));
  modal('导入车型',form);
  form.onsubmit=async e=>{
    e.preventDefault();
@@ -147,14 +179,11 @@ function importCar(){
    try{
      const f=file.files[0];if(f.size>104857600)throw Error('该文件超过 100 MiB。');
      if(inputs.front.value[1]===inputs.up.value[1])throw Error('车头与向上轴应相互垂直。');
-     const spec=Object.fromEntries(Object.entries(inputs).filter(([k])=>k!=='file').map(([k,x])=>[k,x.type==='number'?x.valueAsNumber:x.value.trim()]));
-     state.textContent='正在上传模型…';
-     const upload=await fetch('/api/vehicle-upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});
-     const a=await upload.json();if(!upload.ok)throw Error(a.detail||a.error||'上传失败');
+     const spec=params(),artifact_id=await upload();
      state.textContent='正在校验轮位、封闭车身并计算投影面积…';
-     const v=await tool('vehicle_import',{artifact_id:a.artifact_id,spec});
+     const v=await tool('vehicle_import',{artifact_id,spec});
      await refresh();
-     if(form.isConnected&&$('modal').open){$('modal').close();await pickCar(v.vehicle_id)}
+     if(form.isConnected&&$('modal').open){$('modal').close();await pickCar(v.vehicle_id);showCalibration(v)}
    }catch(err){state.textContent=err.message||String(err)}finally{submit.disabled=false}
  }
 }
@@ -166,7 +195,7 @@ function vehicleOf(id){
   const vid=current?.vehicle_id||stockID;
   return fleet.find(v=>v.vehicle_id===vid)
  }
- return fleet.find(v=>v.vehicle_id===id||v.runs.some(r=>r.run_id===id))||fleet[0]
+ return fleet.find(v=>v.vehicle_id===id||v.runs.some(r=>r.run_id===id))
 }
 function stockTag(id=active){return vehicleOf(id)?.baseline_id||BASE}
 function hasParts(){return Object.keys(draft).some(k=>!disabledParts.has(k))}
@@ -205,7 +234,7 @@ function connectDraft(w=$('viewer').lastElementChild?.contentWindow){
  if(!w?.updateDraft||w!==$('viewer').lastElementChild?.contentWindow)return;
  if(tab==='parts'&&modern){
    const car=vehicleOf(active);
-   const fixed=car.vehicle_id===stockID;
+   const fixed=car.profile?.fixed??(car.vehicle_id===stockID);
    w.prepareDraft(fixed?BASE:car.vehicle_id,fixed).catch(()=>{});
  }
  w.updateDraft(liveEdit);
@@ -235,11 +264,11 @@ function showLiveEdit(request){
 }
 function syncDraft(v,changed,keys){
  if(tab!=='parts'||vehicleOf(active)?.vehicle_id!==v.vehicle_id)return;
- const fixed=v.vehicle_id===stockID;
+ const fixed=v.profile?.fixed??(v.vehicle_id===stockID);
  const parts=Object.fromEntries(keys.map(k=>[k,{...partDefaults(k),...draft[k]}]));
  const pick=editingParts.get(v.vehicle_id);
  const selected=keys.includes(pick)?pick:keys[0];
- showLiveEdit(changed?{source:fixed?BASE:v.vehicle_id,fixed,name:v.name,parts,selected}:null);
+ stlUI.preview(changed?{source:fixed?BASE:v.vehicle_id,fixed,name:v.name,parts,selected}:null,v);
 }
 function partsHeader(v){
  const menu=$('assemblyMode');
@@ -370,7 +399,7 @@ function partMark(k){
  return svg
 }
 function fieldControl(k,f,b,values,enabled,v,update){
- const row=node('div',null,'fitField'),name=fieldNames[f]||f;
+ const row=node('div',null,'fitField'),name=templates[k].parameters?.[f]?.label||fieldNames[f]||f;
  const label=node('label',name);
  const id='fit-'+f;
  label.htmlFor=id;
@@ -394,7 +423,7 @@ function fieldControl(k,f,b,values,enabled,v,update){
  const shift=f==='position_x_mm'&&v.vehicle_id!==stockID?1891:0;
  if(shift)label.textContent='前杠纵向偏移';
  const min=b[1]+shift,max=b[2]+shift;
- const unit=f.endsWith('_mm')?'mm':f.endsWith('_deg')?'°':'片';
+ const unit=templates[k].parameters?.[f]?.unit??(f.endsWith('_mm')?'mm':f.endsWith('_deg')?'°':'片');
  const number=node('input'),slider=node('input');
  number.id=id;number.type='number';number.dataset.field=f;
  number.step=['fins','count'].includes(f)?1:'any';number.required=true;
@@ -429,44 +458,52 @@ function fieldControl(k,f,b,values,enabled,v,update){
 }
 function editConfiguration(v){
  const root=$('parts');
+ if(root.querySelector('.devPane'))showLiveEdit(null);
  root.classList.add('assemblyEditor');
- const keys=Object.keys(templates),vid=v.vehicle_id;
+ const keys=[...Object.keys(templates),...Object.keys(draft).filter(k=>k.includes('__'))],vid=v.vehicle_id;
  const included=k=>k in draft&&!disabledParts.has(k);
- const selected=editingParts.get(vid)||keys.find(included)||keys[0];
+ const selected=keys.includes(editingParts.get(vid))?editingParts.get(vid):keys.find(included)||keys[0];
+ const base=garageUI.base(selected),locked=selected in draft&&garageUI.state(v).locked.has(selected);
  const enabled=included(selected),exists=selected in draft;
  const source=templates[selected],values=exists?draft[selected]:partDefaults(selected);
  const activeKeys=keys.filter(included);
  function brief(k){
-    const p=draft[k];
+    const p=draft[k];k=garageUI.base(k);
     if(!p)return '未添加';
     if(!included(k))return '已停用 · 参数保留';
+    if(k==='custom_stl')return stlUI.zones[p.mount_zone]+' · '+p.scale_pct+'%';
     if(k==='rear_wing')return p.span_mm+' mm · '+p.geometric_angle_deg+'°';
     if(k==='rear_diffuser')return p.length_mm+' mm · '+p.angle_deg+'°';
     return ({both:'双侧',left:'左侧',right:'右侧'})[p.side]+' · 每侧 '+p.count+' 片'
  }
  const list=node('div',null,'kitList');
  const head=add(node('div',null,'kitHead'),node('b','零件组合'),node('span',activeKeys.length+' / '+keys.length));
- list.append(head);
+ const transfer=action('迁移与检查',()=>transferDialog(v),'fitTransfer');
+ transfer.id='fitTransfer';head.append(transfer);
+ list.append(head,garageUI.toolbar(v));
  function select(k){editingParts.set(vid,k);renderParts()}
  function toggle(k){
+    if(garageUI.custom(k)&&!draft[k])return stlUI.library(v,k);
     if(k!==selected&&!validConfiguration())return;
+    garageUI.checkpoint(v);
     if(included(k))disabledParts.add(k);
     else{draft[k]??=partDefaults(k);disabledParts.delete(k)}
     select(k)
  }
  for(const k of keys){
-    const activePart=included(k),label=templates[k].name;
+    const activePart=included(k),label=garageUI.label(v,k);
     const line=node('div',null,'kitItem'+(k===selected?' editing':'')+(k in draft?' partRow':'')+(!activePart?' inactive':''));
     if(k in draft)line.dataset.part=k;
     const check=action('',()=>toggle(k),'partSwitch');
-    check.dataset.add=k;check.setAttribute('role','checkbox');
+    check.disabled=k in draft&&garageUI.state(v).locked.has(k);check.dataset.add=k;check.setAttribute('role','checkbox');
     check.setAttribute('aria-checked',String(activePart));check.setAttribute('aria-label','启用'+label);
     check.title=activePart?'停用并保留参数':'加入组合';
     check.append(add(node('span'),glyph('check')));
     const pick=action('',()=>{if(validConfiguration())select(k)},'partPick');
+    const statusInfo=v.templates?.[k];pick.title=(templates[k].zone||label)+' · '+(statusInfo?.state==='verified_history'?'有已核验的历史装配，参数变化需重新检查':'待检查安装区域');
     pick.dataset.edit=k;pick.setAttribute('aria-pressed',String(k===selected));
     const summary=node('small',brief(k));summary.dataset.brief=k;
-    pick.append(partMark(k),add(node('span'),node('span',label),summary),glyph('next'));
+    pick.append(partMark(garageUI.base(k)),add(node('span'),node('span',label),summary),glyph('next'));
     line.append(check,pick);list.append(line)
  }
  const editor=node('div',null,'fitEditor'),bar=node('div',null,'fitTitle'),fields=node('div',null,'fitGrid');
@@ -482,13 +519,13 @@ function editConfiguration(v){
  refMenu.onchange=()=>{plannedReference.set(vid,refMenu.value);refMenu.title=refMenu.selectedOptions[0]?.textContent||''};
  refMenu.title=refMenu.selectedOptions[0]?.textContent||'';
  const run=action(hasParts()?'计算并对比':'计算原车',()=>manualFit('solve'),'black');run.id='fitRun';
- if(!v.baseline_id&&hasParts())run.title='先计算原车，完成后自动提交当前组合。请保持本页打开';
+ if(!v.baseline_id&&hasParts())run.title='先建立 CPU 原车基线，再自动提交当前组合，可关闭页面';
  if(stockPlans.has(vid))run.textContent='查看任务';
  const sweep=action('多车速',()=>speedUI.fromDraft());sweep.id='fitSweep';sweep.hidden=!speedUI.enabled();
  const preview=action('校验装配',()=>manualFit('preview'));preview.id='fitPreview';
  preview.title='可选，生成并校验正式几何，计算时会自动校验';
  preview.hidden=!v.baseline_id;
- const undo=action('还原修改',()=>{
+ const undo=action('还原修改',()=>{garageUI.checkpoint(v);
    draft=structuredClone(visibleParts());disabledParts.clear();
    for(const k of current?.disabled||[])if(current.parts[k]){
      draft[k]=structuredClone(current.parts[k]);disabledParts.add(k)
@@ -496,7 +533,7 @@ function editConfiguration(v){
    renderParts()
  },'undoDraft');
  undo.title='回到当前算例的零件组合与参数';
- const mesh=action('仅建网',()=>manual('mesh'));
+ const mesh=action('仅建网',()=>manual('mesh'));mesh.id='fitMesh';
  function update(){
     const invalid=editor.querySelector('.invalid input[type=number]');
     const changed=signature(draft,disabledParts)!==signature(visibleParts());
@@ -506,65 +543,53 @@ function editConfiguration(v){
     if(!v.baseline_id&&hasParts()&&!invalid)status.textContent=stockPlans.has(vid)?'原车计算中':'先算原车，再自动对比';
     status.title=target+(changed?' · 计算时校验安装面及几何连通性':'');
     undo.hidden=!changed&&!invalid;
-    syncDraft(v,changed,activeKeys);
     sweep.disabled=run.disabled=saving||!!invalid;preview.disabled=mesh.disabled=saving||!!invalid||!hasParts();
     list.querySelector('[data-brief="'+selected+'"]').textContent=brief(selected);
-    sketchPart(previewPane,selected,values)
+    if(base==='custom_stl')stlUI.sketch(previewPane,values,enabled);
+    else sketchPart(previewPane,base,values);
+    syncDraft(v,changed,activeKeys);
  }
- bar.append(node('b',source.name+'参数'));
+ bar.append(node('b',garageUI.label(v,selected)));
+ if(exists){
+   const manage=action(locked?'已锁定 · 管理':'管理 / 复制',()=>garageUI.manage(v,selected));manage.id='instanceManage';bar.append(manage)
+ }
+ for(const event of ['pointerdown','focusin'])editor.addEventListener(event,e=>{
+   if(e.target.closest('input,select,.fitOptions button'))garageUI.checkpoint(v)
+ },true);
  for(const [f,b] of Object.entries(source.fields)){
+    if(base==='custom_stl'&&typeof b[0]!=='number')continue;
     const field=fieldControl(selected,f,b,values,enabled,v,update);
     if(typeof b[0]==='number')fields.append(field);else bar.append(field)
  }
  bar.append(node('div',null,'space'));
- if(!enabled)bar.append(action(exists?'重新启用':'加入组合',()=>toggle(selected),'enablePart'));
- if(enabled)bar.append(action('重置参数',()=>{draft[selected]=partDefaults(selected);renderParts()},'resetPart'));
- if(exists)bar.append(action('移除',()=>{delete draft[selected];disabledParts.delete(selected);renderParts()},'removePart'));
- editor.append(bar,fields);
+ if(base==='custom_stl'){
+   const upload=action('导入 / 件库',()=>stlUI.library(v,selected),'enablePart');upload.id='stlOpen';bar.append(upload)
+ }
+ if(!enabled&&(base!=='custom_stl'||exists))bar.append(action(exists?'重新启用':'加入组合',()=>toggle(selected),'enablePart'));
+ if(enabled)bar.append(action('重置参数',()=>{garageUI.checkpoint(v);draft[selected]=base==='custom_stl'?{...partDefaults(selected),artifact_id:values.artifact_id,sha256:values.sha256,units:values.units,up:values.up,downstream:values.downstream}:partDefaults(selected);renderParts()},'resetPart'));
+ if(exists)bar.append(action('移除',()=>{garageUI.checkpoint(v);garageUI.state(v).locked.delete(selected);delete garageUI.state(v).labels[selected];delete draft[selected];disabledParts.delete(selected);renderParts()},'removePart'));
+ editor.append(bar);
+ if(base==='custom_stl'&&enabled)editor.append(stlUI.controls(values,update));
+ editor.append(fields);
+ if(locked)for(const e of editor.querySelectorAll('input,select,button:not(#instanceManage)'))e.disabled=true;
  editor.classList.toggle('off',!enabled);
  if(!Object.keys(draft).length&&savedParts.has(vid))buttons.append(action('恢复上次组合',()=>showFitted()));
  if(Object.keys(draft).length||v.baseline_id&&active!==v.baseline_id)buttons.append(action('切回原车',showOriginal));
  if(vid===stockID&&hasParts())buttons.append(mesh);
- if(vid!==stockID)buttons.append(action('车型参数 ↗',()=>{
-    modal(v.name,...carFields.map(([k,t])=>add(node('div',null,'pair'),node('span',t),node('b',v.spec[k]+' mm'))),node('p','原车迎风面积 '+fmt(v.area_m2,5)+' m²'),action(v.baseline_id?'重新计算原车':'计算原车',()=>submitCar(v)))
- },'carSpec'));
+ buttons.append(action('车型参数 ↗',async()=>showCalibration(await tool('vehicle_get',{vehicle_id:vid})),'carSpec'));
+ buttons.append(action('迁移与检查',()=>transferDialog(v),'fitSmallTransfer'));
  buttons.append(undo,preview,sweep,run);queueMicrotask(computeUI.sync);
  footer.append(add(node('label','参照'),refMenu),status,buttons);
  root.replaceChildren(add(node('div',null,'kitBody'),list,editor,previewPane),footer);
+ if(selected.includes('__'))list.querySelector('.editing')?.scrollIntoView({block:'nearest'});
  update();
  if(saving)for(const el of root.querySelectorAll('button,input,select'))el.disabled=true
 }
-// Newly imported vehicles have a stock mesh before they have a verified run.
-// Freeze the requested configuration only on an explicit solve click. The
-// existing SSE refresh and the periodic reconciliation share this guard.
+// Pending baseline dependencies are owned by the server, including after a refresh.
 const stockPlans=new Map();
 function resumeStockPlans(){
- for(const [vid,plan] of stockPlans){
-   if(plan.submitting||!plan.jobId)continue;
-   const job=jobs.find(j=>j.job_id===plan.jobId);
-   if(!job||!end(job))continue;
-   plan.submitting=true;
-   completeStockPlan(vid,plan,job).catch(showError);
- }
-}
-async function completeStockPlan(vid,plan,job){
- const {parts,disabled,token}=plan;
- const stillEditing=()=>active===vid&&draft===plan.editor&&signature(draft,disabledParts)===signature(parts,disabled);
- try{
-   if(job.stage!=='completed')return;
-   const reference=job.run_id;
-   const d=await tool('configuration_apply',{vehicle_id:vid,parts,disabled,reference,preview:false,idempotency_key:token});
-   await refresh();
-   if(stillEditing())await openFittedResult(d,vehicleOf(active),reference,parts,disabled,false);
- }finally{
-   stockPlans.delete(vid);
-   if(active===vid){
-     if(job.stage==='completed'){
-       ref=job.run_id;mode='cp';await display(job.run_id,false);selectTab('parts');
-     }else if(tab==='parts')renderParts();
-   }else if(tab==='parts'&&vehicleOf(active)?.vehicle_id===vid)renderParts();
-   if(tab==='jobs')renderJobs();
- }
+ stockPlans.clear();
+ for(const j of jobs)if(j.followup?.state==='waiting')stockPlans.set(j.vehicle_id,j.followup);
 }
 async function manualFit(kind){
  if(saving||!validConfiguration())return;
@@ -573,7 +598,7 @@ async function manualFit(kind){
  const parts=structuredClone(draft),disabled=[...disabledParts];
  const preview=kind==='preview';
  if(stockPlans.has(vid)){selectTab('jobs');return}
- if(!preview&&computeUI.useStudy()){
+ if(!preview&&v.baseline_id&&computeUI.useStudy()){
    storeDraft();return speedUI.single(v,parts,disabled,reference);
  }
  if(!v.baseline_id&&!hasParts())return submitCar(v);
@@ -582,16 +607,7 @@ async function manualFit(kind){
  try{
     if(!v.baseline_id){
       if(preview)return;
-      const plan={parts,disabled,editor:draft,token:crypto.randomUUID()};
-      stockPlans.set(vid,plan);
-      let job;
-      try{
-        job=await tool('vehicle_solve',{vehicle_id:vid,idempotency_key:crypto.randomUUID()});
-      }catch(e){stockPlans.delete(vid);throw e}
-      if(end(job)){
-        plan.submitting=true;await refresh();return await completeStockPlan(vid,plan,job);
-      }
-      plan.jobId=job.job_id;
+      await tool('vehicle_solve',{vehicle_id:vid,idempotency_key:crypto.randomUUID(),followup:{parts,disabled}});
       selectTab('jobs');await refresh();return;
     }
     const d=await tool('configuration_apply',{vehicle_id:vid,parts,disabled,reference,preview,idempotency_key:crypto.randomUUID()});
@@ -636,4 +652,89 @@ function conclusion(){
     node('p','108 km/h　·　0° 偏航　·　第 901–1000 步均值','minor'),
     ...Object.entries(labels).map(([k,t])=>add(node('div',null,'pair'),node('span',t),node('b',fmt(c.A[k],k.length===2?4:2)+' → '+fmt(c.B[k],k.length===2?4:2)+(k.length===2?'':' N')))),
     link('查看完整对比报告 ↗','/comparison/'+c.comparison_id+'/report.html'))
+}
+
+function showCalibration(v){
+ const g=v.geometry,m=g.actual_m||{},wrap=node('section',null,'fitCalibration');
+ const mm=x=>x==null?'—':fmt(x*1000,1);
+ const row=(t,x)=>wrap.append(add(node('div',null,'pair'),node('span',t),node('b',x)));
+ wrap.append(node('p',v.name+' · 车身 '+(g.stl_sha256?.body||'').slice(0,12),'minor'));
+ row('车长 × 车宽 × 车高 mm',[m.length,m.width,m.height].map(mm).join(' × '));
+ row('轴距 / 底盘间隙 mm',mm(g.wheelbase_m)+' / '+mm(m.clearance));
+ for(const [axle,label] of [['fl','前轴'],['rl','后轴']]){
+   const wheel=g.wheels?.[axle];if(!wheel)continue;
+   row(label+' 外径 / 胎宽 / 轮距 mm',[wheel.radius_m*2,wheel.width_m,Math.abs(wheel.center_m[1])*2].map(mm).join(' / '))
+ }
+ row('参考面积',fmt(g.area_m2,5)+' m²');
+ if(v.spec.front)row('车头 / 向上',v.spec.front+' / '+v.spec.up);
+ if(g.calibration){
+   const c=g.calibration;
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   svg.setAttribute('viewBox','-3100 -1950 6200 2150');
+   const trace=(points,color)=>{
+     const line=document.createElementNS(svg.namespaceURI,'polyline');
+     line.setAttribute('fill','none');line.setAttribute('stroke',color);line.setAttribute('stroke-width',18);
+     line.setAttribute('points',points.map(([x,z])=>[x,-z].join(',')).join(' '));svg.append(line)
+   };
+   trace([[-3100,0],[3100,0]],'#adb8be');
+   for(const [points,color] of [[c.original,'#ba5c23'],[c.sealed,'#126589']]){
+      for(const idx of [1,2])trace(points.map(r=>[r[0],r[idx]]),color)
+   }
+   wrap.append(svg,node('p','橙线为对齐后的源模型（含轮胎），蓝线为封闭车壳侧投影。已移除 '+c.discarded_components+' 个独立壳体。','minor'))
+ }else wrap.append(node('p','历史模型保留原有几何，未记录处理前的轮廓。','minor'));
+ const car=fleet.find(x=>x.vehicle_id===v.vehicle_id);
+ if(car&&v.vehicle_id!==stockID)wrap.append(action(car.baseline_id?'重新计算原车':'计算原车',()=>submitCar(car)));
+ wrap.append(garageUI.profile(v));modal('车型校准记录',wrap)
+}
+
+async function transferDialog(v){
+ if(!validConfiguration())return;
+ const wrap=node('div',null,'fitTransferDialog'),src=node('select'),dst=node('select');
+ src.ariaLabel='来源装配';dst.ariaLabel='目标车型';
+ const captured=structuredClone(draft),off=[...disabledParts];
+ if(hasParts())option(src,'draft',v.name+' · 当前草稿');
+ for(const car of fleet)option(dst,car.vehicle_id,car.name);
+ dst.value=v.vehicle_id;
+ const status=node('p','读取已发布的改装方案…','minor'),checks=node('div');
+ const applyDraft=action('载入目标车草稿',async()=>{
+    if(!validated||!validated.valid||validated.vehicle_id!==dst.value)return;
+    const result=validated;
+    $('modal').close();
+    if(vehicleOf(active).vehicle_id!==result.vehicle_id)await pickCar(result.vehicle_id);
+    if(vehicleOf(active).vehicle_id!==result.vehicle_id)return;
+    draft=structuredClone(result.parts);disabledParts=new Set(result.disabled);
+    editingParts.set(result.vehicle_id,Object.keys(draft).find(k=>!disabledParts.has(k)));
+    plannedReference.set(result.vehicle_id,vehicleOf(active).baseline_id||'');
+    selectTab('parts');storeDraft()
+ },'black');
+ let validated=null;
+ const inspect=action('检查安装位置',async()=>{
+   if(!src.value)return;
+   clear();inspect.disabled=src.disabled=dst.disabled=true;
+   status.textContent='正在目标车上重新定位并检查实体、离地和轮胎间隙…';
+   try{
+      const args=src.value==='draft'?{parts:captured,disabled:off}:{source_run:src.value};
+      const d=await tool('assembly_transfer',{vehicle_id:dst.value,...args});
+      if(!wrap.isConnected)return;
+      validated=d;
+      if(!d.valid){status.className='warn';status.textContent=d.error;return}
+      status.textContent='几何检查通过。载入后只更新草稿，原车和历史结果保留。';
+      for(const [kind,c] of Object.entries(d.checks)){
+        const p=templates[kind],m=d.mounts[kind];
+        const x=m.quarter_chord_m?.[0]??m.test_points?.[0]?.[0]??m.ramp_x?.[0]??m.origin_m?.[0];
+        checks.append(node('b',p.name+' · '+p.zone),
+          node('p','安装 X '+fmt(x*1000,1)+' mm　离地 '+fmt(c.ground_clearance_m*1000,1)+' mm　轮胎间隙下界 '+fmt(Math.min(...Object.values(c.wheel_aabb_lower_bound_m))*1000,1)+' mm','minor'))
+      }
+      applyDraft.disabled=false
+   }catch(e){status.textContent=e.message;status.className='warn'}finally{inspect.disabled=src.disabled=dst.disabled=false}
+ });
+ function clear(){validated=null;applyDraft.disabled=true;checks.replaceChildren();status.className='minor';status.textContent='保留尺寸与角度，按目标车重新定位。仅检查几何，不会提交仿真。'}
+ src.onchange=dst.onchange=clear;
+ wrap.append(node('b','来源装配'),src,node('b','目标车型'),dst,status,checks,add(node('div',null,'flFlex'),inspect,applyDraft));
+ modal('方案迁移与安装检查',wrap);inspect.disabled=applyDraft.disabled=true;
+ const list=await tool('case_list');
+ for(const row of list.items.filter(r=>r.assembly_id))option(src,row.run_id,row.name+' · '+row.speed_kmh+' km/h · '+row.run_id.slice(-6));
+ clear();
+ if(!src.value){status.textContent='请先在装配区选择零件。';return}
+ inspect.disabled=false
 }

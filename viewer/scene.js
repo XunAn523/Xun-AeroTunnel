@@ -68,10 +68,10 @@
       try{
         await window.prepareDraft(source,fixed);
         if(ticket!==version)return;
-        const state=window.tunnel.setAssembly(parts);
+        const state=window.tunnel.setAssembly(parts,next.selected);
         window.liveAssembly={...state,version:ticket,source};
         viewport.classList.remove('preparing');
-        const message=state.warnings[0]||(state.parts.length?'橙色为改装件':'已移除所有改装件');
+        const message=state.warnings[0]||(state.parts.length>1&&window.tunnel.difference?'橙色为选中件 · 点击切换':state.parts.length?'橙色为改装件':'已移除所有改装件');
         label.textContent='实时装配 · '+message+' · 未计算';
         label.title=state.warnings.join(' / ');
       }catch(e){

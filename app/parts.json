@@ -1,0 +1,518 @@
+{
+  "rear_wing": {
+    "name": "尾翼",
+    "mount": "rear_deck",
+    "fields": {
+      "span_mm": [
+        1400,
+        1150,
+        1650
+      ],
+      "chord_mm": [
+        300,
+        260,
+        340
+      ],
+      "geometric_angle_deg": [
+        6,
+        -6,
+        16
+      ],
+      "height_mm": [
+        345,
+        245,
+        420
+      ],
+      "offset_mm": [
+        0,
+        -70,
+        65
+      ],
+      "spacing_mm": [
+        800,
+        560,
+        950
+      ],
+      "endplates": [
+        false
+      ]
+    },
+    "version": 1,
+    "aliases": "尾翼|后翼|rear[ _-]?wing|spoiler",
+    "wheel_clearance_mm": 10,
+    "ground_clearance_mm": 100,
+    "builder": "wing",
+    "zone": "尾箱安装面",
+    "symmetry": "双支架",
+    "mesh": "wing",
+    "preview": "wing",
+    "profile": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0.03,
+        -0.052,
+        0.038
+      ],
+      [
+        0.1,
+        -0.103,
+        0.064
+      ],
+      [
+        0.22,
+        -0.144,
+        0.074
+      ],
+      [
+        0.37,
+        -0.154,
+        0.071
+      ],
+      [
+        0.55,
+        -0.144,
+        0.062
+      ],
+      [
+        0.73,
+        -0.116,
+        0.054
+      ],
+      [
+        0.91,
+        -0.073,
+        0.044
+      ],
+      [
+        1,
+        -0.046,
+        0.043
+      ]
+    ],
+    "setback": 0.082,
+    "axes": [
+      "geometric_angle_deg",
+      "span_mm",
+      "height_mm",
+      "chord_mm"
+    ],
+    "parameters": {
+      "span_mm": {
+        "label": "翼展",
+        "unit": "mm",
+        "integer": false
+      },
+      "chord_mm": {
+        "label": "弦长",
+        "unit": "mm",
+        "integer": false
+      },
+      "geometric_angle_deg": {
+        "label": "攻角",
+        "unit": "°",
+        "integer": false
+      },
+      "height_mm": {
+        "label": "安装高度",
+        "unit": "mm",
+        "integer": false
+      },
+      "offset_mm": {
+        "label": "纵向偏移",
+        "unit": "mm",
+        "integer": false
+      },
+      "spacing_mm": {
+        "label": "支座间距",
+        "unit": "mm",
+        "integer": false
+      },
+      "endplates": {
+        "label": "端板",
+        "unit": "",
+        "integer": false
+      }
+    }
+  },
+  "rear_diffuser": {
+    "name": "后扩散器",
+    "mount": "rear_floor",
+    "fields": {
+      "length_mm": [
+        460,
+        380,
+        480
+      ],
+      "width_mm": [
+        1060,
+        820,
+        1120
+      ],
+      "angle_deg": [
+        12,
+        9,
+        17
+      ],
+      "fins": [
+        2,
+        0,
+        4
+      ]
+    },
+    "version": 1,
+    "aliases": "扩散器|扩散板|尾部扩散|后扰流底板|diffuser",
+    "wheel_clearance_mm": 10,
+    "ground_clearance_mm": 100,
+    "builder": "diffuser",
+    "zone": "后底板",
+    "symmetry": "中线对称",
+    "mesh": "diffuser",
+    "preview": "diffuser",
+    "setback_m": 0.058,
+    "axes": [
+      "angle_deg",
+      "length_mm",
+      "width_mm"
+    ],
+    "parameters": {
+      "length_mm": {
+        "label": "长度",
+        "unit": "mm",
+        "integer": false
+      },
+      "width_mm": {
+        "label": "宽度",
+        "unit": "mm",
+        "integer": false
+      },
+      "angle_deg": {
+        "label": "角度",
+        "unit": "°",
+        "integer": false
+      },
+      "fins": {
+        "label": "导流片",
+        "unit": "片",
+        "integer": true
+      }
+    }
+  },
+  "front_canard": {
+    "name": "前风刃",
+    "mount": "front_bumper",
+    "fields": {
+      "chord_mm": [
+        245,
+        200,
+        270
+      ],
+      "extension_mm": [
+        130,
+        110,
+        180
+      ],
+      "angle_deg": [
+        9,
+        0,
+        20
+      ],
+      "position_x_mm": [
+        -1891,
+        -1915,
+        -1865
+      ],
+      "height_mm": [
+        400,
+        310,
+        440
+      ],
+      "count": [
+        1,
+        1,
+        2
+      ],
+      "side": [
+        "both",
+        "left",
+        "right"
+      ]
+    },
+    "version": 1,
+    "aliases": "风刃|风刀|前杠小翼|前翼片|前包围小翼|鸭翼|canard",
+    "wheel_clearance_mm": 10,
+    "ground_clearance_mm": 100,
+    "builder": "canards",
+    "zone": "前保险杠",
+    "symmetry": "左右或单侧",
+    "mesh": "canards",
+    "preview": "canards",
+    "profile": [
+      [
+        -0.5,
+        -0.015
+      ],
+      [
+        -0.39,
+        -0.027
+      ],
+      [
+        0.33,
+        -0.025
+      ],
+      [
+        0.5,
+        -0.017
+      ],
+      [
+        0.5,
+        0.017
+      ],
+      [
+        -0.39,
+        0.025
+      ],
+      [
+        -0.5,
+        0.015
+      ]
+    ],
+    "setback": 0.078,
+    "axes": [
+      "angle_deg",
+      "extension_mm",
+      "chord_mm"
+    ],
+    "parameters": {
+      "chord_mm": {
+        "label": "弦长",
+        "unit": "mm",
+        "integer": false
+      },
+      "extension_mm": {
+        "label": "外伸",
+        "unit": "mm",
+        "integer": false
+      },
+      "angle_deg": {
+        "label": "角度",
+        "unit": "°",
+        "integer": false
+      },
+      "position_x_mm": {
+        "label": "纵向位置",
+        "unit": "mm",
+        "integer": false
+      },
+      "height_mm": {
+        "label": "安装高度",
+        "unit": "mm",
+        "integer": false
+      },
+      "count": {
+        "label": "每侧数量",
+        "unit": "片",
+        "integer": true
+      },
+      "side": {
+        "label": "安装侧",
+        "unit": "",
+        "integer": false
+      }
+    }
+  },
+  "custom_stl": {
+    "name": "自定义 STL",
+    "mount": "custom",
+    "fields": {
+      "artifact_id": [
+        ""
+      ],
+      "sha256": [
+        ""
+      ],
+      "mount_zone": [
+        "deck",
+        "roof",
+        "front",
+        "rear",
+        "left",
+        "right"
+      ],
+      "units": [
+        "mm",
+        "m",
+        "cm",
+        "in"
+      ],
+      "up": [
+        "+Z",
+        "+Y",
+        "+X",
+        "-Z",
+        "-Y",
+        "-X"
+      ],
+      "downstream": [
+        "+X",
+        "-X",
+        "+Y",
+        "-Y",
+        "+Z",
+        "-Z"
+      ],
+      "scale_pct": [
+        100,
+        25,
+        200
+      ],
+      "gap_mm": [
+        180,
+        20,
+        480
+      ],
+      "offset_mm": [
+        0,
+        -300,
+        300
+      ],
+      "lateral_mm": [
+        0,
+        -600,
+        600
+      ],
+      "angle_deg": [
+        0,
+        -35,
+        35
+      ],
+      "connection": [
+        "auto",
+        "direct",
+        "integrated"
+      ],
+      "mirror": [
+        false
+      ],
+      "anchor_mode": [
+        "auto",
+        "manual"
+      ],
+      "anchor_mm": [
+        0,
+        -2950,
+        2950
+      ],
+      "yaw_deg": [
+        0,
+        -180,
+        180
+      ],
+      "roll_deg": [
+        0,
+        -180,
+        180
+      ]
+    },
+    "version": 1,
+    "aliases": "自定义STL",
+    "wheel_clearance_mm": 10,
+    "ground_clearance_mm": 100,
+    "builder": "stl",
+    "zone": "车身安装面",
+    "symmetry": "自动支架",
+    "mesh": "stl",
+    "preview": "stl",
+    "axes": [],
+    "parameters": {
+      "artifact_id": {
+        "label": "文件",
+        "integer": false,
+        "unit": ""
+      },
+      "sha256": {
+        "label": "校验码",
+        "integer": false,
+        "unit": ""
+      },
+      "mount_zone": {
+        "label": "安装面",
+        "integer": false,
+        "unit": ""
+      },
+      "units": {
+        "label": "源单位",
+        "integer": false,
+        "unit": ""
+      },
+      "up": {
+        "label": "向上轴",
+        "integer": false,
+        "unit": ""
+      },
+      "downstream": {
+        "label": "向车尾轴",
+        "integer": false,
+        "unit": ""
+      },
+      "scale_pct": {
+        "label": "缩放",
+        "integer": false,
+        "unit": "%"
+      },
+      "gap_mm": {
+        "label": "连接高度",
+        "integer": false,
+        "unit": "mm"
+      },
+      "offset_mm": {
+        "label": "纵向或高度偏移",
+        "integer": false,
+        "unit": "mm"
+      },
+      "lateral_mm": {
+        "label": "横向偏移",
+        "integer": false,
+        "unit": "mm"
+      },
+      "angle_deg": {
+        "label": "俯仰角",
+        "integer": false,
+        "unit": "°"
+      },
+      "connection": {
+        "label": "连接方式",
+        "integer": false,
+        "unit": ""
+      },
+      "mirror": {
+        "label": "镜像",
+        "integer": false,
+        "unit": ""
+      },
+      "anchor_mode": {
+        "label": "定位",
+        "integer": false,
+        "unit": ""
+      },
+      "anchor_mm": {
+        "label": "锚点坐标",
+        "integer": false,
+        "unit": "mm"
+      },
+      "yaw_deg": {
+        "label": "零件偏转",
+        "integer": false,
+        "unit": "°"
+      },
+      "roll_deg": {
+        "label": "侧倾角",
+        "integer": false,
+        "unit": "°"
+      }
+    }
+  }
+}

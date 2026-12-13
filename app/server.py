@@ -49,6 +49,7 @@ async def index_completed():
         except Exception:
             await asyncio.sleep(4);continue
         for i in items:
+            if i.get('profile_id')=='road-speed-v1':continue
             try:await asyncio.to_thread(link_case,i['run_id'])
             except Exception as e:event('index_error',i['run_id'],{'error':str(e)})
         await asyncio.sleep(15)
@@ -100,7 +101,7 @@ async def protect(r:Request,nxt):
         navigation=uri=='/' and r.method=='GET' and r.headers.get('sec-fetch-mode')=='navigate'
         if not navigation and r.headers.get('sec-fetch-site','none') not in ('same-origin','none'):return JSONResponse({'error':'Local only'},403)
         if uri not in ('/','/health','/favicon.ico') and not secrets.compare_digest(r.cookies.get('xa','').encode(),SESSION.encode()):return JSONResponse({'error':'Open the local workbench first'},401)
-    if int(r.headers.get('content-length',0))>(10000000 if uri=='/api/ack' else 104857600 if uri=='/api/vehicle-upload' else 52428800 if uri=='/api/upload' else 300000):return JSONResponse({'error':'Request too large'},413)
+    if int(r.headers.get('content-length',0))>(10000000 if uri=='/api/ack' else 12582912 if uri=='/api/part-upload' else 104857600 if uri=='/api/vehicle-upload' else 52428800 if uri=='/api/upload' else 300000):return JSONResponse({'error':'Request too large'},413)
     response=await nxt(r)
     if uri=='/':response.set_cookie('xa',SESSION,httponly=True,samesite='strict',path='/')
     response.headers.update({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Cache-Control':'no-cache'})
@@ -164,20 +165,43 @@ async def agent_tools():
 
 @app.get('/ui/{name}')
 def asset(name:str):
-    if name not in ('compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
+    if name not in ('efficiency.js','efficiency.css','regions.js','regions.css','region-view.js','drag.js','drag.css','ride.js','ride.css','performance.js','performance.css','device.js','device.css','appearance.css','appearance.js','review.js','garage.js','review.css','engineering.js','engineering.css','custom.js','center.js','fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
     f=ROOT/'viewer'/('build' if name in ('app.js','preview.js') else '')/name
     return FileResponse(f)
+@app.get('/api/region-field/{field_id}')
+def region_file(field_id:str,vertical:bool=False):
+    from app.regions import binary
+    from fastapi.responses import Response
+    if not PG:raise HTTPException(404)
+    try:raw=binary(field_id,vertical=vertical)
+    except ValueError:raise HTTPException(404)
+    return Response(raw,media_type='application/octet-stream',
+        headers={'Content-Encoding':'gzip','Cache-Control':'private, max-age=86400, immutable'})
+
+@app.get('/api/pressure')
+def pressure(reference:str,candidate:str):
+    from app.engineering import report
+    if not PG:raise HTTPException(404)
+    try:return report(reference,candidate,True)
+    except ValueError as e:return JSONResponse({'error':str(e)},422)
 @app.get('/data/{tag}')
 def scene(tag:str):return JSONResponse(packed(tag))
 @app.get('/assembly/{aid}/{name}')
 def stl(aid:str,name:str):
-    if not re.fullmatch('asm-[a-f0-9]{16}',aid) or name not in ['body.stl','fl.stl','fr.stl','rl.stl','rr.stl','geometry.json','wall.json','checks.json',*[k+'.stl' for k in TEMPLATES]]:raise HTTPException(404)
+    if not re.fullmatch('asm-[a-f0-9]{16}',aid) or (not (name.endswith('.stl') and template_key(name[:-4]) in TEMPLATES) and name not in ['body.stl','fl.stl','fr.stl','rl.stl','rr.stl','geometry.json','wall.json','checks.json',*[k+'.stl' for k in TEMPLATES]]):raise HTTPException(404)
     f=ASSEMBLIES/aid/name
     if PG:
         try:f=objects.cache(f)
         except ValueError:raise HTTPException(404)
     if not f.is_file():raise HTTPException(404)
     return FileResponse(f)
+@app.get('/engineering-file/{aid}')
+def engineering_file(aid:str):
+    from urllib.parse import quote
+    if not PG:raise HTTPException(404)
+    _,name,kind,_=objects.info(aid)
+    if kind!='engineering_report':raise HTTPException(404)
+    return Response(objects.read(aid),media_type='application/octet-stream',headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(name)})
 @app.get('/artifact/{tag}/{name}')
 def artifact(tag:str,name:str):
     try:artifact_get(name,tag)
@@ -227,6 +251,31 @@ def ack(data:dict):
         data['url']='/capture/'+cid+'.png'
         if PG:data['artifact_id']=objects.register(target/(cid+'.png'),'capture')
     return put('ack',cid,data)
+@app.post('/api/review-capture')
+def review_capture(data:dict):
+    from app.projects import capture
+    if not PG:raise HTTPException(404)
+    try:return capture(data.get('image'))
+    except ValueError as exc:return JSONResponse({'error':str(exc)},422)
+
+@app.post('/api/part-upload')
+async def upload_part(request:Request,name:str):
+    from app.custom import register
+    if not PG:raise HTTPException(404)
+    raw=bytearray()
+    async for b in request.stream():
+        if len(raw)+len(b)>12582912:return JSONResponse({'error':'零件超过 12 MiB'},413)
+        raw.extend(b)
+    try:return await asyncio.to_thread(register,bytes(raw),name)
+    except ValueError as exc:return JSONResponse({'error':str(exc)},422)
+
+@app.post('/api/part-preview')
+def part_preview(vehicle_id:str,parts:dict):
+    from app.custom import preview
+    if not PG:raise HTTPException(404)
+    try:return preview(vehicle_id,parts)
+    except ValueError as exc:return JSONResponse({'error':str(exc)},422)
+
 @app.post('/api/vehicle-upload')
 async def vehicle_upload(request:Request,name:str):
     if not PG or not name or len(name)>135 or Path(name).name!=name or Path(name).suffix.lower() not in ('.glb','.obj','.stl'):

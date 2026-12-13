@@ -9,7 +9,7 @@ let storageOK=true;
 let active=BASE,ref=BASE,cid='',conversation=null,current=null,mode='cp',split=false,preset='home',camera=null,spin=false;
 let runs=[],info={},result=null,comparison=null,templates={},jobs=[],tab='loads',model='',draft={},saving=false,sceneNo=0,following=true;
 const isRun=id=>id?.startsWith('cayman-')||id?.startsWith('flow-'),title=id=>runs.find(x=>x.run_id===id)?.name||(isFleet(id)?carFor(id)?.name:'待求解装配');
-const labels={down_N:'总下压力',front_down_N:'前轴增载',rear_down_N:'后轴增载',drag_N:'阻力',Cd:'Cd',Cl:'Cl'};
+const labels={down_N:'总下压力',front_down_N:'前轴增载',rear_down_N:'后轴增载',drag_N:'阻力',Cd:'整车 Cd',Cl:'Cl'};
 const states={queued:'排队中',checking:'装配检查',assembling:'组合中',meshing:'建网中',mesh_check:'复检壁面',solving:'求解中',postprocessing:'提取流场',verifying:'验证中',comparing:'对比中',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'中断',quality:'质量检查',clone_mesh:'核验并复制网格',snapshot:'保存网格校验',mesh_export:'导出网格',mesh_ready:'网格就绪'};
 const end=j=>['completed','failed','cancelled','interrupted','mesh_ready'].includes(j.stage);
 let disabledParts=new Set();
@@ -21,7 +21,7 @@ async function post(url,body){
 }
 const tool=(key,p={})=>post('/api/tool/'+key,p);
 const loadResult=async id=>info[id]||=await tool('result_get',{run_id:id});
-const jobLabel=j=>states[j.stage]+(j.stage==='solving'?' '+j.step+'/1000':'');
+const jobLabel=j=>states[j.stage]+(j.stage==='solving'?' '+j.step+'/'+(j.total_steps||1000):'');
 function modal(title,...els){txt('modalTitle',title);$('contents').replaceChildren(...els);if(!$('modal').open)$('modal').showModal()}
 $('exit').onclick=()=>$('modal').close();
 function showError(e){modal('操作未完成',node('p',e.message||String(e)))}
@@ -31,15 +31,28 @@ const q=(s)=>document.querySelector(s);
 const dock=q('.results'),grip=$('dockGrip');
 const heightKey=()=> 'xunaero.dockHeight.'+tab;
 function dockBounds(){
- const stage=$('viewer'),st=getComputedStyle(stage);
- const minView=stage.classList.contains('split')&&matchMedia('(max-width:640px)').matches?380:205;
+ const frame=q('.right'),stage=$('viewer');
  const chrome=['.top','.modes','.tools','.tabs','.right footer'].reduce((n,sel)=>n+q(sel).offsetHeight,0);
- const min=tab==='parts'?154:88,max=Math.max(min,q('.right').clientHeight-chrome-Math.max(minView,parseFloat(st.minHeight)||0));
- return {min,max}
+ const available=Math.max(0,frame.clientHeight-chrome);
+ const vertical=stage.classList.contains('split')&&getComputedStyle(stage).flexDirection==='column';
+ const minView=Math.round(Math.min(vertical?360:340,Math.max(104,available*(vertical?.55:.34))));
+ const min=Math.round(Math.min(tab==='parts'?165:88,Math.max(72,available*.42)));
+ return {min,max:Math.max(min,available-minView),available}
 }
-function sizeDock(height=Number(localStorage.getItem(heightKey()))){
- const {min,max}=dockBounds(),h=Math.round(Math.max(min,Math.min(max,height)));
+function rememberDock(h,key=heightKey()){
+ localStorage.setItem(key,String(h));
+ localStorage.setItem(key+'.available',String(dockBounds().available))
+}
+function sizeDock(height){
+ const {min,max,available}=dockBounds();
+ if(height===undefined){
+    const saved=Number(localStorage.getItem(heightKey()));
+    const initial=Number(localStorage.getItem(heightKey()+'.available'));
+    height=saved*(initial>0?available/initial:1)
+ }
+ const h=Math.round(Math.max(min,Math.min(max,height)));
  dock.classList.toggle('customHeight',height>0);
+ dock.style.setProperty('--pane-limit',max+'px');
  if(height>0)dock.style.setProperty('--pane-height',h+'px');else dock.style.removeProperty('--pane-height');
  grip.setAttribute('aria-controls',tab);
  grip.setAttribute('aria-valuemin',dock.classList.contains('folded')?0:min);
@@ -50,7 +63,7 @@ function sizeDock(height=Number(localStorage.getItem(heightKey()))){
  return h
 }
 function resetDock(){
- localStorage.removeItem(heightKey());sizeDock(0)
+ localStorage.removeItem(heightKey());localStorage.removeItem(heightKey()+'.available');sizeDock(0)
 }
 grip.ondblclick=resetDock;
 grip.onkeydown=e=>{
@@ -60,7 +73,7 @@ grip.onkeydown=e=>{
  if(dock.classList.contains('folded'))setResultsOpen(true);
  const {min,max}=dockBounds();
  const height=e.key==='End'?max:e.key==='Home'?min:$(tab).offsetHeight+(e.key==='ArrowUp'?16:-16);
- localStorage.setItem(heightKey(),String(sizeDock(height)))
+ rememberDock(sizeDock(height))
 };
 grip.onpointerdown=e=>{
  if(e.button!==0||!e.isPrimary)return;
@@ -79,10 +92,11 @@ grip.onpointerdown=e=>{
  grip.onlostpointercapture=()=>{
    grip.onpointermove=null;grip.onlostpointercapture=null;
    q('main').classList.remove('sizingDock');
-   if(saved)localStorage.setItem(key,String(saved))
+   if(saved)rememberDock(saved,key)
  }
 };
-new ResizeObserver(()=>{if(!grip.onpointermove)sizeDock()}).observe(q('.right'));
+const dockObserver=new ResizeObserver(()=>{if(!grip.onpointermove)sizeDock()});
+ for(const sel of ['.right','.right .top','.right .modes','.right .tools','.right .tabs','.right footer'])dockObserver.observe(q(sel));
 function setResultsOpen(open){
  const b=$('toggleResults');
  q('.results').classList.toggle('folded',!open);
@@ -93,7 +107,10 @@ function setResultsOpen(open){
 $('toggleResults').onclick=()=>setResultsOpen(q('.results').classList.contains('folded'));
 function selectTab(t){setResultsOpen(true);const before=tab;tab=t;all('.tabs button[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===t);b.setAttribute('aria-pressed',String(b.dataset.tab===t))});all('.pane').forEach(b=>b.hidden=b.id!==t);
  if(modern&&t!=='parts'&&liveEdit)showLiveEdit(null);
+ if(before==='engineering'&&t!==before)engineeringUI.close();
  speedUI.tabChanged(before,t);
+ if(t==='engineering'&&before!==t){sizeDock();return engineeringUI.open().catch(showError)}
+ if(t==='fleetLab'){sizeDock();return fleetUI.open().catch(showError)}
  if(t==='history')renderHistory().catch(showError);if(t==='jobs')renderJobs();if(t==='parts')renderParts();sizeDock()}
 function option(e,k,t){let o=node('option',t);o.value=k;e.append(o)}
 function fillChoices(){
@@ -102,7 +119,7 @@ function fillChoices(){
    el.replaceChildren();
    for(let [i,r] of runs.entries()){
       if(modern&&r.vehicle_id!==vehicleOf(active)?.vehicle_id&&!(id==='reference'&&r.run_id===ref))continue;
-      const name=isFleet(r.run_id)?(id==='choice'?r.name.replace(vehicleOf(r.run_id).name+' · ',''):r.name):((id==='reference'||isFleet(active))?'Cayman · ':'')+r.name;
+      const name=isFleet(r.run_id)?(id==='choice'?r.name.replace(vehicleOf(r.run_id).name+' · ',''):r.name):((id==='reference'||isFleet(active))?(vehicleOf(r.run_id)?.name||'历史车型')+' · ':'')+r.name;
       option(el,r.run_id,name+(i?' / '+r.run_id.slice(-4).replace(/^-/,''):''))
    }
    if(id==='choice'&&!isRun(active))option(el,active,isFleet(active)?title(active)+' · 几何预览':active.startsWith('asm-')?'装配预览':'求解网格');
@@ -130,12 +147,12 @@ function renderAxles(data,changes){
 }
 function renderLoads(){
  const compare=active!==ref&&!!result&&!!comparison;
- const delta=compare?comparison.delta:null;
+ const delta=compare&&!comparison.diagnostic?.reason?comparison.delta:null;
  // An unsolved imported car may use the default run as a camera reference only.
  const hasReference=!modern||result||vehicleOf(ref)?.vehicle_id===vehicleOf(active)?.vehicle_id;
  const baseline=hasReference?info[ref]?.values:null;
  const data=result?.values||baseline;
- const items=compare?[['A  参照',baseline],['B  当前',data],['Δ  B − A',delta]]:data?[[result?'当前':'参照',data]]:[];
+ const items=compare?[['A  参照',baseline],['B  当前',data],...(delta?[[ 'Δ  B − A',delta]]:[])]:data?[[result?'当前':'参照',data]]:[];
  const root=$('loads');
  root.classList.toggle('comparing',compare);
  root.classList.toggle('noResult',!data);
@@ -145,7 +162,8 @@ function renderLoads(){
     const change=values===delta;
     for(const k of Object.keys(labels)){
        const n=values?.[k];
-       const cell=node('td',(change?signed:fmt)(n,k.length===2?4:2));
+       const cell=node('td',(change?signed:fmt)(n,k==='Cd'?5:k==='Cl'?4:2));
+       cell.dataset.metric=labels[k]+(k.endsWith('_N')?' N':'');
        if(change&&n)cell.dataset.sign=n>0?'plus':'minus';
        tr.append(cell)
     }
@@ -155,8 +173,15 @@ function renderLoads(){
  q('#loads table').hidden=!data;
  q('.loadReference').hidden=!hasReference;
  txt('hint',!result?(baseline?'当前版本未求解，仅显示参照':'当前车型未求解'):'下压力为正时向下');
- txt('loadPeek',result?'下压力 '+fmt(data.down_N)+' N　·　阻力 '+fmt(data.drag_N)+' N':'待求解');
- renderAxles(result?delta||data:null,compare);
+ const cd=$('cdOpen');
+ cd.hidden=!modern||!result||!Number.isFinite(data?.Cd);
+ cd.onclick=()=>dragUI.open(active,delta?ref:'');
+ $('rgOpen').hidden=cd.hidden;
+ $('rgOpen').onclick=()=>regionUI.open(active,delta?ref:'');
+ txt('loadPeek',result?'下压力 '+fmt(data.down_N)+' N　·　阻力 '+fmt(data.drag_N)+' N　·　Cd '+fmt(data.Cd,5):'待求解');
+ q('#loads .qaWhy')?.remove();
+ if(compare&&comparison.diagnostic)$('hint').after(reviewUI.why(comparison.diagnostic));
+ renderAxles(result?delta||data:null,!!delta);
  $('dual').disabled=active===ref||!hasReference;
 }
 function updateReadout(i=3){
@@ -254,12 +279,13 @@ window.frameReady=(w,id)=>{
     queued=requestAnimationFrame(()=>{
         queued=0;if(!windows().includes(w))return;
         camera=w.tunnel.camera();spin=camera.spin;$('spin').classList.toggle('active',spin);
-        if(split)for(let other of windows())if(other!==w)other.tunnel.setCamera(camera);
+        if(split&&engineeringUI.linked())for(let other of windows())if(other!==w)other.tunnel.setCamera(camera);
     })
  }
  for(const name of ['pointermove','wheel','pointerup'])doc.addEventListener(name,e=>{if(e.buttons||name!=='pointermove'){propagate();if(name!=='pointermove')setTimeout(propagate,480)}});
  doc.addEventListener('dblclick',()=>setCamera({preset:'home'}));
  if(modern&&tab==='parts')connectDraft(w);
+ if(tab==="engineering")engineeringUI.ready(w,id);
  showCounts();announce()
 };
 let version=0;
@@ -487,7 +513,7 @@ function transcript(){
         section.append(node('b',templates[k].name));
         for(let [f,z] of Object.entries(fields)){
            const v=({true:'开',false:'关',left:'左侧',right:'右侧',both:'双侧'})[z.value]??z.value;
-           section.append(add(node('div',null,'pair'),node('span',fieldNames[f]),node('span',v+(f.endsWith('mm')?' mm':f.endsWith('deg')?'°':'')+'　'+z.source)))
+           section.append(add(node('div',null,'pair'),node('span',templates[k].parameters?.[f]?.label||fieldNames[f]||f),node('span',v+(f.endsWith('mm')?' mm':f.endsWith('deg')?'°':'')+'　'+z.source)))
         }
       }
       turn.append(section)
@@ -567,7 +593,7 @@ $('prompt').onsubmit=async e=>{
     // A run link sets the initial view. A reload after sending should reopen the saved thread.
     const url=new URL(location.href);
     if(modern&&url.searchParams.has('run')){
-      for(const k of ['run','reference','split'])url.searchParams.delete(k);
+      for(const k of ['run','reference','split','device','proof'])url.searchParams.delete(k);
       window.history.replaceState(window.history.state,'',url);
     }
     const chat=$('chat');if(!conversation.messages.length)chat.replaceChildren();chat.append(node('p',message,'userText'),node('div','正在保存…','notice'));chat.scrollTop=chat.scrollHeight;
@@ -619,7 +645,8 @@ async function receive(cmd){
  const a=cmd.args,reply={view_id:viewId,id:cmd.id,status:'applied'};
  try{
    switch(cmd.action){
-     case 'case':if(modern)ref=stockTag(a.run_id);await caseSelect(a.run_id);break;
+     case 'case':if(modern&&!runs.some(r=>r.run_id===a.run_id)){await fleetUI.focus(a.run_id);break}if(modern)ref=stockTag(a.run_id);await caseSelect(a.run_id);break;
+     case 'pressure':await engineeringUI.select([a.reference,a.candidate],a.difference);break;
      case 'mode':setMode(a.mode);break;
      case 'camera':setCamera(a);break;
      case 'layers':setLayers(a);break;
@@ -627,7 +654,7 @@ async function receive(cmd){
      case 'layout':
         selectTab(a.tab);
         if(a.chat!=null&&a.chat===$('left').inert)$('toggleChat').click();
-        if(a.split!==null){split=a.split;draw()}
+        if(a.split!==null&&a.tab!=='engineering'){split=a.split;draw()}
         if(a.fullscreen===true&&!document.fullscreenElement)reply.status='user_gesture_required';
         if(!a.fullscreen&&a.fullscreen!==null&&document.fullscreenElement)await document.exitFullscreen();
         break;
@@ -635,7 +662,7 @@ async function receive(cmd){
         if(!windows().length)throw Error('视图加载中');
         reply.image=windows().at(-1).tunnel.capture();break
    }
-   if(cmd.action==='case'||cmd.action==='layout')for(let i=0;i<45&&windows().length!==(split?2:1);i++)await new Promise(r=>setTimeout(r,110));
+   if(cmd.action==='case'||cmd.action==='layout'||cmd.action==='pressure')for(let i=0;i<45&&windows().length!==(split?2:1);i++)await new Promise(r=>setTimeout(r,110));
    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));await announce()
  }catch(err){reply.status='error';reply.error=err.message}
  await post('/api/ack',reply)
@@ -649,6 +676,7 @@ const paths={
  surface:'M3 6l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',mesh:'M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18',camera:'M2 6h6l2-3h5l2 3h5v14H2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',full:'M3 9V3h6 M15 3h6v6 M3 15v6h6 M15 21h6v-6',spin:'M3 8a10 10 0 0 1 17 1M15 9h5V4 M21 16A10 10 0 0 1 4 15 M9 15H4v5'};
 for(let b of all('[data-icon]'))b.insertAdjacentHTML('afterbegin','<svg class="ico" viewBox="0 0 24 24"><path d="'+paths[b.dataset.icon]+'"/></svg>');
 async function updateJob(j){
+ if(j.device_key){await refresh();if(tab==='jobs')renderJobs();return}
  if(j.speed_key){speedUI.change(j);return}
  const chained=!j.assembly_id&&stockPlans.has(j.vehicle_id);
  const relevant=j.vehicle_id?(j.assembly_id?(j.assembly_id===active||j.revision_id===current?.revision_id):carFor(active)?.vehicle_id===j.vehicle_id&&!current):j.revision_id===current?.revision_id||j.assembly_id===current?.assembly_id&&conversation?.jobs.at(-1)===j.job_id;
@@ -677,13 +705,13 @@ async function updateJob(j){
  if(!chatting&&(conversation?.jobs.includes(j.job_id)||!cid&&relevant))transcript()
 }
 async function init(){
- const health=await fetch('/health').then(r=>r.json());model=health.model;initAgent(health);speedUI.install(health);if(modern)await refreshFolders();
+ const health=await fetch('/health').then(r=>r.json());model=health.model;initAgent(health);speedUI.install(health);q('[data-tab=fleetLab]').hidden=!health.capabilities.includes('fleet_matrix');if(modern)await refreshFolders();
  agentBridge.init(health);
  if(modern){
    storageOK=health.storage;
    setInterval(async()=>{try{const h=await fetch('/health').then(r=>r.json());storageOK=h.storage; if(!storageOK)txt('topState','原件服务不可用')}catch{txt('topState','工作台连接中断')}},15000)
  }
- templates=await tool('template_list');await refresh();await loadResult(BASE);
+ templates=garageUI.registry(await tool('template_list'));await refresh();await loadResult(BASE);
  const id=new URLSearchParams(location.search).get('run'),saved=localStorage.getItem('chatId');
  if(id&&runs.some(r=>r.run_id===id)){
     const run=runs.find(r=>r.run_id===id);
@@ -696,7 +724,24 @@ async function init(){
     await caseSelect(id)
   }
  else if(saved){try{await openChat(saved)}catch{await caseSelect(BASE)}}else await caseSelect(BASE);
- const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds'].includes(initial))selectTab(initial);
+ q('[data-tab=engineering]').hidden=!modern;
+ const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
+ if(initial==='ride'&&modern)await speedUI.workbench({ride:true});
+ if(initial==='performance'&&modern)await speedUI.workbench({proof:new URLSearchParams(location.search).get('proof')});
+ if(['regions','wake','separation','loads3d','efficiency','balance'].includes(initial)&&modern&&id){
+    await regionUI.open(id,new URLSearchParams(location.search).get('reference')||'',initial==='regions'?'region':initial)
+ }
+ if(initial==='drag'&&modern&&!$('cdOpen').hidden&&id===active)$('cdOpen').click();
+ if(initial==='parts'&&modern){
+    const params=new URLSearchParams(location.search);
+    if(params.get('device')==='1')$('deviceOpen')?.click();
+    const proof=params.get('proof');
+    if(/^proof-[0-9a-f]{14}$/.test(proof||''))devices.report(proof).catch(showError)
+ }
+ if(initial==='projects'&&modern){
+   const p=new URLSearchParams(location.search);await selectTab('fleetLab');
+   await reviewUI.launch(p.get('project')?{project_id:p.get('project'),version:Number(p.get('version'))||0}:undefined)
+ }
  const stream=new EventSource('/api/events?view_id='+viewId);
  if(modern){agentEvents(stream);agentBridge.events(stream)}
  stream.addEventListener('viewCommand',e=>receive(JSON.parse(e.data)).catch(showError));

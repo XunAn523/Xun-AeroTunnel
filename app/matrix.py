@@ -3,7 +3,7 @@ from app.results import *
 from app.store import HOST
 from html import escape
 import shutil
-KIT={k:{} for k in TEMPLATES}
+KIT={k:{} for k in TEMPLATES if k!='custom_stl'}
 DEFAULTS=[WING,{'rear_diffuser':{}},{'front_canard':{}},KIT]
 def export():
     available=runs()
