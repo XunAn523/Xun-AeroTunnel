@@ -163,7 +163,7 @@ def vehicle_solve(vehicle_id:str,idempotency_key:str='',force_recompute:bool=Fal
     def start(c):
         if stopping(c):raise ValueError('SERVICE_STOPPING')
         c.execute("select id from vehicle where id=%s for update",(vehicle_id,))
-        row=c.execute("""select payload from job where vehicle_id=%s and assembly_id is null and not (payload ? 'speed_key') and state in ('queued','leased','running')""",(vehicle_id,)).fetchone()
+        row=c.execute("""select payload from job where vehicle_id=%s and assembly_id is null and not (payload ? 'speed_key') and not (payload ? 'device_key') and state in ('queued','leased','running')""",(vehicle_id,)).fetchone()
         if row:return chain(c,dict(row[0],deduplicated=True))
         row=c.execute("""select r.id from run r join vehicle_load l on l.id=r.id where r.vehicle_id=%s
                           and r.assembly_id is null order by r.verified_at desc limit 1""",(vehicle_id,)).fetchone()
@@ -451,7 +451,7 @@ def car_answer(chat,text):
                 lines.append(f"[{len(refs)}] {n}　X={x} m，窗口高 {m['underbody']['height_m']*1000:.0f} mm，平均流速 {station['mean_speed_mps']:.2f} m/s，局部流量 {station['partial_Q_m3s']:.3f} m³/s。")
             else:lines.append(n+' 该测站没有可用采样。')
         else:
-            lines.append(f"[{len(refs)}] {n}　总下压力 {val['down_N']:+.2f} N，前轴 {val['front_down_N']:+.2f} N，后轴 {val['rear_down_N']:+.2f} N，阻力 {val['drag_N']:.2f} N，Cd {val['Cd']:.4f}，Cl {val['Cl']:.4f}。参考面积 {m['area_m2']:.5f} m²，轴距 {m['wheelbase_m']*1000:.0f} mm。")
+            lines.append(f"[{len(refs)}] {n}　总下压力 {val['down_N']:+.2f} N，前轴 {val['front_down_N']:+.2f} N，后轴 {val['rear_down_N']:+.2f} N，阻力 {val['drag_N']:.2f} N，Cd {val['Cd']:.5f}，Cl {val['Cl']:.4f}。参考面积 {m['area_m2']:.5f} m²，轴距 {m['wheelbase_m']*1000:.0f} mm。")
     if len(tags)==2 and not floor:
         from app.diagnostics import read
         lines.append(read(*tags)['diagnostic']['conclusion'])

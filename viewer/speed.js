@@ -28,13 +28,13 @@ const speedUI=(()=>{
  }
  function phrase(p){
     if(!p)return '';
-    const count=p.stage==='solving'?p.step+'/1000':p.index+'/'+p.total;
+    const count=p.stage==='solving'?p.step+'/'+(p.steps||1000):p.index+'/'+p.total;
     return p.label+' '+count
  }
  function mark(j){
    const p=live?.job_id===j.job_id&&live.stage===j.stage?live:null;
    const b=action(p?phrase(p):j.speed_paused&&j.stage==='queued'?'已暂停':jobLabel(j),()=>logs(j),'jobPhase');
-   if(j.stage==='solving')b.append(bar(p?.step??j.step,1000));
+   if(j.stage==='solving')b.append(bar(p?.step??j.step,j.total_steps||1000));
    else if(!end(j))b.append(bar(p?Math.max(0,p.index-1):0,p?.total||1));
    b.title='点击查看阶段与日志';return b
  }
@@ -43,9 +43,9 @@ const speedUI=(()=>{
     const title=job?(job.name||job.job_id)+' · 点击查看日志':scene?'当前速度点的质量检查':'试算检查';
     button.title=title;button.setAttribute('aria-label',title);button.classList.toggle('running',!!job);
     const text=job?p?phrase(p):jobLabel(job):!storageOK?'原件服务不可用':'工程试算';
-    txt('topState',text);$('topState').dataset.compact=job?.stage==='solving'?job.step+'/1000':p?p.index+'/'+p.total:text;
+    txt('topState',text);$('topState').dataset.compact=job?.stage==='solving'?job.step+'/'+(job.total_steps||1000):p?p.index+'/'+p.total:text;
     if(job)button.disabled=false;
-    const n=job?.stage==='solving'?(p?.step??job.step)/1000:p?Math.max(0,p.index-1)/p.total:0;
+    const n=job?.stage==='solving'?(p?.step??job.step)/(job.total_steps||1000):p?Math.max(0,p.index-1)/p.total:0;
     button.style.setProperty('--done',n*100+'%');
     const t=q('[data-tab=jobs]');
     t.style.setProperty('--done',n*100+'%');t.classList.toggle('running',!!job);
@@ -58,7 +58,7 @@ const speedUI=(()=>{
     const progress=await tool('job_progress',{job_id:j.job_id});
     if(j.job_id!==liveJob()?.job_id)return;
     live=progress;status();
-    for(const box of all('.jobMessage[data-job="'+j.job_id+'"]')){const label=box.querySelector('.jobHeading span');if(label)label.textContent=phrase(progress);const strip=box.querySelector('.progress');if(strip){strip.classList.remove('pending');strip.firstChild.style.width=100*(j.stage==='solving'?progress.step/1000:Math.max(0,progress.index-1)/progress.total)+'%'}}const b=$('jobs').querySelector('[data-job="'+j.job_id+'"] .jobPhase');
+    for(const box of all('.jobMessage[data-job="'+j.job_id+'"]')){const label=box.querySelector('.jobHeading span');if(label)label.textContent=phrase(progress);const strip=box.querySelector('.progress');if(strip){strip.classList.remove('pending');strip.firstChild.style.width=100*(j.stage==='solving'?progress.step/(progress.steps||1000):Math.max(0,progress.index-1)/progress.total)+'%'}}const b=$('jobs').querySelector('[data-job="'+j.job_id+'"] .jobPhase');
     if(b)b.replaceWith(mark(j))
  }
  function change(j){
@@ -89,7 +89,8 @@ const speedUI=(()=>{
    for(const j of shown){
      const line=add(node('div',null,'listline'),mark(j),node('span',j.name||(j.cached?'已归档':j.mode==='mesh'?'仅建网':'整车试算'),'jobName'),node('span',j.run_id||j.job_id,'mono minor'),node('div',null,'space'));
      line.dataset.job=j.job_id;
-     if(j.speed_key)line.append(action('曲线',()=>openStudy(j)));
+     if(j.device_key){if(j.stage==='completed')line.append(action('试验结果',()=>devices.report(j.job_id)))}
+     else if(j.speed_key)line.append(action('曲线',()=>openStudy(j)));
      else if(j.stage==='completed')line.append(action('查看',async()=>{ref=j.compare_to||j.baseline||(modern?stockTag(j.run_id):BASE);await caseSelect(j.run_id)}));
      if(j.assembly_id&&!end(j)&&j.revision_id)line.append(action('预览装配',async()=>{ref=j.compare_to||BASE;await selectRevision(j.revision_id,true);await startChat(j.baseline||BASE,j.revision_id);selectTab('parts')}));
      if(j.stage==='mesh_ready')line.append(action('查看网格',async()=>{current=await tool('design_get',{revision_id:j.revision_id});draft=structuredClone(current.parts);disabledParts=new Set(current.disabled);await startChat(BASE,j.revision_id);await display(j.job_id);selectTab('parts')}));
@@ -142,6 +143,10 @@ const speedUI=(()=>{
      const detail=[p.hint,p.cells?p.cells.toLocaleString()+' 单元':'',p.residual_p?'p 残差 '+p.residual_p:''].filter(Boolean);
      const n=p.elapsed_s,clock=Math.floor(n/60)+'m '+n%60+'s';
      const summary=add(node('div',null,'jobFacts'),node('b',phrase(p)),node('span',detail.join('　')),node('span',clock,'mono'),node('code',l.stage||'等待日志'));
+     if(p.stability){
+        const st=p.stability,b=action(st.complete?'窗口诊断 · '+st.issues.length+' 提示':st.issues.join(' '),()=>devices.live(st),'tcMore');
+        summary.append(b)
+     }
      const flow=node('div',null,'jobSteps');
      for(const [i,s] of p.phases.entries()){
         const key=(targets[s.stage]||[s.stage]).find(k=>l.stages.includes(k))||(i<p.index&&l.stages.includes('timeline')?'timeline':'');
@@ -149,7 +154,7 @@ const speedUI=(()=>{
         b.disabled=!key;b.className=i+1===p.index?'current':i+1<p.index?'done':'';
         b.title=key||'此阶段没有独立的日志文件';flow.append(b)
      }
-     line.append(summary,flow,bar(p.stage==='solving'?p.step:Math.max(0,p.index-Number(!['completed','mesh_ready'].includes(p.stage))),p.stage==='solving'?1000:p.total))
+     line.append(summary,flow,bar(p.stage==='solving'?p.step:Math.max(0,p.index-Number(!['completed','mesh_ready'].includes(p.stage))),p.stage==='solving'?(p.steps||1000):p.total))
    }
    $('nextLog').disabled=l.cursor>=l.size;pre.dataset.offset=l.cursor;
    pre.textContent=l.text||'等待程序输出…';pre.scrollTop=cursor<0?pre.scrollHeight:0
@@ -206,7 +211,7 @@ const speedUI=(()=>{
       option(menu,s.study_id,(s.backend&&s.backend!=='cpu'?s.backend.toUpperCase()+' · ':'CPU · ')+s.name+' · '+v[0]+(v.length>1?'–'+v.at(-1):'')+' km/h · '+s.study_id.slice(-4))
    }
    const newButton=action('＋ 新计算',()=>{menu.value='';configure()});newButton.id='newStudy';
-   const ctrl=add(node('div',null,'sweepHead'),node('b','车速曲线'),menu,newButton);
+   const ctrl=add(node('div',null,'sweepHead'),action('性能工作台',()=>workbench(),'perfOpen'),menu,newButton);
    const extra=node('div',null,'sweepActions');extra.id='sweepActions';
    ctrl.append(extra);
    const board=node('div');board.id='sweepBoard';root.replaceChildren(ctrl,board);root.scrollTop=0;
@@ -229,7 +234,7 @@ const speedUI=(()=>{
    ++epoch;resetView();batch=null;requested='';$('newStudy').hidden=true;
    const v=selected(),vid=v.vehicle_id,board=$('sweepBoard'),root=node('div',null,'speedForm');
    board.replaceChildren(root);$('sweepActions').replaceChildren(node('span','零偏航 · 移动地面','minor'));
-   const candidate=Object.keys(draft).filter(k=>!disabledParts.has(k)).map(k=>templates[k].name).join(' + ')||'原车';
+   const candidate=Object.keys(draft).filter(k=>!disabledParts.has(k)).map(k=>templates[garageUI.base(k)].name).join(' + ')||'原车';
    const c=add(node('div',null,'sweepLine'),node('span','当前方案'),node('b',candidate),action('编辑装配',()=>selectTab('parts')));
    const refSelect=selectMenu('sweepRef','同车型参照');
    option(refSelect,'','原车');
@@ -478,11 +483,12 @@ const speedUI=(()=>{
    $('sweepPlots').replaceChildren(...names.map(([key,label])=>plot(key,label)));
    const table=node('table'),thead=node('thead'),tbody=node('tbody');
    table.append(thead,tbody);
-   thead.append(add(node('tr'),...['km/h','方案','前轴 N','后轴 N','风阻 N','状态','操作'].map(s=>node('th',s))));
+   thead.append(add(node('tr'),...['km/h','方案','前轴 N','后轴 N','风阻 N','整车 Cd','CdA m²','状态','操作'].map(s=>node('th',s))));
    for(const p of batch.points){
       const state=node('td',jobLabel(p));state.id='pt-'+p.index+'-'+p.kmh10;
       const tools=node('td');
-      const row=add(node('tr'),node('td',p.kmh10/10),node('td',batch.series[p.index].name),...names.map(([k])=>node('td',fmt(p.values?.[k]))),state,tools);
+      const row=add(node('tr'),node('td',p.kmh10/10),node('td',batch.series[p.index].name),...names.map(([k])=>node('td',fmt(p.values?.[k]))),node('td',fmt(p.values?.Cd,5)),node('td',fmt(p.values?.CdA,5)),state,tools);
+      if(p.values)tools.append(action('阻力',()=>dragUI.open(p.run_id,byIndex(batch.reference_index,p.kmh10)?.run_id||'')));
       if(p.values)tools.append(action('三维',async()=>{await inspectPoint(p);$('speeds').scrollTop=0}));
       if(p.job_id)tools.append(action('日志',()=>pointLog(p)));
       if(terminal.includes(p.stage)){tools.append(action('重试',()=>canControl?operate('retry',p.job_id):retry(p.job_id)));state.title=p.error||''}
@@ -515,10 +521,10 @@ const speedUI=(()=>{
     for(const e of charts.querySelectorAll('.marker'))e.remove();
     doc.body.append(charts);
     const table=node('table');
-    table.append(add(node('tr'),...['km/h','方案','前轴','后轴','总下压力','风阻','检查','算例'].map(t=>node('th',t))));
+    table.append(add(node('tr'),...['km/h','方案','前轴','后轴','总下压力','风阻','Cd','CdA m²','检查','算例'].map(t=>node('th',t))));
     for(const p of batch.points){
        const values=['front_down_N','rear_down_N','down_N','drag_N'].map(k=>fmt(p.values?.[k]));
-       const cells=[p.kmh10/10,batch.series[p.index].name,...values,p.values?p.warning?'警告':'通过':jobLabel(p),p.run_id||'—'];
+       const cells=[p.kmh10/10,batch.series[p.index].name,...values,fmt(p.values?.Cd,5),fmt(p.values?.CdA,5),p.values?p.warning?'警告':'通过':jobLabel(p),p.run_id||'—'];
        table.append(add(node('tr'),...cells.map(v=>node('td',v))))
     }
     doc.body.append(table);
@@ -528,13 +534,13 @@ const speedUI=(()=>{
     saveFile('<!doctype html>'+doc.documentElement.outerHTML,'html','text/html;charset=utf-8')
  }
  function download(){
-    const cols=['front_down_N','rear_down_N','drag_N','down_N','Cd','Cl','pitch_Nm'];
-    const rows=[['vehicle','speed_kmh','yaw_deg','setup','setup_key','role','origin','stage','run_id','quality',...cols,'delta_front_N','delta_rear_N','delta_drag_N','backend']];
+    const cols=['front_down_N','rear_down_N','drag_N','down_N','Cd','Cl','pitch_Nm','CdA'];
+    const rows=[['vehicle','speed_kmh','yaw_deg','setup','setup_key','role','origin','stage','run_id','quality',...cols,'delta_front_N','delta_rear_N','delta_drag_N','delta_Cd','delta_CdA','backend']];
     for(const p of batch.points){
        const base=byIndex(batch.reference_index,p.kmh10);
        const role=[p.index===batch.candidate_index?'B':'',p.index===batch.reference_index?'A':''].join('')||'stock';
        rows.push([batch.vehicle_id,p.kmh10/10,0,batch.series[p.index].name,batch.series[p.index].key,role,p.origin,p.stage,p.run_id,p.values?p.warning?'warning':'checked':'',
-         ...cols.map(k=>p.values?.[k]),...names.map(([k])=>p.values&&base.values?p.values[k]-base.values[k]:''),batch.backend||'cpu'])
+         ...cols.map(k=>p.values?.[k]),...[...names,['Cd'],['CdA']].map(([k])=>p.values&&base?.values?p.values[k]-base.values[k]:''),batch.backend||'cpu'])
     }
     const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
     saveFile('\ufeff'+csv,'csv','text/csv;charset=utf-8')
@@ -559,6 +565,11 @@ const speedUI=(()=>{
         node('p','新算 '+plan.counts.new+'　复用 '+plan.counts.cached+'　队列共用 '+plan.counts.shared+'。新工况独立求解 1,000 步。'),
         node('p',plan.backend==='cpu'?(plan.scheduling?.reason||'使用 CPU 基准'):'GPU 后端仍在试验中，结果请与 CPU 基准复核。','minor'),button)
  }
- return {single,showScene,install,change,quality,tasks,openLog,openStudy,status,tabChanged,init,resetView,enabled:()=>available,scene:()=>scene,
+ async function workbench(opts={}){
+   if(tab!=='speeds')selectTab('speeds');
+   ++epoch;++preview;requested='';pending='';resetView();batch=null;
+   return performanceUI.mount(opts)
+ }
+ return {workbench,single,showScene,install,change,quality,tasks,openLog,openStudy,status,tabChanged,init,resetView,enabled:()=>available,scene:()=>scene,
    fromDraft:()=>{forceNew=true;selectTab('speeds')}}
 })();

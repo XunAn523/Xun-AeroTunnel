@@ -180,7 +180,7 @@ def answer(cars,speeds,text):
                 lines.append(label+' 缺少算例，未补算。');continue
             v=r['values'];tag=r['run_id']
             refs.append(dict(run_id=tag,title=label+' · '+tag,field='load_step'))
-            lines.append(f"[{len(refs)}] {label} 前轴 {v['front_down_N']:+.2f} N，后轴 {v['rear_down_N']:+.2f} N，整车 {v['down_N']:+.2f} N，风阻 {v['drag_N']:.2f} N，Cd {v['Cd']:.4f}。"+('有质量警告。' if r['warning'] else ''))
+            lines.append(f"[{len(refs)}] {label} 前轴 {v['front_down_N']:+.2f} N，后轴 {v['rear_down_N']:+.2f} N，整车 {v['down_N']:+.2f} N，风阻 {v['drag_N']:.2f} N，Cd {v['Cd']:.5f}，CdA {v['CdA']:.5f} m²。"+('有质量警告。' if r['warning'] else ''))
             if s['parameters'] and p['delta']:
                 d=p['delta']
                 lines.append(f"相对同车同速原车，前轴 {d['front_down_N']:+.2f} N，后轴 {d['rear_down_N']:+.2f} N，风阻 {d['drag_N']:+.2f} N。")

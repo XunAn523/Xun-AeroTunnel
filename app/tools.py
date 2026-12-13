@@ -176,6 +176,74 @@ def dataset_get()->dict:
     return status()
 
 if PG:
+    @op('读取已发布算例第 1000 步原始场，分区积分下压力、阻力代价、空力效率、前后轴贡献与平衡变化、尾流低速面积与逆向壁面剪切。reference 可选同车型同工况算例。只做后处理')
+    def region_report(run_id:str,reference:str='')->dict:
+        from app.regions import report
+        return report(run_id,reference)
+
+    @op('只读核验已发布算例的整车阻力系数 Cd、阻力面积 CdA、压力和黏性分量、动压与窗口质量。reference 可选同工况参照 run_id')
+    def drag_report(run_id:str,reference:str='')->dict:
+        from app.drag import report
+        return report(run_id,reference)
+
+    @op('按历史 run_id 和前后整轴刚度 N/mm 只读回放静态挠度，不求解新流场')
+    def suspension_replay(run_id:str,front_rate:float,rear_rate:float)->dict:
+        from app.ride import replay
+        return replay(run_id,front_rate,rear_rate)
+
+    @op('列出当前车型可比较的历史装配、独立证据及联合批次')
+    def performance_options(vehicle_id:str)->dict:
+        from app.performance import options
+        return options(vehicle_id)
+
+    @op('只读性能曲线。parts 为被动件字典，device 为空走常规风洞，或传含 state 的风道参数。ref_state=stock 与原车对比，off 与同装配停机对比。区分实算和估算')
+    def performance_curve(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,
+                          reference:str='',device:dict|None=None,ref_state:str='stock',estimate:bool=True,proof_id:str='',conditions:dict|None=None)->dict:
+        from app.performance import curve
+        return curve(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,estimate,proof_id,conditions)
+
+    @op('统一多车速 CFD 预检，返回 plan_id 和新算、缓存及共享任务数。姿态 CPU 工况传 conditions.candidate 和可选 reference。height_mm 车高变化、pitch_deg 抬头正、yaw_deg 或 crosswind_ms、mode=fixed/table/elastic。front_mm/rear_mm 正为压缩，table 为 speed_kmh/front_mm/rear_mm 数组，弹性用 front_rate/rear_rate 整轴 N/mm。风道 0–200，普通 20–240 km/h')
+    def performance_plan(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',
+                         device:dict|None=None,ref_state:str='stock',backend:str='cpu',conditions:dict|None=None)->dict:
+        from app.performance import plan
+        return plan(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,backend,conditions=conditions)
+
+    @op('用户确认后仅提交列出的 CFD 车速，plan_id 来自 performance_plan。联合工况与训练集隔离')
+    def performance_submit(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',
+                           device:dict|None=None,ref_state:str='stock',backend:str='cpu',plan_id:str='',idempotency_key:str='',conditions:dict|None=None)->dict:
+        from app.performance import plan
+        return plan(vehicle_id,speeds_kmh,parts,disabled,reference,device,ref_state,backend,True,idempotency_key,plan_id,conditions)
+
+    @op('按联合试验 batch_id 查询多速度工况、任务 ID 和实时进度')
+    def performance_batch(batch_id:str)->dict:
+        from app.performance import batch_detail
+        return batch_detail(batch_id)
+
+    @op('只读逐项收敛回放。指定正式算例，读取末50/100/200步载荷、漂移与力矩')
+    def diagnostics_replay(run_id:str)->dict:
+        from app.convergence import replay
+        return replay(run_id)
+
+    @op('检查风道与抽吸装置。params 支持 parts 被动件、 position_pct、length_mm、width_mm、gap_mm、fan_pa、jet_pa、speed_kmh、efficiency、resolution、exhaust（both/left/right）、curtains（all/lateral/ends/front/rear）、state。只预览')
+    def device_preflight(vehicle_id:str,params:dict|None=None)->dict:
+        from app.device import preflight
+        return preflight(vehicle_id,params or {})
+
+    @op('只读风机试验预检、历史 A–E 工况、可比差值、缺失工况。不会提交任务')
+    def study_budget(vehicle_id:str,params:dict|None=None)->dict:
+        from app.device import budget
+        return budget(vehicle_id,params or {})
+
+    @op('确认后提交单次独立主动气动试验。params.state 为 stock 原车、off 停机、extract 抽吸、curtain 气幕、both 联动。可带 parts 被动件，禁止自动批量提交')
+    def device_submit(vehicle_id:str,params:dict,expected_group:str='',idempotency_key:str='')->dict:
+        from app.device import submit
+        return submit(vehicle_id,params,idempotency_key,expected_group)
+
+    @op('读取主动风道试验进度、每台风机流量与反力、能耗及同条件对照')
+    def device_result(job_id:str)->dict:
+        from app.device import result
+        return result(job_id)
+
     @op('只读工程复盘。selection 可传 vehicle_ids、schemes、speeds_kmh、references、pins。mode 为 stock、fixed 或 previous。example=true 选原车、尾翼和尾翼加风刃')
     def study_review(selection:dict|None=None)->dict:
         from app.projects import review
@@ -367,6 +435,9 @@ def study_control(study_id:str,action:Literal['pause','resume','cancel','retry']
 def job_retry(job_id:str,idempotency_key:str='')->dict:
     j=job_get(job_id)
     if j['stage'] not in ('failed','interrupted','cancelled'):raise ValueError('JOB_NOT_RETRYABLE')
+    if j.get('device_key'):
+        from app.device import submit
+        return submit(j['vehicle_id'],j['device'],idempotency_key,j['device_group'])
     if j.get('speed_key'):
         from app.speed import retry
         return retry(job_id,idempotency_key)

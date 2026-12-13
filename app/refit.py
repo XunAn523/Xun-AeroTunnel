@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 from app.spec import DATA, ROOT, BASE, decode, fitted_id, normalize
 
-def validate(vid,parts,preview=False):
+def validate(vid,parts,preview=False,export=None):
     from app import geometry,fit_geometry
     src=ROOT/'work/underbody' if vid=='cayman-987-2' else DATA/'vehicles'/vid
     g=decode(src/'geometry.json')
@@ -21,6 +21,13 @@ def validate(vid,parts,preview=False):
         checked=decode(folder/'checks.json')
         installed=decode(folder/'geometry.json')['variant']['mounts']
         extra={}
+        if export:
+            import shutil
+            target=Path(export).resolve()
+            if target.parent!=Path(tempfile.gettempdir()).resolve() or not target.name.startswith('xa-hybrid-'):
+                raise ValueError('Invalid temporary assembly destination')
+            for name in ('body.stl','geometry.json','checks.json'):
+                shutil.copyfile(folder/name,target/name)
         if preview:
             import base64,trimesh
             extra['pieces']={}
@@ -34,7 +41,7 @@ def validate(vid,parts,preview=False):
 if __name__=='__main__':
     req=json.load(sys.stdin)
     try:
-        result=validate(req['vehicle_id'],normalize(req['parts']),req.get('preview',False))
+        result=validate(req['vehicle_id'],normalize(req['parts']),req.get('preview',False),req.get('export'))
     except ValueError as exc:
         result=dict(valid=False,error=str(exc)[:380])
     print(json.dumps(result,ensure_ascii=False,allow_nan=False))

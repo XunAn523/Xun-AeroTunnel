@@ -1,5 +1,27 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[分区下压力、效率与轴荷平衡](docs/v2/region-efficiency.md)　[GR86 空力效率](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=efficiency)　[Cayman S 轴荷](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=balance)　[15 个算例与 24 组对比](docs/v2/efficiency-evidence.csv)
+
+[分区阻力、尾流与分离迹象](docs/v2/region-wake.md)　[GR86 三维分区对比](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=regions)　[Cayman S 尾流对比](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=wake)
+
+在「气动载荷 → 分区与效率」选择同车型、同工况的参照方案。点选车身、散点图或表格，查看各部位的下压力变化、阻力代价和前后轴贡献。也可查看逆剪切与尾流截面，导出各项差值。
+
+[整车 Cd、CdA 与阻力分解](docs/v2/vehicle-drag.md)　[15 个算例核验表](docs/v2/drag-evidence.csv)　[GR86 对比](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=drag)　[Cayman S 对比](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=drag)
+
+在「气动载荷 → 阻力分解」核对压力与黏性阻力，查看原车和改装的差值。在「车速曲线 → 性能工作台」查看 Cd、CdA 曲线和导出数据。
+
+[P22–P24 姿态、侧风与悬架](docs/v2/p22-p24-implementation.md)　[GR86 姿态工作台](http://127.0.0.1:18762/?run=flow-gr86-001&tab=ride)　[Cayman S 姿态工作台](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=ride)
+
+在「车速曲线 → 性能工作台 → 姿态与侧风」设置车高、俯仰、偏航或固定横风。可按车速输入轴行程，或输入整轴刚度回放历史载荷。预览和预检均不启动求解。变姿态 CFD 为独立 CPU 试验，具备相同工况实算点时才显示气动力。
+
+[P19–P21 性能工作台说明](docs/v2/p19-p21-implementation.md)　[GR86 多车速性能](http://127.0.0.1:18762/?run=flow-gr86-001&tab=performance)　[Cayman S 多车速性能](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=performance)
+
+打开「车速曲线 → 性能工作台」，选择原车、历史方案或当前草稿。实心点显示 CFD 结果，虚线显示估算。需要风机与常规零件共同求解时，选择「联合风道 → 多车速 CFD」，先核对预检预算。
+
+[P16–P18 使用与验证](docs/v2/p16-p18-implementation.md)　[GR86 风道试验对照](http://127.0.0.1:18762/?run=flow-gr86-001&tab=parts&device=1&proof=proof-bbca08ee16fa52)　[Cayman S 风道装配](http://127.0.0.1:18762/?run=cayman-qv8oi07i&tab=parts&device=1)
+
+在「任务中心 → 收敛」回放多窗口载荷，在「改装装配 → 风道」预检车底净空与气幕覆盖。主动装置采用独立稳态试验，当前停机与联动对照仍有收敛警告，只供趋势筛选，未写入正式算例库或训练集。
+
 [双车三方案复盘](http://127.0.0.1:18762/?tab=projects)　[P13–P15 使用与验证](docs/v2/p13-p15-implementation.md)
 
 [仿真任务中心](http://127.0.0.1:18762/?tab=jobs)　[双视图与工程报告](http://127.0.0.1:18762/?tab=engineering)　[导入自定义 STL](http://127.0.0.1:18762/?tab=parts)　[P10–P12 操作与验证](docs/v2/p10-p12.md)

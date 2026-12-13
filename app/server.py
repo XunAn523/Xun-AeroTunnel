@@ -165,9 +165,19 @@ async def agent_tools():
 
 @app.get('/ui/{name}')
 def asset(name:str):
-    if name not in ('appearance.css','appearance.js','review.js','garage.js','review.css','engineering.js','engineering.css','custom.js','center.js','fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
+    if name not in ('efficiency.js','efficiency.css','regions.js','regions.css','region-view.js','drag.js','drag.css','ride.js','ride.css','performance.js','performance.css','device.js','device.css','appearance.css','appearance.js','review.js','garage.js','review.css','engineering.js','engineering.css','custom.js','center.js','fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
     f=ROOT/'viewer'/('build' if name in ('app.js','preview.js') else '')/name
     return FileResponse(f)
+@app.get('/api/region-field/{field_id}')
+def region_file(field_id:str,vertical:bool=False):
+    from app.regions import binary
+    from fastapi.responses import Response
+    if not PG:raise HTTPException(404)
+    try:raw=binary(field_id,vertical=vertical)
+    except ValueError:raise HTTPException(404)
+    return Response(raw,media_type='application/octet-stream',
+        headers={'Content-Encoding':'gzip','Cache-Control':'private, max-age=86400, immutable'})
+
 @app.get('/api/pressure')
 def pressure(reference:str,candidate:str):
     from app.engineering import report

@@ -120,9 +120,9 @@ def snapshot(j,files=None):
     cells=residual=None
     if name and stage not in END:
         text=read(files[name],n=24576)[0]
-        if name=='log.simpleFoam':
+        if name in ('log.simpleFoam','solving'):
             steps=re.findall(r'^Time = (\d+)',text,re.M)
-            if steps:step=max(step,int(steps[-1]))
+            if steps:step=max(step,240*max(0,(j.get('ride_pass') or 1)-1)+int(steps[-1]))
             residuals=re.findall(r'Solving for p, Initial residual = ([^,\n]+)',text)
             if residuals:residual=residuals[-1]
         if stage in MESH:
@@ -134,7 +134,8 @@ def snapshot(j,files=None):
             if name in ('repair','mesh_check'):
                 steps=re.findall(r'^(?:Repair pass|Wall check).*',text,re.M)
                 if steps:hint=steps[-1]
-    return dict(job_id=j['job_id'],stage=stage,label=labels.get(stage,stage),index=index,total=len(seq),
-                phases=[dict(stage=k,label=labels[k]) for k in seq],step=step,steps=1000 if j.get('mode')!='mesh' else None,
+    from app.convergence import live
+    return dict(job_id=j['job_id'],stage=stage,label=labels.get(stage,stage),index=index,total=len(seq),stability=live(j,files),
+                phases=[dict(stage=k,label=labels[k]) for k in seq],step=step,steps=j.get('total_steps',1000) if j.get('mode')!='mesh' else None,
                 hint=hint,log=name,cells=cells,residual_p=residual,
                 elapsed_s=max(0,round((j['updated'] if stage in END else time.time())-j['created'])))

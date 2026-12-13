@@ -9,7 +9,7 @@ let storageOK=true;
 let active=BASE,ref=BASE,cid='',conversation=null,current=null,mode='cp',split=false,preset='home',camera=null,spin=false;
 let runs=[],info={},result=null,comparison=null,templates={},jobs=[],tab='loads',model='',draft={},saving=false,sceneNo=0,following=true;
 const isRun=id=>id?.startsWith('cayman-')||id?.startsWith('flow-'),title=id=>runs.find(x=>x.run_id===id)?.name||(isFleet(id)?carFor(id)?.name:'待求解装配');
-const labels={down_N:'总下压力',front_down_N:'前轴增载',rear_down_N:'后轴增载',drag_N:'阻力',Cd:'Cd',Cl:'Cl'};
+const labels={down_N:'总下压力',front_down_N:'前轴增载',rear_down_N:'后轴增载',drag_N:'阻力',Cd:'整车 Cd',Cl:'Cl'};
 const states={queued:'排队中',checking:'装配检查',assembling:'组合中',meshing:'建网中',mesh_check:'复检壁面',solving:'求解中',postprocessing:'提取流场',verifying:'验证中',comparing:'对比中',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'中断',quality:'质量检查',clone_mesh:'核验并复制网格',snapshot:'保存网格校验',mesh_export:'导出网格',mesh_ready:'网格就绪'};
 const end=j=>['completed','failed','cancelled','interrupted','mesh_ready'].includes(j.stage);
 let disabledParts=new Set();
@@ -21,7 +21,7 @@ async function post(url,body){
 }
 const tool=(key,p={})=>post('/api/tool/'+key,p);
 const loadResult=async id=>info[id]||=await tool('result_get',{run_id:id});
-const jobLabel=j=>states[j.stage]+(j.stage==='solving'?' '+j.step+'/1000':'');
+const jobLabel=j=>states[j.stage]+(j.stage==='solving'?' '+j.step+'/'+(j.total_steps||1000):'');
 function modal(title,...els){txt('modalTitle',title);$('contents').replaceChildren(...els);if(!$('modal').open)$('modal').showModal()}
 $('exit').onclick=()=>$('modal').close();
 function showError(e){modal('操作未完成',node('p',e.message||String(e)))}
@@ -162,7 +162,7 @@ function renderLoads(){
     const change=values===delta;
     for(const k of Object.keys(labels)){
        const n=values?.[k];
-       const cell=node('td',(change?signed:fmt)(n,k.length===2?4:2));
+       const cell=node('td',(change?signed:fmt)(n,k==='Cd'?5:k==='Cl'?4:2));
        cell.dataset.metric=labels[k]+(k.endsWith('_N')?' N':'');
        if(change&&n)cell.dataset.sign=n>0?'plus':'minus';
        tr.append(cell)
@@ -173,7 +173,12 @@ function renderLoads(){
  q('#loads table').hidden=!data;
  q('.loadReference').hidden=!hasReference;
  txt('hint',!result?(baseline?'当前版本未求解，仅显示参照':'当前车型未求解'):'下压力为正时向下');
- txt('loadPeek',result?'下压力 '+fmt(data.down_N)+' N　·　阻力 '+fmt(data.drag_N)+' N':'待求解');
+ const cd=$('cdOpen');
+ cd.hidden=!modern||!result||!Number.isFinite(data?.Cd);
+ cd.onclick=()=>dragUI.open(active,delta?ref:'');
+ $('rgOpen').hidden=cd.hidden;
+ $('rgOpen').onclick=()=>regionUI.open(active,delta?ref:'');
+ txt('loadPeek',result?'下压力 '+fmt(data.down_N)+' N　·　阻力 '+fmt(data.drag_N)+' N　·　Cd '+fmt(data.Cd,5):'待求解');
  q('#loads .qaWhy')?.remove();
  if(compare&&comparison.diagnostic)$('hint').after(reviewUI.why(comparison.diagnostic));
  renderAxles(result?delta||data:null,!!delta);
@@ -588,7 +593,7 @@ $('prompt').onsubmit=async e=>{
     // A run link sets the initial view. A reload after sending should reopen the saved thread.
     const url=new URL(location.href);
     if(modern&&url.searchParams.has('run')){
-      for(const k of ['run','reference','split'])url.searchParams.delete(k);
+      for(const k of ['run','reference','split','device','proof'])url.searchParams.delete(k);
       window.history.replaceState(window.history.state,'',url);
     }
     const chat=$('chat');if(!conversation.messages.length)chat.replaceChildren();chat.append(node('p',message,'userText'),node('div','正在保存…','notice'));chat.scrollTop=chat.scrollHeight;
@@ -671,6 +676,7 @@ const paths={
  surface:'M3 6l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',mesh:'M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18',camera:'M2 6h6l2-3h5l2 3h5v14H2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',full:'M3 9V3h6 M15 3h6v6 M3 15v6h6 M15 21h6v-6',spin:'M3 8a10 10 0 0 1 17 1M15 9h5V4 M21 16A10 10 0 0 1 4 15 M9 15H4v5'};
 for(let b of all('[data-icon]'))b.insertAdjacentHTML('afterbegin','<svg class="ico" viewBox="0 0 24 24"><path d="'+paths[b.dataset.icon]+'"/></svg>');
 async function updateJob(j){
+ if(j.device_key){await refresh();if(tab==='jobs')renderJobs();return}
  if(j.speed_key){speedUI.change(j);return}
  const chained=!j.assembly_id&&stockPlans.has(j.vehicle_id);
  const relevant=j.vehicle_id?(j.assembly_id?(j.assembly_id===active||j.revision_id===current?.revision_id):carFor(active)?.vehicle_id===j.vehicle_id&&!current):j.revision_id===current?.revision_id||j.assembly_id===current?.assembly_id&&conversation?.jobs.at(-1)===j.job_id;
@@ -720,6 +726,18 @@ async function init(){
  else if(saved){try{await openChat(saved)}catch{await caseSelect(BASE)}}else await caseSelect(BASE);
  q('[data-tab=engineering]').hidden=!modern;
  const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
+ if(initial==='ride'&&modern)await speedUI.workbench({ride:true});
+ if(initial==='performance'&&modern)await speedUI.workbench({proof:new URLSearchParams(location.search).get('proof')});
+ if(['regions','wake','separation','loads3d','efficiency','balance'].includes(initial)&&modern&&id){
+    await regionUI.open(id,new URLSearchParams(location.search).get('reference')||'',initial==='regions'?'region':initial)
+ }
+ if(initial==='drag'&&modern&&!$('cdOpen').hidden&&id===active)$('cdOpen').click();
+ if(initial==='parts'&&modern){
+    const params=new URLSearchParams(location.search);
+    if(params.get('device')==='1')$('deviceOpen')?.click();
+    const proof=params.get('proof');
+    if(/^proof-[0-9a-f]{14}$/.test(proof||''))devices.report(proof).catch(showError)
+ }
  if(initial==='projects'&&modern){
    const p=new URLSearchParams(location.search);await selectTab('fleetLab');
    await reviewUI.launch(p.get('project')?{project_id:p.get('project'),version:Number(p.get('version'))||0}:undefined)

@@ -135,14 +135,14 @@ def plan(vehicle_id,speeds_kmh,parts,disabled,reference,submit=False,idempotency
 def point_values(c,tag):
     row=c.execute("""select r.speed_mps,r.diagnostics->'stats',r.diagnostics->'loads_pass',
         r.diagnostics->'residual_pass',r.diagnostics->'checkMesh_allGeometry',
-        avg(l.front_n),avg(l.rear_n),avg(l.drag_n),-avg(l.lift_n),avg(l.cd),avg(l.cl),avg(l.pitch_nm)
+        avg(l.front_n),avg(l.rear_n),avg(l.drag_n),-avg(l.lift_n),avg(l.cd),avg(l.cl),avg(l.pitch_nm),avg(l.cd)*r.ref_area_m2
         from run r join load_step l on l.run_id=r.id where r.id=%s and r.status='verified'
         and r.yaw_deg=0 and l.step between 901 and 1000 group by r.id having count(*)=100""",(tag,)).fetchone()
     if not row:raise ValueError('算例缺少可核验的末 100 步')
     stats=row[1] or {}
     noise={key:{k:s.get(k) for k in ('sd','drift')} for key,s in stats.items() if key in ('front_down_N','rear_down_N','drag_N','lift_N')}
     return dict(speed_mps=row[0],warning=not(row[3] and row[4] and all((row[2] or {}).values())),noise=noise,
-        values=dict(zip(('front_down_N','rear_down_N','drag_N','down_N','Cd','Cl','pitch_Nm'),row[5:])))
+        values=dict(zip(('front_down_N','rear_down_N','drag_N','down_N','Cd','Cl','pitch_Nm','CdA'),row[5:])))
 
 def detail(sid):
     with sql() as c:
@@ -448,7 +448,7 @@ def run_point(j):
 def speed_answer(chat,text):
     """Exact speed queries only. Never imply that a missing point was solved."""
     targets=re.findall(r'(?<![\d.-])(\d+(?:\.\d+)?)\s*(km/?h|kph|公里每小时|m/s)',text,re.I)
-    if not targets or not re.search('下压力|前轴|后轴|风阻|阻力|载荷|升力|工况|曲线|对比|比较',text):return
+    if not targets or not re.search('下压力|前轴|后轴|风阻|阻力|载荷|升力|工况|曲线|对比|比较|Cd',text,re.I):return
     if re.search('偏航|侧风|安全|实测|实车|原理|公式|定义|为什么|如何计算',text):return
     if len(targets)==1:
         group=re.search(r'(?<![a-zA-Z0-9.])((?:\d+(?:\.\d+)?\s*[,，、和]\s*)+\d+(?:\.\d+)?)\s*(km/?h|kph|公里每小时|m/s)',text,re.I)
@@ -500,6 +500,6 @@ def speed_answer(chat,text):
         with sql() as c:result=point_values(c,tag)
         v=result['values']
         refs.append(dict(run_id=tag,title=prefix+' · '+tag,field='load_step'))
-        lines.append(f"[{len(refs)}] {prefix}　前轴 {v['front_down_N']:+.2f} N，后轴 {v['rear_down_N']:+.2f} N，整车 {v['down_N']:+.2f} N，风阻 {v['drag_N']:.2f} N。"+('有质量警告。' if result['warning'] else ''))
+        lines.append(f"[{len(refs)}] {prefix}　前轴 {v['front_down_N']:+.2f} N，后轴 {v['rear_down_N']:+.2f} N，整车 {v['down_N']:+.2f} N，风阻 {v['drag_N']:.2f} N，Cd {v['Cd']:.5f}，CdA {v['CdA']:.5f} m²。"+('有质量警告。' if result['warning'] else ''))
     return '\n'.join(lines),refs
 
