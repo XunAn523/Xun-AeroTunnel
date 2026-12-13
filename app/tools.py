@@ -176,6 +176,11 @@ def dataset_get()->dict:
     return status()
 
 if PG:
+    @op('读取已发布算例第 1000 步原始场，分区积分阻力、尾流低速面积与逆向壁面剪切。reference 可选同车型同工况算例。只做后处理')
+    def region_report(run_id:str,reference:str='')->dict:
+        from app.regions import report
+        return report(run_id,reference)
+
     @op('只读核验已发布算例的整车阻力系数 Cd、阻力面积 CdA、压力和黏性分量、动压与窗口质量。reference 可选同工况参照 run_id')
     def drag_report(run_id:str,reference:str='')->dict:
         from app.drag import report
