@@ -1,6 +1,6 @@
 """Read-only, whole-vehicle, last-field force and wake diagnostics."""
 from pathlib import Path
-from functools import lru_cache
+from app import region_loads as loads
 import json, math, re, tempfile, subprocess, shutil, threading, zipfile, gzip
 import numpy as np
 from app import store, fleet, drag, objects, results, diagnostics, speed
@@ -8,7 +8,7 @@ from app.store import ROOT,WSROOT,sql,sha,digest,run_py
 SOURCE=ROOT/'tools'/'regionFoam'
 FILES=('regionFoam.C','Make/options','Make/files')
 _LOCK=threading.Lock()
-VERSION='region-1'
+VERSION='region-2'
 NAMES={'nose':'车头及前盖','front_side':'前侧围','cabin':'风挡与车顶','side':'车身侧面',
        'tail':'车尾及后盖','rear_side':'后侧围','floor':'底盘','fl':'左前轮','fr':'右前轮','rl':'左后轮','rr':'右后轮'}
 PARTS={'rear_wing':'尾翼','front_canard':'前风刃','rear_diffuser':'后扩散器','custom_stl':'自定义件'}
@@ -74,7 +74,7 @@ runTimeModifiable false;
         a=np.fromfile(folder/(key+'.bin'),dtype='<f8').reshape(-1,n)
         if not len(a) or not np.isfinite(a).all():raise ValueError('末场数据缺失或非有限')
         return a
-    return geom,load('walls',12),load('tris',9),load('wake',15)
+    return geom,np.column_stack((load('walls',12),load('vertical',1))),load('tris',9),load('wake',15)
 
 def parts(r,geom,stock,xyz,widths):
     keys=store.instance_keys(r['parameters'])
@@ -171,16 +171,19 @@ def pack(tris,rows,u):
 
 def analyse(r):
     from app.device import inputs
+    if r['steps']!=1000 or r['yaw_deg']!=0:raise ValueError('当前仅支持第 1000 步、零偏航的已发布壁面归档')
     name,g,stock=inputs(r['vehicle_id'])
     if g.get('source_sha256')!=r['source_sha256']:raise ValueError('原车已重新标定')
     if not math.isclose(g['area_m2'],r['area_m2'],rel_tol=1e-8):raise ValueError('原车参考面积已改变')
-    key=digest([VERSION,build_id(),sha(ROOT/'app/region_parts.py'),r['run_id'],r['manifest'],g['stl_sha256'],g['body_bounds_m'],g['wheels']])
+    key=digest([VERSION,build_id(),sha(ROOT/'app/region_parts.py'),r['run_id'],r['manifest'],g['stl_sha256'],g['body_bounds_m'],g['wheels'],r['wheelbase_m'],r['dynamic_pressure_Pa'],r['area_m2']])
     with _LOCK:
         old=store.get('region_field',key,missing=True)
         if old:
             try:
-                stored,_,_,size=objects.info(old['artifact'])
-                if objects.s3.head_object(**objects.address(stored))['ContentLength']==size:return old
+                for part in ('artifact','load_artifact'):
+                    stored,_,_,size=objects.info(old[part])
+                    if objects.s3.head_object(**objects.address(stored))['ContentLength']!=size:break
+                else:return old
             except objects.s3.exceptions.ClientError as exc:
                 if exc.response['ResponseMetadata']['HTTPStatusCode']!=404:raise
             except ValueError:pass
@@ -208,6 +211,7 @@ def analyse(r):
             kind=store.template_key(k)
             labels[k]=PARTS.get(kind,kind)+(' · '+k.split('__')[1] if '__' in k else '')
         tau,flag=shear(w,area,q)
+        vertical=loads.face_loads(w)
         rows=[];notes=[]
         for i,(code,label) in enumerate(labels.items()):
             mask=ids==i
@@ -215,12 +219,21 @@ def analyse(r):
             if code in kit and not mask.any():notes.append(label+' 未能在合并网格中独立定位')
             rows.append(dict(key=code,name=label,faces=int(mask.sum()),area_m2=float(area[mask].sum()),
                 drag_N=p+f,pressure_N=p,viscous_N=f,Cd=(p+f)/refN,reverse_m2=float(area[mask&(flag==3)].sum()),
-                eligible_m2=float(area[mask&(flag>0)].sum())))
+                eligible_m2=float(area[mask&(flag>0)].sum()),
+                **loads.integrals(vertical,r['wheelbase_m'],refN,r['speed_mps'],p+f,mask)))
         if abs(sum(x['drag_N'] for x in rows)-ref[1])>1.e-4:raise ValueError('分区重叠或遗漏')
         summary=dict(run_id=r['run_id'],vehicle_id=r['vehicle_id'],name=r['name'],speed_kmh=r['speed_kmh'],
             end_step=r['steps'],mean_drag_N=r['values']['drag_N'],drag_N=float(ref[1]),q_Pa=q,area_m2=r['area_m2'],
             quality=r['quality'],bounds=g['body_bounds_m'],closure_N=max(errors),faces=len(w),regions=rows,
             wake=planes(u,g,r['speed_mps']),notes=notes,case_sha=proof['sha256'],field_id=key)
+        errors=loads.verify(path,r,g,vertical,rows)
+        summary.update(load_errors=errors,wheelbase_m=r['wheelbase_m'],
+            mean_loads={k:r['values'][k] for k in ('drag_N','down_N','pitch_Nm','front_down_N','rear_down_N')},
+            pressure_N=float(pressure.sum()),viscous_N=float(viscous.sum()),Cd=float(ref[1])/refN,
+            **loads.integrals(vertical,r['wheelbase_m'],refN,r['speed_mps'],float(ref[1])))
+        summary['balance_pct']=loads.share(summary['front_down_N'],summary['rear_down_N'])
+        field=loads.local_field(w,vertical,area)
+        summary['load_artifact']=objects.register(field,'region_load',name=key+'-loads.bin.gz')
         data=pack(t,np.repeat(np.column_stack([ids,pressure/area,viscous/area,tau,flag]),w[:,1].astype(int),axis=0),u)
         summary['artifact']=objects.register(data,'region_field',name=key+'.bin.gz')
         store.put('region_field',key,summary)
@@ -238,20 +251,22 @@ def report(run_id,reference=''):
     if a and (a['bounds']!=b['bounds'] or a['end_step']!=b['end_step']):raise ValueError('分区基准或迭代步不同')
     left={s['key']:s for s in a['regions']} if a else {}
     right={s['key']:s for s in b['regions']}
-    fields=('drag_N','pressure_N','viscous_N','Cd','reverse_m2')
+    fields=(*loads.TOTAL,'reverse_m2')
     rows=[]
     for k in dict.fromkeys([*right,*left]):
         x,y=left.get(k),right.get(k)
-        delta={v:(y or {}).get(v,0)-(x or {}).get(v,0) for v in fields} if a else None
+        delta=loads.difference(x,y,fields) if a else None
         rows.append(dict(key=k,name=(x or y)['name'],a=x,b=y,delta=delta))
     rows.sort(key=lambda s:-(s['delta'] or s['b'])['drag_N'])
     delta=b['drag_N']-a['drag_N'] if a else None
-    if a and abs(sum(s['delta']['drag_N'] for s in rows)-delta)>2e-4:raise ValueError('分区阻力差未闭合')
-    return dict(reference=a,candidate=b,rows=rows,delta_N=delta,method=VERSION,submitted=False,training_eligible=False,engineering_release=False,
-        note='仅第 1000 步。合并网格按原车分区与零件 STL 近邻归属。分离提示依据逆向壁面剪切，不能判定精确分离线。仅作趋势分析。')
+    delta_loads=loads.compare(a,b,rows)
+    mean={k:x-(a['mean_loads'][k] if a else 0) for k,x in b['mean_loads'].items()}
+    reversed_sign=[k for k,x in mean.items() if x*(delta_loads or b)[k]<0]
+    return dict(mean_loads=mean,opposite_sign=reversed_sign,reference=a,candidate=b,rows=rows,delta_N=delta,delta_loads=delta_loads,ratio_floor_N=loads.MIN_DRAG_N,method=VERSION,submitted=False,training_eligible=False,engineering_release=False,
+        note='仅第 1000 步。下压为正，负值为升力。增量效率为新增下压力除以新增阻力，增阻小于 1 N 时不显示。轴荷含阻力俯仰力矩。合并网格按原车分区与零件 STL 近邻归属。分离提示依据逆向壁面剪切，不能判定精确分离线。仅作趋势分析。')
 
-def binary(field_id):
+def binary(field_id,vertical=False):
     if not re.fullmatch('[0-9a-f]{64}',field_id):raise ValueError('未知场数据')
     data=store.get('region_field',field_id)
     if data.get('field_id')!=field_id:raise ValueError('分区缓存不匹配')
-    return objects.read(data['artifact'])
+    return objects.read(data['load_artifact' if vertical else 'artifact'])

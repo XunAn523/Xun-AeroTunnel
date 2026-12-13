@@ -33,6 +33,7 @@ int main(int argc,char *argv[])
     scalar rho,tail,length;
     if (!(params>>rho>>tail>>length)) return 2;
     std::ofstream walls("walls.bin",std::ios::binary),tris("tris.bin",std::ios::binary);
+    std::ofstream normalLoad("vertical.bin",std::ios::binary);
     const auto grad=fvc::grad(U);
     const wordList names({"body","fl","fr","rl","rr"});
     forAll(names,k)
@@ -49,6 +50,8 @@ int main(int argc,char *argv[])
         {
             const face& f=faces[i];
             put(walls,vector(k,f.size()-2,fp[i].x()));
+            const double pressureZ = fp[i].z();
+            normalLoad.write(reinterpret_cast<const char*>(&pressureZ),sizeof pressureZ);
             put(walls,centre[i]); put(walls,area[i]); put(walls,fv[i]);
             for(label j=1;j+1<f.size();++j)
             {
@@ -58,7 +61,7 @@ int main(int argc,char *argv[])
             }
         }
     }
-    if (!walls || !tris) return 4;
+    if (!walls || !tris || !normalLoad) return 4;
     // The stationing is shared by all variants of one car. Retain native
     // cell intersections and velocities. No streamline or flow computation.
     std::ofstream wake("wake.bin",std::ios::binary);
