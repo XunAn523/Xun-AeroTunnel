@@ -1,5 +1,9 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[分区阻力、尾流与分离迹象](docs/v2/region-wake.md)　[GR86 三维分区对比](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=regions)　[Cayman S 尾流对比](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=wake)
+
+在「气动载荷 → 分区与尾流」查看已发布算例的末步壁面力、逆剪切和截面速度。用表格或车身定位增阻部位，切换同车同速参照，导出分区或尾流差值。
+
 [整车 Cd、CdA 与阻力分解](docs/v2/vehicle-drag.md)　[15 个算例核验表](docs/v2/drag-evidence.csv)　[GR86 对比](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=drag)　[Cayman S 对比](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=drag)
 
 在「气动载荷 → 阻力分解」核对压力与黏性阻力，查看原车和改装的差值。在「车速曲线 → 性能工作台」查看 Cd、CdA 曲线和导出数据。

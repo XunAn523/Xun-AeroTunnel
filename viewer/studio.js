@@ -176,6 +176,8 @@ function renderLoads(){
  const cd=$('cdOpen');
  cd.hidden=!modern||!result||!Number.isFinite(data?.Cd);
  cd.onclick=()=>dragUI.open(active,delta?ref:'');
+ $('rgOpen').hidden=cd.hidden;
+ $('rgOpen').onclick=()=>regionUI.open(active,delta?ref:'');
  txt('loadPeek',result?'下压力 '+fmt(data.down_N)+' N　·　阻力 '+fmt(data.drag_N)+' N　·　Cd '+fmt(data.Cd,5):'待求解');
  q('#loads .qaWhy')?.remove();
  if(compare&&comparison.diagnostic)$('hint').after(reviewUI.why(comparison.diagnostic));
@@ -726,6 +728,9 @@ async function init(){
  const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
  if(initial==='ride'&&modern)await speedUI.workbench({ride:true});
  if(initial==='performance'&&modern)await speedUI.workbench({proof:new URLSearchParams(location.search).get('proof')});
+ if(['regions','wake','separation'].includes(initial)&&modern&&id){
+    await regionUI.open(id,new URLSearchParams(location.search).get('reference')||'',initial==='regions'?'region':initial)
+ }
  if(initial==='drag'&&modern&&!$('cdOpen').hidden&&id===active)$('cdOpen').click();
  if(initial==='parts'&&modern){
     const params=new URLSearchParams(location.search);
