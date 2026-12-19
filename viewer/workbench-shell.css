@@ -986,3 +986,181 @@ body.scene #viewport.live[data-count]::after{content:attr(data-count);position:a
  .unified #workBody #fleetLab .flInfo{line-height:1.45}
  .unified .right .deskReadout .readoutGrid .flSeriesName{word-break:keep-all}
 }
+
+/* Agent navigation. Both panes stay inside the saved left column. */
+.unified #left #chatNav{--row:34px}
+.unified #left #chatNav .navHead{gap:7px}
+.unified #left #chatNav #navTitle{font-weight:600;letter-spacing:0}
+.unified #left #chatNav :is(#newChat,#railSearch,#archived,#recent,#themeToggle){border-radius:10px}
+.unified #left.historyOpen #chatNav #newChat{padding-inline:10px;gap:9px}
+.unified #left #chatNav .searchBox{margin:3px 7px 7px;padding-inline:10px 6px;gap:8px;border-radius:10px;color:var(--fg)}
+.unified #left #chatNav .searchBox .ico{width:17px;height:17px}
+.unified #left #chatNav .searchBox:hover{background:var(--over)}
+.unified #left #chatNav .searchBox kbd{font:11px var(--font-ui);color:var(--lightInk);white-space:nowrap}
+.unified #left #chatNav .searchBox:is(:focus-within,:has(input:not(:placeholder-shown))) kbd{display:none}
+.unified #left #historyScroll{padding:0 7px 12px;scroll-padding:6px;scrollbar-gutter:auto}
+.unified #left #chatNav .groupTitle{color:var(--lightInk);padding:0 10px;margin:12px 0 2px;min-height:27px;font-size:12px}
+.unified #left #chatNav :is(.chatRow,.folderRow){position:relative;display:grid;grid-template-columns:minmax(0,1fr);padding:0;border-radius:10px;isolation:isolate}
+.unified #left #chatNav .rowMain{grid-area:1/1;width:100%;gap:6px;min-height:var(--row);padding:5px 10px;border-radius:inherit;color:var(--fg)}
+.unified #left #chatNav .rowMain .age{display:block;font-variant-numeric:tabular-nums;flex:none;color:var(--lightInk)}
+.unified #left #chatNav .rowText small{color:var(--lightInk)}
+.unified #left #chatNav .rowText mark{color:var(--accentInk);background:var(--wash);font-weight:650}
+.unified #left #chatNav .chatRow.chosen{background:var(--wash);border-radius:10px}
+.unified #left #chatNav .chatRow.chosen .rowText>.truncate:first-child{font-weight:550}
+.unified #left #chatNav :is(.more,.folderCompose){grid-area:1/1;justify-self:end;opacity:0;margin:0 3px 0 0;width:26px;height:26px;padding:0;color:var(--muted)}
+.unified #left #chatNav .folderCompose{margin-right:29px}
+.unified #left #chatNav .folderRow .rowMain{gap:4px;padding-left:6px}
+.unified #left #chatNav .folderRow .rowMain .ico{width:16px;height:16px}
+.unified #left #chatNav .folderRow .rowMain .ico:first-child{width:12px;height:12px;color:var(--muted)}
+.unified #left #chatNav .folderItems{margin:1px 0 6px 12px;padding-left:4px;border-inline-start:1px solid var(--inputEdge)}
+.unified #left #chatNav .folderItems .rowMain{padding-left:8px}
+.unified #left #chatNav :is(.chatRow,.folderRow):is(:hover,:focus-within,:has(.more[aria-expanded=true])) .age{display:none}
+.unified #left #chatNav :is(.chatRow,.folderRow):is(:hover,:focus-within,:has(.more[aria-expanded=true])) :is(.more,.folderCompose){opacity:1}
+.unified #left #chatNav .chatRow:is(:hover,:focus-within,:has(.more[aria-expanded=true])) .rowMain{padding-right:31px}
+.unified #left #chatNav .folderRow:is(:hover,:focus-within,:has(.more[aria-expanded=true])) .rowMain{padding-right:57px}
+.unified #left #chatNav :is(.more,.folderCompose):hover{background:var(--over);color:var(--fg)}
+.unified #left #chatNav .drawerFoot{margin:0 7px;border-top:1px solid var(--edge);padding-inline:0}
+.unified #left.historyOpen #chatNav #themeToggle{margin:0 7px 9px;padding-inline:9px}
+@media(hover:none){
+ .unified #left #chatNav :is(.chatRow,.folderRow) .age{display:none}
+ .unified #left #chatNav .more{opacity:1}
+ .unified #left #chatNav .folderCompose{display:none}
+ .unified #left #chatNav :is(.chatRow,.folderRow) .rowMain{padding-right:32px!important}
+}
+
+/* In-place actions and source browser share the conversation's normal flow. */
+.unified #left #chatSurface .chatBar{gap:5px;padding-inline:12px;border-bottom:1px solid var(--edge)}
+.unified #left #chatSurface #chatTitle{font-size:var(--body-size);font-weight:600}
+.unified #left #chatSurface #moveCurrent{color:var(--muted);gap:5px}
+.unified #left #threadActions{width:32px;height:32px;flex:none;padding:0}
+.unified #left :is(#rowMenu,#attachmentMenu){display:flex;position:static!important;inset:auto!important;flex-direction:column;flex:none;width:auto;min-width:0;margin:3px 10px;padding:4px;background:var(--elev);border:1px solid var(--edge);border-radius:14px;box-shadow:none;max-height:34dvh;overflow:auto;scrollbar-width:thin}
+.unified #left #chatNav #rowMenu{margin:3px 0}
+.unified #left :is(#rowMenu,#attachmentMenu) button{padding:7px 9px;border-radius:10px;gap:8px;line-height:1.45;min-height:32px}
+.unified #left #chatSurface #rowMenu{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(116px,100%),1fr))}
+.unified #left #chatSurface #attachmentMenu{margin:2px clamp(10px,4cqi,18px)}
+.unified #left #chatSurface #knowledge{position:static;flex:1;min-height:0;background:var(--paper)}
+.unified #left #chatSurface:has(#knowledge:not([hidden])) #dialogue{display:none}
+.unified #left #editor{background:var(--elev);margin:4px 8px;box-shadow:none;overflow:auto}
+.unified #left #chatNav #editor{margin:4px 0;padding:8px}
+.unified #left #editor #editForm{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:0;min-width:0}
+.unified #left #editor #editHeading{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.unified #left #editor :is(#editName,#editFolder){margin:0;padding:7px 8px;font-size:13px;border-radius:9px;background:var(--paper)}
+.unified #left #editor #editNote{margin:0;font-size:13px;overflow-wrap:anywhere}
+.unified #left #editor #editNote:empty{display:none}
+.unified #left #editor .inputError{font-size:12px;color:var(--accentInk)}
+.unified #left #editor .agentBar{gap:4px;padding:0}
+.unified #left #editor button{padding:5px 10px}
+.unified #left #editor .confirm{color:var(--on);background:var(--cta)}
+
+/* Chat transcript */
+.unified #left #chatSurface #chat{padding:18px clamp(13px,5cqi,26px) 8px;overflow-anchor:none}
+.unified #left #chat .turn{margin:0 auto 24px;min-width:0;overflow-wrap:anywhere}
+.unified #left #chat .turn:last-child{margin-bottom:4px}
+.unified #left #chat .question{margin:0 0 3px}
+.unified #left #chat .userText{margin:0 0 2px auto;padding:9px 14px;font-size:var(--body-size);line-height:1.62;border-radius:18px;background:var(--tools);max-width:90%}
+.unified #left #chat .speaker.agent{font-size:var(--control-size);font-weight:600;line-height:1.5;gap:7px;margin:0 0 8px}
+.unified #left #chat .speaker.agent .ico{color:var(--accentInk);width:18px;height:18px}
+.unified #left #chat .speaker.agent small{margin:0 0 0 auto;color:var(--lightInk);font-size:12px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;max-width:52%}
+.unified #left #chat :is(.questionActions,.replyActions){display:flex;align-items:center;gap:2px;color:var(--lightInk);font-size:12px}
+.unified #left #chat .questionActions{justify-content:flex-end}
+.unified #left #chat .replyActions{margin:4px 0 0 -5px;gap:8px}
+.unified #left #chat :is(.questionActions,.replyActions) button,.unified #left #chat .copyAnswer{padding:0;height:27px;width:27px;margin:0;border-radius:8px;color:var(--lightInk)}
+.unified #left #chat :is(.questionActions,.replyActions,.copyAnswer) .ico{width:15px;height:15px}
+@media(hover:hover){
+ .unified #left #chat .question:not(:hover,:focus-within) .questionActions{opacity:0}
+}
+.unified #left #chat .agentReply{font:400 var(--body-size)/1.73 var(--font-ui);min-width:0}
+.unified #left #chat .agentReply :is(p,ol,ul,blockquote,pre,.replyTable){margin:0 0 .7em;font-size:inherit;line-height:inherit}
+.unified #left #chat .agentReply>:last-child{margin-bottom:0}
+.unified #left #chat .agentReply :is(ol,ul){padding-left:1.5em}
+.unified #left #chat .agentReply li+li{margin-top:3px}
+.unified #left #chat .agentReply h4{margin:1em 0 .35em;font-size:1.05em;font-weight:650}
+.unified #left #chat .agentReply h4:first-child{margin-top:0}
+.unified #left #chat .agentReply blockquote{padding-left:10px;border-left:3px solid var(--inputEdge);color:var(--muted)}
+.unified #left #chat .agentReply code{padding:1px 5px;font-size:.91em;border-radius:5px;background:var(--tools);color:var(--fg)}
+.unified #left #chat .agentReply :is(pre,.replyTable){overflow:auto;max-width:100%;scrollbar-width:thin}
+.unified #left #chat .agentReply pre{padding:10px 12px;border-radius:12px;background:var(--tools);white-space:pre}
+.unified #left #chat .agentReply pre code{padding:0}
+.unified #left #chat .agentReply table{border-collapse:collapse;width:100%;font-size:var(--small-size);font-variant-numeric:tabular-nums}
+.unified #left #chat .agentReply :is(th,td){padding:5px 8px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--edge)}
+.unified #left #chat .agentReply th{background:var(--tools);font-weight:600}
+
+.unified #left #chat .toolSteps{color:var(--muted);font-size:var(--small-size);margin:0 0 10px}
+.unified #left #chat :is(.toolSteps,.reportMessage) summary{cursor:pointer;line-height:1.5;color:var(--muted);padding:3px 0}
+.unified #left #chat :is(.toolSteps,.reportMessage) summary:hover{color:var(--fg)}
+.unified #left #chat .toolSteps[open]{padding:6px 9px;background:var(--canvas);border-radius:12px}
+.unified #left #chat .toolSteps .call{overflow-wrap:anywhere}
+.unified #left #chat .reportMessage .speaker{margin:0 0 6px}
+.unified #left #chat :is(.reportMessage,#assemblyNote){margin:0 0 12px}
+.unified #left #chat .turn+.reportMessage{border-top:1px solid var(--edge);padding-top:16px}
+.unified #left #chat #regionalNote{margin-bottom:8px}
+.unified #left #chat #regionalNote p{margin:6px 0 10px;font-size:inherit;line-height:1.65}
+.unified #left #chat .answerMetrics.forceReadout{padding:10px 13px;border:0;border-radius:15px;background:var(--canvas);gap:1px;margin:10px 0 12px}
+.unified #left #chat .forceReadout>div{align-items:center;line-height:1.5;min-height:27px;font-size:var(--control-size)}
+.unified #left #chat .forceReadout>div:first-child{font-weight:550}
+.unified #left #chat .forceReadout>div:first-child b{font-size:var(--body-size)}
+.unified #left #chat .forceReadout>div:has(.deltaBar){display:grid;grid-template-columns:auto minmax(20px,1fr) 7.6em;color:var(--muted);font-size:var(--small-size)}
+.unified #left #chat .forceReadout .deltaBar{display:block;position:relative;width:100%;height:5px;border-radius:3px;background:color-mix(in srgb,var(--fg) 10%,transparent)}
+.unified #left #chat .deltaBar::before{content:"";position:absolute;left:50%;top:-3px;height:11px;width:1px;background:var(--lightInk)}
+.unified #left #chat .deltaBar i{position:absolute;top:0;left:50%;height:100%;background:var(--accentInk);border-radius:0 3px 3px 0}
+.unified #left #chat .deltaBar.loss i{left:auto;right:50%;border-radius:3px 0 0 3px;background:var(--ui-link)}
+.unified #left #chat .forceReadout>div:last-child:not(:has(.deltaBar)){margin-top:5px;padding-top:7px;border-top:1px solid var(--inputEdge)}
+.unified #left #chat .reportMessage .resultWarning{color:var(--accentInk);margin-bottom:4px}
+.unified #left #chat .reportMessage .answerLinks{margin:10px 0 6px;flex-wrap:wrap;gap:6px}
+.unified #left #chat .reportMessage .answerLinks button{padding:4px 10px;min-height:30px;background:transparent}
+.unified #left #chat .reportMessage .answerLinks button:hover{background:var(--wash)}
+.unified #left #chat .welcome .ico{width:34px;height:34px;color:var(--accentInk);margin-bottom:14px}
+.unified #left #chat .welcome h2{font-size:clamp(18px,5.2cqi,23px)}
+.unified #left #chat .welcome p{font-size:var(--control-size);color:var(--muted);margin-top:7px}
+.unified #left #returnLine{display:flex;flex:none;justify-content:center;margin:2px 0}
+.unified #left #toLatest{background:var(--canvas);color:var(--muted);font-size:12px;padding:4px 11px;gap:4px}
+.unified #left #toLatest .ico{width:14px;height:14px}
+.unified #left #toLatest:hover{background:var(--tools);color:var(--fg)}
+
+/* Composer */
+.unified #left #chatSurface #prompt{padding:9px clamp(10px,4cqi,18px) max(14px,env(safe-area-inset-bottom));background:transparent}
+.unified #left #chatSurface .composer{background:var(--elev);border-radius:21px!important;border:1px solid var(--inputEdge);box-shadow:0 2px 6px #37240707}
+.unified #left #chatSurface .composer:focus-within{border-color:var(--lightInk);box-shadow:0 0 0 2px var(--over)}
+.unified #left #chatSurface #sentence{resize:none;outline:none;line-height:1.55;padding:12px 15px 0;min-height:56px;max-height:20dvh}
+.unified #left #chatSurface .send{padding:6px 8px 8px;gap:5px}
+.unified #left #chatSurface #attach{color:var(--fg)}
+.unified #left #chatSurface #modelPicker{flex:0 1 auto;min-width:0;max-width:65%;padding:0 7px;gap:4px;color:var(--muted)}
+.unified #left #chatSurface #modelPicker #engine{max-width:none;min-width:0;text-overflow:ellipsis;white-space:nowrap}
+.unified #left #chatSurface #draftLength{font:11px var(--font-ui);white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.unified #left #chatSurface #submit:disabled{opacity:1;background:var(--edge);color:var(--lightInk)}
+.unified #left #chatSurface #submit:not(:disabled):hover{opacity:.85}
+.unified #left #chatSurface #submit.sending i{display:none}
+.unified #left #chatSurface #submit.sending::before{content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:agentBusy 1s linear infinite}
+@keyframes agentBusy{to{transform:rotate(1turn)}}
+@container conversation (max-width:340px){
+ .unified #left #chat .turn{--body-size:14px;--control-size:13px}
+ .unified #left #chatSurface .chatBar{padding-inline:8px}
+ .unified #left #chatSurface #sentence{padding-inline:12px}
+ .unified #left #chat .answerMetrics.forceReadout{padding:8px 10px}
+ .unified #left #chat .reportMessage .answerLinks button{padding:4px 8px;font-size:12px}
+ .unified #left #chat .userText{padding:8px 12px;max-width:93%}
+ .unified #left #chatSurface .send{gap:2px}
+}
+@container conversation (max-width:260px){
+ .unified #left #chat .forceReadout>div:has(.deltaBar){grid-template-columns:auto 1fr auto}
+ .unified #left #chat .reportMessage .answerLinks{gap:4px}
+ .unified #left #chat .reportMessage .answerLinks button{padding:3px 6px}
+}
+@media(max-height:600px){
+ .unified #left #chatSurface #prompt{padding-block:4px 6px}
+ .unified #left #chatSurface #sentence{min-height:33px;padding-block:6px 0}
+ .unified #left #chatSurface #chat{padding-block:7px}
+}
+
+.unified #left #chatNav .rowMain .age.savedDraft{color:var(--accentInk);font-weight:550}
+.unified #left #chat .reportPair{margin:0 0 5px;font-weight:550;font-size:var(--control-size);line-height:1.55;text-wrap:balance}
+.unified #left #chat .reportMessage .absoluteLoads{margin:9px 0 14px;overflow:auto;scrollbar-width:thin}
+.unified #left #chat .absoluteLoads table{border-collapse:collapse;width:100%;font:400 var(--small-size)/1.55 var(--font-ui);font-variant-numeric:tabular-nums}
+.unified #left #chat .absoluteLoads :is(th,td){padding:5px 4px;white-space:nowrap;text-align:right;border-bottom:1px solid var(--edge)}
+.unified #left #chat .absoluteLoads th{font-weight:550}
+.unified #left #chat .absoluteLoads th:first-child{padding-left:0;text-align:left}
+.unified #left #chat .absoluteLoads .liftValue{color:var(--ui-link);font-weight:600}
+.unified #left #chat .absoluteLoads small{margin:6px 0 0;font-size:var(--small-size)}
+.unified #left #chat .agentReply p code{display:inline-block;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.unified main.mobileChat #left.historyOpen #chatNav{background:var(--tools);border-radius:0}
+.unified main.mobileChat #left:not(.historyOpen) #chatNav #themeToggle{display:none}

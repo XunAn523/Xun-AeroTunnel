@@ -655,7 +655,7 @@ const desk=(()=>{
    note.append(node('small','第 '+d.candidate.end_step+' 步分区积分 · B − A'+(quality?'　质量警告，仅供趋势分析':'')),
       btn('定位'+top.name,()=>focus(top.key)));
    $('regionalNote')?.remove();
-   output.querySelector('.speaker')?.after(note)
+   (output.querySelector('.reportPair')||output.querySelector('.speaker'))?.after(note)
  }
  function missing(s){
    selectTab('loads');empty();

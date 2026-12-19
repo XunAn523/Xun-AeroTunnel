@@ -46,6 +46,9 @@ await p.route('**/api/tool/conversation_*',r=>{
 });
 await p.route('**/api/tool/folder_list',r=>r.fulfill({json:{items:[]}}));
 const chatPick=async id=>{await click('[data-chat-id="sim-'+id+'"] .rowMain');await p.waitForFunction(id=>cid==='sim-'+id&&$('chatTitle').textContent===conversation.title,id);await wait(420)};
+if(process.argv.includes('--agent')){
+ await require('./agent-conversation.cjs')({p,chats,click,wait,visible,go,checks,forbidden});return
+}
 if(process.argv.includes('--areas')){
  const capture=async name=>{
    if(!process.argv.includes('--capture'))return;
