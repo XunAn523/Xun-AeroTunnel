@@ -71,7 +71,7 @@ const reviewUI=(()=>{
       render()
     }catch(e){if(n===serial&&main())main().replaceChildren(node('p',e.message,'warn'),action('返回方案对比',leave))}
  }
- function leave(){enabled=false;serial++;return fleetUI.redraw()}
+ function leave(){enabled=false;serial++;return selectTab('fleetLab')}
  function restore(){if(enabled&&current){render();return true}return false}
  function settings(){
     const d=current,box=node('div',null,'revisionForm'),name=node('input'),note=node('textarea');
@@ -126,12 +126,15 @@ const reviewUI=(()=>{
    const bar=node('div',null,'revRow'),switches=node('div',null,'revRow revSwitch');
    const pick=options([['','临时复盘'],...heads.map(h=>[h.project_id,h.name+' · v'+h.version])],d.project_id||'',id=>id?fetchData({project_id:id}):launch(),'工程项目');
    pick.id='revPick';if(pick.selectedIndex<0)pick.selectedIndex=0;
-   bar.append(action('‹ 方案',leave),pick);
+   bar.append(action('‹ 对比',leave),pick);
    if(d.project_id)bar.append(options(Array.from({length:d.latest},(_,i)=>[i+1,'v'+(i+1)]),d.version,n=>fetchData({project_id:d.project_id,version:+n}),'项目版本'));
    bar.append(action(archived?'全部项目':'归档',async()=>{archived=!archived;heads=(await tool('project_snapshot_list',{archived})).items;render()}),
-     action('用当前勾选',()=>launch(fleetUI.selection())),action('三方案示例',()=>launch()),node('div',null,'space'),
+     node('div',null,'space'),
      action('保存 / 管理',settings,'revPrimary'));
    const mode=options([['previous','逐级对比'],['stock','全部对原车'],['fixed','指定参照']],d.selection.mode,v=>fetchData({...d.selection,mode:v},true),'复盘参照');
+   const stats=[['已有结果',d.available],['缺项',d.missing],['可对比',d.comparable]];
+   $('projectFacts')?.replaceChildren(desk.facts(stats));
+   const exports=$('projectFiles');exports?.replaceChildren();
    switches.append(mode,action('逐车指定',references),action('排序',ordering),action(expanded?'显示增量':'显示绝对值',()=>{expanded=!expanded;render()}),
      node('b',d.available+' 已有 · '+d.missing+' 缺项 · '+d.comparable+' 可对比'),node('div',null,'space'));
    if(d.project_id){
@@ -140,12 +143,12 @@ const reviewUI=(()=>{
         const file=await tool('project_report',{project_id:d.project_id,version:d.version,format});
         const link=node('a');link.href=file.url;link.download=file.name;link.click()
        });
-       button.disabled=!!d.dirty;switches.append(button)
+       button.disabled=!!d.dirty;(exports||switches).append(button)
      }
    }
    const scroller=node('div',null,'revScroll');scroller.id='revScroll';
-   const columns=['车型 / 方案','km/h','参照',...values.map(v=>v[1]+' N'),'状态','证据'];
-   const body=[];
+   const columns=['车型 / 方案','km/h','参照',...values.map(v=>(expanded?'':'Δ')+v[1].replace('总下压力','总下压')+' N'),'状态','证据'];
+   const body=[],groups=new Map();
    const rank=r=>r.state==='可比较'?0:r.diagnostic?1:r.candidate?2:3;
    for(const row of [...d.rows].sort((a,b)=>rank(a)-rank(b))){
      const a=byId(d,row.reference),b=byId(d,row.candidate),diag=row.diagnostic,delta=diag?.delta;
@@ -169,7 +172,14 @@ const reviewUI=(()=>{
         if(b)box.append(node('p',b.quality+' · '+b.profile_id+' · '+b.backend,'warn'),node('code',b.manifest));
         modal('方案复盘 · 证据',box)
      },'revLink');
-     title.title=row.scheme_id;
+     const short=title.textContent.slice(row.vehicle.split(' (')[0].length+3);
+     title.replaceChildren(node('b',row.vehicle.split(' (')[0]),node('span',short));
+     title.title=row.vehicle+' · '+short+' · '+row.scheme_id;
+     const car=groups.get(row.vehicle_id)||{name:row.vehicle,plans:new Set(),speeds:new Set(),results:0,missing:0,comparable:0};
+     car.plans.add(row.scheme_id);car.speeds.add(row.speed_kmh);
+     if(row.candidate)car.results++;else car.missing++;
+     if(row.state==='可比较')car.comparable++;
+     groups.set(row.vehicle_id,car);
      const pair=d.selection.view?.pairs?.[row.reference+'|'+row.candidate];
      const inspect=available?action(pair?'已固定 ↗':'A/B ↗',()=>{savedScroll=scroller.scrollTop;return engineeringUI.select([a.run_id,b.run_id],!!pair?.diff,pair)}):node('span','—');
      body.push([title,row.speed_kmh,a?.scheme||'—',...values.map(([k])=>expanded?num(b?.values[k]):sign(delta?.[k])),
@@ -202,7 +212,11 @@ const reviewUI=(()=>{
       modal('对照新结果 · 保存前不会改变旧版本',box)
    }));
    if(d.notes)footer.append(node('span',d.notes));
-   m.replaceChildren(bar,switches,scroller,footer);scroller.scrollTop=savedScroll
+   m.replaceChildren(bar,switches,scroller,footer);scroller.scrollTop=savedScroll;
+   const recap=[...groups.values()].map(g=>[g.name,g.plans.size,g.speeds.size,g.results,g.missing,g.comparable]);
+   desk.summaryFor('projects',desk.readout(['车型','方案','车速数','已有','缺项','可对比'],recap,d.name,[
+      ['版本',d.project_id?'v'+d.version:'临时复盘'],['参照方式',mode.selectedOptions[0]?.textContent],['显示值',expanded?'候选实算值':'Δ B − A']
+   ]))
  }
  function canPin(ids){
     return enabled&&current?.rows.some(r=>r.reference===ids[0]&&r.candidate===ids[1])

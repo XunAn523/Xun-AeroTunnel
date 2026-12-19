@@ -6,7 +6,7 @@ const webgl=process.argv.includes('--webgl');
 const {chromium}=require('../viewer/node_modules/playwright-core');
 (async()=>{
 const b=await chromium.launch({channel:process.env.XA_BROWSER||'msedge',headless:true,args:webgl?['--enable-unsafe-swiftshader','--use-angle=swiftshader']:['--disable-webgl']});
-const p=await b.newPage({deviceScaleFactor:.8,viewport:{width:1600,height:960}});
+const p=await b.newPage({deviceScaleFactor:process.argv.includes('--capture')?1:.8,viewport:{width:1600,height:960}});
 const errs=[],forbidden=[];
 p.setDefaultTimeout(14500);
 p.on('pageerror',e=>{console.error(e);errs.push(e.message)});
@@ -46,6 +46,72 @@ await p.route('**/api/tool/conversation_*',r=>{
 });
 await p.route('**/api/tool/folder_list',r=>r.fulfill({json:{items:[]}}));
 const chatPick=async id=>{await click('[data-chat-id="sim-'+id+'"] .rowMain');await p.waitForFunction(id=>cid==='sim-'+id&&$('chatTitle').textContent===conversation.title,id);await wait(420)};
+if(process.argv.includes('--areas')){
+ const capture=async name=>{
+   if(!process.argv.includes('--capture'))return;
+   await wait(500);await p.screenshot({path:'docs/v2/workbench-warm-'+name+'.png'})
+ };
+ const pane=async(k,sel)=>{
+   await nav(k);await visible(sel);await wait(260);await checks(k);
+   const white=await p.evaluate(()=>[...document.querySelectorAll('main *')].filter(e=>e.offsetWidth*e.offsetHeight>4200&&getComputedStyle(e).backgroundColor==='rgb(255, 255, 255)').map(e=>e.id||e.tagName));
+   assert.deepEqual(white,[],'pure white panels: '+k);
+ };
+ for(const [id,name] of [['flow-15d8d05b19544c','GR86'],['cayman-l_k0qul9','Cayman']]){
+   const desktop=name==='GR86';
+   await p.setViewportSize(desktop?{width:1600,height:960}:{width:1366,height:768});
+   await go('loads',id);await pane('vehicle','#vehicleFacts dd');
+   const length=await p.evaluate(()=>vehicleOf(active)?.spec?.length_mm);
+   if(length)assert.ok((await p.innerText('#vehicleFacts')).includes(String(length)));
+   assert.equal(await p.locator('#caseFacts dd').count(),3);
+   if(desktop)await capture('vehicle');
+   await pane('speeds','#studyModes');
+   await click('#studyModes button:first-child');await visible('.plannedRows td');
+   const speeds=(await p.inputValue('#sweepSpeeds')).split(',').length;
+   assert.equal(await p.locator('.plannedRows th').count(),speeds+1);
+   assert.equal(await p.locator('.plannedRows tbody tr').count(),2);
+   const goBox=await p.locator('#submitSweep').boundingBox(),ins=await p.locator('#inspector').boundingBox();
+   assert.ok(goBox.y+goBox.height<=ins.y+ins.height+1,'study preflight should fit inspector');
+   if(desktop)await capture('speeds');
+   await p.fill('#sweepSpeeds','90,108');
+   await p.waitForFunction(()=>document.querySelectorAll('.plannedRows th').length===3);
+   await click('#studyModes button:nth-child(2)');await visible('.pfCharts svg, .pfCharts canvas');
+   await pane('fleetLab','.flGraph circle');await visible('#deskInfo .readoutGrid td');
+   assert.ok((await p.locator('.flGraph svg').boundingBox()).height>200);
+   if(desktop)await capture('comparison');
+   await click('.flBar button:nth-child(2)');await visible('.flBody td');
+   await click('.flBar button:nth-child(3)');await visible('.flBody td');
+   await click('.flBar button:first-child');await click('#deskInfo .readoutGrid button');
+   await visible('#deskInfo .flPoint');await visible('#viewer');
+   await click('#deskInfo button:text-is("返回对比")');await visible('.flGraph circle');
+   await click('#inspectTools button:text-is("压力与双车")');await visible('#sheetSlot table');
+   const a=await p.locator('#engA').boundingBox(),b=await p.locator('#engB').boundingBox();
+   assert.ok(a.y+a.height<b.y&&a.width>190,'A/B selectors stacked');
+   await pane('jobs','#taskHardware meter');await visible('#tcList .jobName small');
+   if(desktop)await capture('jobs');
+   await p.fill('#tcText','150 km/h');await visible('#tcList .jobName small');
+   assert.match(await p.innerText('#tcList'),/150 km/);
+   await p.fill('#tcText','');await click('.tcMore');await visible('.tcDetail button');
+   await click('.tcDetail button');await visible('#logBody');await click('#dataMenu [data-data=info]');await visible('#deskInfo .readoutGrid');
+   await pane('projects','#revScroll tbody tr');await visible('#deskInfo .readoutGrid');
+   if(desktop)await capture('projects');
+   await click('.revSwitch button:text-is("显示绝对值")');await visible('.revSwitch button:text-is("显示增量")');
+   await click('.revSwitch button:text-is("显示增量")');await click('.revRow button:text-is("‹ 对比")');await visible('#inspectTools .flOptions');await visible('.flGraph');
+   console.log(name,'five areas, full width forms, details and return');
+ }
+ for(const [width,height] of [[390,844],[768,1024],[1920,1080],[3440,1440]]){
+   await p.setViewportSize({width,height});await wait(300);
+   if(width===1920)await click('#themeToggle');
+   await pane('vehicle','#viewer');
+   await pane('speeds','#sheetSlot .plannedRows:visible, #speeds #sweepBoard:visible');
+   await pane('jobs','#tcList .jobName');
+   await pane('projects','#revScroll td');
+   if(width===390)assert.ok(await p.locator('#revScroll tbody td:first-child').first().evaluate(e=>e.scrollHeight<=e.clientHeight+1));
+   await pane('fleetLab','.flGraph circle');
+   assert.ok((await p.locator('.flBar select').first().boundingBox()).width>=94);
+   console.log(width,height,'five panels');
+ }
+ return
+}
 if(!process.argv.includes('--flows')){
 await go('loads3d');
 await visible('#rgBottom tr td');await visible('canvas.rgCar[data-backend]:visible');

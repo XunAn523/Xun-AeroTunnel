@@ -166,13 +166,46 @@ const desk=(()=>{
  }
  async function projects(options){
    await selectTab('fleetLab');if(tab!=='fleetLab')return;
-   pick('projects');stash();projectTools();
-   menu([['info','项目说明'],['quality','质量诊断'],['logs','日志']]);await reviewUI.launch(options)
+   overview=null;pick('projects');stash();projectTools();
+   menu([['info','项目概览'],['quality','质量诊断'],['logs','日志']]);await reviewUI.launch(options)
+ }
+ // Keep the current selection's readout when the bottom panel switches to logs and back.
+ let overview=null;
+ function summaryFor(owner,element){
+    if(owner!==mode)return;
+    overview=element;
+    if(dataKey==='info')infoPanel()
+ }
+ function facts(pairs){
+    const dl=node('dl',null,'deskFacts');
+    for(const [label,value] of pairs)dl.append(node('dt',label),node('dd',value??'—'));
+    return dl
+ }
+ function readout(labels,rows,title,pairs){
+    const cell=(row,tag)=>add(node('tr'),...row.map(v=>add(node(tag),v??'—')));
+    const table=add(node('table'),add(node('thead'),cell(labels,'th')),add(node('tbody'),...rows.map(r=>cell(r,'td'))));
+    return add(node('div',null,'deskReadout'),add(node('div',null,'readoutGrid'),table),
+      add(node('section'),node('b',title),facts(pairs)))
+ }
+ function vehicleFacts(){
+    const live=$('vehicleFacts'),record=$('caseFacts');if(!live||!record)return;
+    const car=vehicleOf(active),s=car?.spec||{},d=car?.profile?.dimensions||{},m=result?.summary||{};
+    const mm=(field,meters)=>Number.isFinite(s[field])?s[field]:Number.isFinite(meters)?Math.round(meters*1000):'—';
+    const dims=[mm('length_mm',d.length),mm('width_mm',d.width),mm('height_mm',d.height)];
+    const quantity=(value,unit,places=0)=>Number.isFinite(value)?fmt(value,places)+' '+unit:'—';
+    const base=car?.area_m2??m.area_m2;
+    const spec=[['长 × 宽 × 高',dims.join(' × ')+' mm'],['轴距',quantity(mm('wheelbase_mm',m.wheelbase_m),'mm')],
+       ['原车离地',quantity(mm('clearance_mm',d.clearance),'mm')],['参考面积',quantity(base,'m²',3)]];
+    const fields=result?[['车速',quantity(Number.isFinite(m.speed_mps)?m.speed_mps*3.6:null,'km/h',1)],['偏航角',quantity(m.yaw_deg,'°',1)],
+        ['网格单元',Number.isFinite(m.cells)?m.cells.toLocaleString('en-US'):'—']]:[['仿真状态','待求解']];
+    if(live.dataset.record===JSON.stringify([spec,fields]))return;
+    live.dataset.record=JSON.stringify([spec,fields]);
+    live.replaceChildren(facts(spec));record.replaceChildren(facts(fields))
  }
  function projectTools(){
-   extra(group('工程项目',btn('方案复盘',()=>reviewUI.launch()),btn('按当前勾选复盘',()=>reviewUI.launch(fleetUI.selection()))),
-     group('导出与下载',$('files'),btn('导出分区 CSV',()=>analysis('loads3d'))),
-     group('模型来源',$('modelCredit')))
+   extra(group('复盘范围',own('projectFacts'),btn('按当前勾选复盘',()=>reviewUI.launch(fleetUI.selection())),btn('三方案示例',()=>reviewUI.launch())),
+     group('导出与下载',own('projectFiles'),$('files'),btn('查看分区与导出',()=>analysis('loads3d'))),
+     group('当前车型来源',$('modelCredit')))
  }
  function stash(){
    for(const id of ['importCar','compareCars','solveCar','files','modelCredit','topState','foot']){
@@ -181,6 +214,7 @@ const desk=(()=>{
  }
  function layout(t){
    if(!ready)return;
+   overview=null;
    if(t!=='parts')$('assemblyNote')?.remove();
    $('modal').close();closeRegions(false);stash();$('sheetSlot').replaceChildren();
    right.classList.remove('expanded');
@@ -198,24 +232,25 @@ const desk=(()=>{
       inspect('parts');if(t==='history')renderParts();
       partMenu(t==='history'?'history':'kit')
    }else if(t==='speeds'){
-      extra(group('工况设置',btn('速度与计算',()=>speedUI.fromDraft()),btn('性能曲线',()=>speedUI.workbench()),btn('车高与悬架',()=>speedUI.workbench({ride:true}))),
-        group('求解器',computeUI.picker(),btn('设备与调度',showCompute)),group('主动部件',btn('风道与风机',()=>{selectTab('parts');$('deviceOpen')?.click()})));
+      extra(group('工况设置',add(own('studyModes'),btn('速度与计算',()=>speedUI.fromDraft()),btn('性能曲线',()=>speedUI.workbench()),btn('车高与悬架',()=>speedUI.workbench({ride:true})))),
+        group('计算选项',btn('设备与调度',showCompute),btn('风道与风机',()=>{selectTab('parts');$('deviceOpen')?.click()})));
       menu([['info','工况说明'],['loads','已载入算例'],['logs','日志']])
    }else if(t==='jobs'){
       $('workBody').append($('jobs'));$('jobs').hidden=false;
-      extra(group('任务管理',btn('查看队列',()=>selectTab('jobs')),btn('性能与数据集',showCompute)),group('新任务求解器',computeUI.picker()));
+      extra(group('设备负载',own('taskHardware'),btn('性能与数据集',showCompute)),group('新任务求解器',computeUI.picker()),group('任务分布',own('taskCounts')));
       menu([['info','任务概览'],['logs','日志']])
    }else if(t==='fleetLab'||t==='engineering'){
-      extra(group('选择对比方式',btn('多车多方案',()=>{reviewUI.detach();return selectTab('fleetLab')}),btn('压力与双车',()=>selectTab('engineering')),$('compareCars')),
-       group('项目',btn('工程复盘',()=>projects()),$('files')));
+      extra(group('对比工具',...(t==='engineering'?[btn('多车多方案',()=>{reviewUI.detach();return selectTab('fleetLab')})]:[btn('压力与双车',()=>selectTab('engineering'))]),$('compareCars'),$('files')));
       $('compareCars').onclick=()=>compareCars().catch(showError);
       if(t==='engineering'){
         $('inspectTools').append($('engineering'));$('engineering').hidden=false
       }else if($('engineering').parentNode!==$('workBody')){$('workBody').append($('engineering'));$('engineering').hidden=true}
-      menu([['info','对比说明'],['logs','日志']])
+      menu([['info','对比明细'],['logs','日志']])
    }else if(t==='vehiclePane'||t==='under'){
-      extra(group('车型档案',$('importCar'),btn('标定与尺寸',async()=>showCalibration(await tool('vehicle_get',{vehicle_id:vehicleOf(active).vehicle_id}))),$('solveCar')),
-        group('模型信息',$('modelCredit'),$('topState').parentElement),group('当前算例',$('foot')));
+      extra(group('车型档案',own('vehicleFacts'),add(node('div',null,'deskPair'),$('importCar'),btn('标定与尺寸',async()=>showCalibration(await tool('vehicle_get',{vehicle_id:vehicleOf(active).vehicle_id})))),$('solveCar')),
+        group('当前算例',own('caseFacts'),$('topState').parentElement,add(node('details'),node('summary','算例与求解信息'),$('foot'))),
+        group('模型来源',$('modelCredit')));
+      vehicleFacts();
       menu([['loads','整车载荷'],['under','车底测站'],['logs','日志']],t==='under'?'under':'loads')
    }else{
       general();
@@ -377,7 +412,12 @@ const desk=(()=>{
    sizeDock()
  }
  function infoPanel(){
-   const dest=$('deskInfo');dest.replaceChildren();
+   const dest=$('deskInfo');
+   if(dataKey==='info'&&overview){
+      if(dest.firstChild!==overview)dest.replaceChildren(overview);
+      return
+   }
+   dest.replaceChildren();
    const row=(...texts)=>add(node('tr'),...texts.map(x=>node('td',x)));
    if(dataKey==='kit'){
       const table=node('table'),hs=['部位','零件','弦长 mm','攻角 °','高度 mm','使用状态'];
@@ -427,7 +467,15 @@ const desk=(()=>{
     if(prior)$('speeds').prepend(prior);
     $('studyForm')?.remove();
     const dest=own('studyForm');
-    if(form){dest.append(...form);$('inspectTools').prepend(dest)}
+    if(form){dest.append(...form);$('inspectTools').firstElementChild.after(dest)}
+    const updateMode=()=>{
+       const index=kind!=='performance'?0:dest.querySelector('.ridePanel:not([hidden])')?2:1;
+       [...$('studyModes').children].forEach((b,i)=>selected(b,i===index))
+    };
+    updateMode();dest.querySelector('#rideToggle')?.addEventListener('click',updateMode);
+    const more=$('inspectTools').lastElementChild;
+    more.querySelector('[data-compute-pick]')?.remove();
+    if(kind!=='new')more.querySelector('b').after(computeUI.picker());
     if(details)sheet(kind==='new'?'工况清单':'性能明细',details);
     else menu([['info','工况说明'],['loads','已载入算例'],['logs','日志']]);
     if(kind==='new'){
@@ -446,12 +494,20 @@ const desk=(()=>{
    const parent=tab,bar=$('viewBar'),prev=[...bar.children];
    if(!$('scenePane').hidden)return;
    content(scene);
-   bar.replaceChildren(btn(parent==='speeds'?'‹ 返回曲线':'‹ 返回对比',()=>{content(parent);bar.replaceChildren(...prev)}))
+   bar.replaceChildren(btn(parent==='speeds'?'‹ 返回曲线':'‹ 返回对比',()=>{
+     if(parent==='fleetLab'){resumeFleet();fleetUI.redraw();return}
+     content(parent);bar.replaceChildren(...prev)
+   }))
+ }
+ function resumeFleet(){
+    if(mode!=='fleetLab'||tab!=='fleetLab')return;
+    if(fleetUI.scene())speedUI.resetView();
+    content('fleetLab');$('viewBar').replaceChildren()
  }
  function fleetFilter(el){
     if(tab!=='fleetLab'||mode!=='fleetLab')return;
     $('inspectTools').querySelector('.flOptions')?.remove();
-    $('inspectTools').append(el)
+    $('inspectTools').prepend(el)
  }
  async function preflight(){
    if(archive||saving||$('deskRun').disabled)return;
@@ -535,6 +591,7 @@ const desk=(()=>{
  }
  function update(){
    if(!ready)return;
+   if(mode==='vehicle')vehicleFacts();
    const summary=$('chatContext');
    if(summary){
       const car=vehicleOf(active);
@@ -616,6 +673,6 @@ const desk=(()=>{
    const download=node('a','下载文件');download.href=url;download.download='';
    inline(title,download,frame)
  }
- return {mount,fit,missing,regionNote,partNote,bindCase,pinArchive,sheet,speedView,swapScene,fleetFilter,maximize,navigate,layout,inline,showCompute,hideCompute,confirmHere,projects,openLayers,beginRegions,closeRegions,placeRegions,regionControls,
+ return {mount,summaryFor,facts,readout,fit,missing,regionNote,partNote,bindCase,pinArchive,sheet,speedView,swapScene,resumeFleet,fleetFilter,maximize,navigate,layout,inline,showCompute,hideCompute,confirmHere,projects,openLayers,beginRegions,closeRegions,placeRegions,regionControls,
     snapshot,showData,update,preflight,statusUpdate,showLog,done,report,analysis,collapseSide,ready:()=>ready}
 })();

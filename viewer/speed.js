@@ -260,9 +260,11 @@ const speedUI=(()=>{
      const [a,b,d]=[start,stop,step].map(el=>Number(el.value)*10);
      if(![a,b,d].every(Number.isInteger)||a<200||b>2400||a>b||d<1||Math.floor((b-a)/d)>=60)throw Error('范围为 20–240，间隔至少 0.1，最多 60 点');
      const vals=[];for(let i=a;i<=b;i+=d)vals.push(i/10);
-     speeds.value=vals.join(', ');range.hidden=true;estimate()
+     speeds.value=vals.join(', ');range.hidden=true;series.setAttribute('aria-expanded','false');estimate()
    }));
-   const row=add(node('div',null,'sweepLine'),node('span','车速 km/h'),speeds,action('等间距',()=>range.hidden=!range.hidden));
+   const series=action('等间距',()=>{range.hidden=!range.hidden;series.setAttribute('aria-expanded',String(!range.hidden))});
+   series.setAttribute('aria-expanded','false');
+   const row=add(node('div',null,'sweepLine speedEntry'),node('span','车速 km/h'),series,speeds);
    const submit=action('计算预检',()=>{
      if(submit.disabled||!root.isConnected)return;
      const args=config();
@@ -271,8 +273,8 @@ const speedUI=(()=>{
    },'black');submit.id='submitSweep';
    const cmd=add(node('div',null,'sweepCmd'),help,submit);
    const desc=node('div','输入一个车速可单独求解，多个车速用逗号分隔。每个新工况独立求解 1,000 步，按顺序运行。','minor');
-   row.append(computeUI.picker());
-   root.append(c,row,range,desc,cmd);
+   speeds.placeholder='多个车速用逗号分隔';speeds.title=desc.textContent;
+   root.append(c,row,range,add(node('label',null,'studySolver'),'求解器',computeUI.picker()),cmd,add(node('details'),node('summary','输入与求解说明'),desc));
    const config=()=>({backend:computeUI.backend(),vehicle_id:vid,speeds_kmh:parseSpeeds(speeds.value),parts:structuredClone(draft),disabled:[...disabledParts],reference:refSelect.value});
    let timer,approved='';
    function estimate(){
@@ -285,8 +287,19 @@ const speedUI=(()=>{
          approved=JSON.stringify(payload);
          const counts=s.counts;
          help.textContent=s.speeds_kmh.length+' 个车速 · '+s.total+' 个工况　新算 '+counts.new+'　复用 '+counts.cached+'　共用任务 '+counts.shared;
-         rows.replaceChildren(node('b',v.name+' · '+candidate),node('p','参照 '+refSelect.selectedOptions[0].textContent+' · 零偏航 · '+help.textContent),
-           ...s.speeds_kmh.map(x=>node('span',x+' km/h')));
+         const routes={new:'待计算',cached:'可复用',shared:'共享任务'};
+         const pointMap=new Map(s.points.map(p=>[p.index+'/'+p.kmh10,p]));
+         const matrix=s.series.map((item,i)=>{
+            const role=i===s.candidate_index&&i===s.reference_index?'A / B':i===s.candidate_index?'B':i===s.reference_index?'A':'基线';
+            const label=node('span',role+'　'+item.name);label.title=item.name;
+            return [label,...s.speeds_kmh.map(kmh=>{
+               const pt=pointMap.get(i+'/'+Math.round(kmh*10));
+               const cell=node('span',routes[pt?.origin]||pt?.origin||'—',pt?.origin==='cached'?'readoutGood':'');
+               cell.title=pt?.run_id||pt?.job_id||'';return cell
+            })]
+         });
+         rows.replaceChildren(desk.readout(['方案 / km/h',...s.speeds_kmh],matrix,'工况预检 · 未提交',
+           [['计划工况',s.total],['待计算',counts.new],['可复用',counts.cached],['共享任务',counts.shared]]));
          if(payload.backend==='auto'&&s.backend)help.textContent+=' · 智能选用 '+computeUI.label(s.backend);
          if(s.series.length===3)help.textContent+='（含原车）';
          submit.textContent=counts.new?'计算预检':'复用预检';submit.disabled=busy

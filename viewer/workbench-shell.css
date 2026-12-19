@@ -1,17 +1,17 @@
 /* Shared XunTradeAgent palette. Scientific scales are independent of the UI theme. */
 :root[data-theme]{
- --paper:#fff;--canvas:#f5f4f1;--tools:#f7f7f6;--fg:#3f3b37;--muted:#5f5e5a;--lightInk:#6b6a66;
- --edge:#e8e8e6;--inputEdge:#d6d6d4;--accentInk:#d07d33;--wash:rgba(208,125,51,.10);
- --cta:#45403c;--on:#faf9f7;--elev:#fff;--over:rgba(70,84,105,.06);
+ --paper:#f8f5ee;--canvas:#f1ede4;--tools:#efeae0;--fg:#37332e;--muted:#60594f;--lightInk:#6d655b;
+ --edge:#dfd9cd;--inputEdge:#cdc5b6;--accentInk:#b95e21;--wash:#f4e4d1;
+ --cta:#463e35;--on:#faf7ef;--elev:#fcfaf4;--over:rgba(114,87,51,.075);--ui-blue-bg:#ede6d8;--ui-good:#236951;
  --ui-panel:var(--paper);--ui-subpanel:var(--tools);--ui-tint:var(--tools);--ui-hover:var(--over);
  --ui-active:var(--wash);--ui-solid:var(--cta);--ui-edge:var(--edge);--ui-edge-strong:var(--inputEdge);
  --ui-text:var(--fg);--ui-secondary:var(--muted);--ui-muted:var(--lightInk);--ui-accent:var(--accentInk);
- --ui-amber-bg:var(--wash);--scene-bg:#f5f4f1;--scene-ink:#3f3b37;--ui-link:#406486
+ --ui-amber-bg:var(--wash);--scene-bg:#f1ede4;--scene-ink:#37332e;--ui-link:#365a70
 }
 :root[data-theme=dark]{
  --paper:#383737;--canvas:#302e2c;--tools:#343332;--fg:#ececea;--muted:#c4c9d0;--lightInk:#b9bdc5;
  --edge:#505153;--inputEdge:#6d7076;--accentInk:#e9954a;--wash:rgba(233,149,74,.14);
- --cta:#ececea;--on:#36322f;--elev:#454547;--over:rgba(188,211,244,.09);--ui-link:#b5d6f5
+ --cta:#ececea;--on:#36322f;--elev:#454547;--over:rgba(188,211,244,.09);--ui-link:#b5d6f5;--ui-blue-bg:#414342;--ui-good:#87cead
 }
 :root[data-canvas=dark]{--scene-bg:#302e2c;--scene-ink:#ececea}
 body.scene,body.scene #viewport,body.scene #stage{background:var(--scene-bg)!important}
@@ -297,7 +297,7 @@ body.unified{
  #rgBottom .rgTable{height:auto;max-height:none}
  #rgBottom .rgInsight{border-left:0;border-top:1px solid var(--edge)}
  .unified #deskStage #cameraPick{display:inline-flex}
- .unified #deskStage .tools button[data-view]:not([data-view=home]){display:none}
+ .unified #deskStage .tools button[data-view]{display:none}
  .unified #deskStage .modes button{font-size:12px;padding-inline:5px}
  .unified .right #dataTabs #restoreStage{font-size:11px}
  .unified .right #dataMenu{gap:2px}
@@ -720,4 +720,269 @@ body.scene #viewport.live[data-count]::after{content:attr(data-count);position:a
  :root[data-theme] body.scene #viewport.live .water{top:6px;left:10px}
  :root[data-theme] body.scene #viewport.live .water h1{font-size:12px}
  :root[data-theme] body.scene #viewport.live .liveLabel:not(.warn){display:none}
+}
+
+/* A single quiet surface for the auxiliary work areas. Only the data scale encodes physics. */
+:root[data-theme=light] {scrollbar-color:#cfc5b6 var(--tools)}
+.unified #left :is(#prompt,.composer,#sentence),.unified .right #inspector :is(select,input:not([type=checkbox],[type=range])){background-color:var(--elev)}
+.unified #inspectTools :is(.controlGroup,.flOptions,#studyForm){padding:15px 16px;font-size:var(--control-size);line-height:1.55}
+.unified #inspectTools .controlGroup>b,.unified #inspectTools .flOptions>.flFlex>b{font-size:var(--body-size);font-weight:600;margin:0}
+.unified #inspectTools .controlGroup :is(button,select){color:var(--fg);justify-content:flex-start;align-items:center;min-height:34px;line-height:1.35}
+.unified #inspectTools .controlGroup :is(button,select):hover{background-color:var(--tools)}
+.unified #inspectTools .controlGroup :is(summary,small,#modelCredit,#foot){font:var(--small-size)/1.65 var(--font-ui);display:block;color:var(--muted);white-space:normal;overflow-wrap:anywhere;max-width:none;overflow:visible}
+.unified #inspectTools .controlGroup summary{cursor:pointer;display:list-item}
+.unified #inspector .controlGroup #modelCredit a{color:var(--ui-link);white-space:normal;cursor:pointer}
+.deskPair,#projectFiles,.flActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#projectFiles:empty{display:none}
+#projectFiles button:first-child{grid-column:1/-1}
+.unified .deskFacts{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:7px 10px;font:var(--control-size)/1.55 var(--font-ui);margin:0}
+.deskFacts dt{color:var(--muted)}
+.deskFacts dd{margin:0;text-align:right;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.unified #inspector #vehicleFacts dd:first-of-type{font-size:var(--small-size)}
+.unified #inspector .controlGroup .checkRun{justify-content:space-between;max-width:none}
+.unified #workBody>:is(#fleetLab,#jobs,#speeds){padding:0;font-size:var(--control-size);font-variant-numeric:tabular-nums;line-height:1.5}
+.unified .right #loads .numbers :is(th,td){font:var(--control-size)/1.35 var(--font-ui);font-variant-numeric:tabular-nums;padding:6px 14px;height:34px;white-space:nowrap}
+.unified .right #loads .numbers th,.unified .right #loads .numbers th:first-child{font-size:var(--small-size);background:var(--tools);color:var(--muted)}
+.unified .right #loads .numbers td:first-child{font-size:var(--control-size)}
+.unified .right #loads .loadMeta{gap:9px;padding:6px 16px;align-items:center}
+.unified .right #loads .loadMeta :is(button,select,label,#hint){font-size:var(--small-size);line-height:1.35}
+.unified .right #loads .loadMeta :is(button,select){min-height:29px;height:auto;padding:4px 8px}
+.unified .right #loads .loadMeta button{border:0}
+.unified .right #loads .loadMeta #hint{margin-right:auto}
+.unified .right .results #deskInfo:has(.deskReadout),.unified .right .results #sheetSlot:has(.plannedRows),.unified .right .plannedRows{padding:0}
+.deskReadout{display:grid;grid-template-columns:minmax(0,1fr) var(--prop);min-height:100%;font-size:var(--control-size);line-height:1.55}
+.deskReadout>section{border-left:1px solid var(--edge);padding:12px 16px}
+.deskReadout>section>b{font-size:var(--body-size);display:block;margin:0 0 7px;overflow-wrap:anywhere}
+.deskReadout .deskFacts{font-size:var(--small-size);gap:4px 12px}
+.readoutGrid{overflow:auto;min-width:0;scrollbar-width:thin}
+.unified .deskReadout .readoutGrid table{width:100%;margin:0;border-collapse:separate;border-spacing:0;font:var(--control-size)/1.35 var(--font-ui);font-variant-numeric:tabular-nums}
+.unified .right .deskReadout .readoutGrid :is(td,th){white-space:nowrap;text-align:right;height:36px;padding:5px 12px;border:0;border-bottom:1px solid var(--edge);background:var(--paper);color:var(--fg);font:inherit}
+.unified .right .deskReadout .readoutGrid tr>:first-child{text-align:left;padding-left:18px;max-width:clamp(160px,23cqw,390px);overflow:hidden;text-overflow:ellipsis;position:sticky;left:0}
+.unified .right .deskReadout .readoutGrid th{background:var(--tools);color:var(--muted);font-size:var(--small-size)}
+.unified .right .deskReadout .readoutGrid span{padding:0;border:none;background:none;margin:0;white-space:nowrap;font-size:inherit}
+.unified .right .deskReadout .readoutGrid .readoutGood{color:var(--ui-good)}
+.unified .right .results #deskInfo .deskReadout .readoutGrid button{border:0;min-height:0;padding:3px 0;margin:0;text-align:right;font:inherit;color:var(--ui-link)}
+.unified .right .deskReadout .readoutGrid tr:hover td{background:var(--tools)}
+.unified .right .deskReadout .readoutGrid button:hover{text-decoration:underline}
+.unified .right .plannedRows>p,.unified #deskInfo .flPoint{padding:12px 18px}
+
+/* Conditions: keep the three workflows reachable above the form. */
+#studyModes{display:flex;gap:12px;align-items:stretch;overflow:auto;scrollbar-width:thin}
+.unified #inspector .controlGroup #studyModes button{border:0;justify-content:center;padding:3px 0 6px;width:auto;flex:auto;white-space:nowrap;font-size:var(--small-size)}
+
+.unified #inspector #studyForm{gap:10px}
+.unified #studyForm .sweepHead{position:static;padding:0 0 10px;gap:5px;align-items:center;top:auto}
+.unified #studyForm .sweepHead .perfOpen{display:none}
+.unified #studyForm #sweepActions{margin:0;width:100%}
+.unified #studyForm .sweepHead:has(#newStudy[hidden]) .sweepActions{padding:0;border:0}
+.unified #studyForm :is(.minor,.warn,.refLabel,.speedEntry span,.studySolver,.speedForm summary){font:var(--small-size)/1.55 var(--font-ui);color:var(--muted)}
+.unified #studyForm .warn{color:var(--accentInk)}
+.unified #studyForm .speedForm{padding:0;gap:11px}
+.unified #studyForm .speedForm .sweepLine{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 7px;padding:0}
+.unified #studyForm .speedForm .sweepLine :is(b,input,select,.refLabel){grid-column:1/-1}
+.unified #studyForm .speedForm .sweepLine>b{font:600 var(--control-size)/1.55 var(--font-ui);overflow-wrap:anywhere}
+.unified #studyForm .speedForm .sweepLine>button{grid-area:1/2;padding:0;color:var(--ui-link);font-size:var(--small-size);height:auto;min-height:24px;border:0}
+.unified #studyForm .sweepLine .refLabel{margin-top:4px}
+.unified #studyForm :is(select,input){min-height:34px;height:auto;font:var(--control-size)/1.4 var(--font-ui);padding:5px 8px;border:1px solid var(--inputEdge)}
+.unified #studyForm .studySolver{display:grid;gap:5px}
+.unified #studyForm .sweepCmd{margin:0;gap:8px;padding:0}
+.unified #studyForm .speedForm summary{cursor:pointer}
+.unified #studyForm .speedForm details>div{padding:6px 0 0}
+.unified #studyForm .rangeMaker{padding:8px;background:var(--tools);gap:5px}
+.unified #studyForm .pfBar{border-color:var(--edge);padding:6px 0 12px;gap:7px}
+.unified #studyForm .pfBar :is(button,b){font-size:var(--small-size)}
+.unified #speeds .pfPage :is(.pfBar,.pfScrub,.pfSampleInfo){gap:12px;padding:9px 14px;font-size:var(--control-size)}
+.unified #speeds .pfPage .pfBar>b{max-width:none;flex:1}
+.unified #speeds .pfPage .pfBar button{font-size:var(--small-size)}
+.unified #speeds .pfPage :is(.pfCharts,.pfPlot,.pfTable,.pfScrub,.pfBar){background-color:var(--paper)}
+.unified #speeds .pfPage .pfScrub{background-color:var(--tools)}
+.unified #speeds .pfPage .pfCharts{gap:0}
+.unified #speeds :is(.sweepHead,.sweepActions,.sweepKey){font-size:var(--small-size);gap:8px}
+.unified #speeds .sweepHead{padding:8px 14px}
+.unified #speeds .sweepHead .perfOpen{display:none}
+.unified #speeds .sweepHead :is(button,select){min-height:30px;height:auto}
+.unified #speeds .sweepHead #studyHistory{flex:1;max-width:none;min-width:120px}
+.unified #speeds :is(#speedNote,#pointReadout){font-size:var(--small-size);line-height:1.6}
+/* Comparison and project review share one chart and table viewport. */
+.unified #workBody #fleetLab:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);overflow:hidden;container-name:fleet}
+.unified #fleetLab .flMain{display:grid;height:100%;min-width:0;grid-template-rows:auto auto minmax(185px,1fr) auto;overflow:auto;padding:0}
+.unified #fleetLab :is(.flBar,.revRow,.flSpeeds,.revFoot,.flInfo){gap:8px 12px;padding:7px 16px;font-size:var(--small-size);align-items:center;line-height:1.5}
+.unified #fleetLab :is(.flBar,.revRow:not(.revSwitch)){min-height:var(--toolband);padding-block:4px}
+.unified #fleetLab .flBar{gap:6px 12px}
+.unified #fleetLab .flBar button[aria-pressed]{align-self:stretch;font-size:var(--control-size);padding:0 4px;color:var(--fg);border:0;background:transparent;height:auto}
+.unified #fleetLab .flBar button.flOn,.unified #studyModes button[aria-pressed=true]{font-weight:600;position:relative}
+.unified #fleetLab .flBar button.flOn:after,.unified #studyModes button[aria-pressed=true]:after{content:'';height:2px;background:var(--accentInk);position:absolute;inset:auto 2px -4px}
+.unified #studyModes button[aria-pressed=true]:after{bottom:0}
+.unified #fleetLab :is(.flBar,.flSpeeds,.revRow) :is(button,select,input[type=number]){height:30px;font-size:var(--small-size);padding-inline:8px;line-height:1.35}
+.unified #fleetLab :is(.flBar,.revRow,.flSpeeds) select{color:var(--fg);border-color:var(--edge);background-color:var(--elev)}
+.unified #fleetLab :is(.flSpeeds,.revSwitch){background:var(--tools);min-height:42px}
+.unified #fleetLab .flSpeeds b{color:var(--muted)}
+.unified #fleetLab .flSpeeds label{font-size:var(--control-size);gap:5px}
+.unified #fleetLab .flGraph{min-width:300px;gap:12px;padding:14px 16px 10px;overflow:visible}
+.unified #fleetLab .flLegend{font:var(--small-size)/1.5 var(--font-ui);max-height:30%;overflow:auto;flex:none;overflow-wrap:anywhere}
+.unified #fleetLab .flGraph text{font:var(--small-size) var(--font-ui);fill:var(--muted)}
+.unified #fleetLab .flGraph svg{min-height:175px}
+.unified #fleetLab .flBody{min-height:0}
+.unified #fleetLab .flInfo{border-bottom:0}
+.unified #fleetLab .flInfo:empty{display:none}
+.unified #fleetLab .flInfo .flWarning{color:var(--muted)}
+.unified #fleetLab .flInfo .flWarning::before{content:"";display:inline-block;vertical-align:middle;width:6px;height:6px;background:var(--accentInk);margin-right:7px}
+.unified #inspectTools .flOptions{border-bottom:1px solid var(--edge);overflow:visible;background:var(--paper)}
+.unified #inspectTools .flOptions>.flFlex>b{margin-right:auto}
+.unified #inspectTools .flOptions>.flFlex button{border:0;padding:2px 4px;color:var(--ui-link)}
+.unified #inspectTools .flOptions section{padding:10px 0 0;margin:12px 0}
+.unified #inspectTools .flOptions section :is(strong,label){font-size:var(--control-size);margin:0;line-height:1.45}
+.unified #inspectTools .flOptions section label{display:flex;align-items:center;gap:7px;min-height:28px;padding-block:3px;overflow-wrap:anywhere;cursor:pointer}
+.unified #inspectTools .flOptions section label:not(:first-of-type){padding-left:12px;font-size:var(--small-size)}
+.unified #inspectTools .flOptions input{margin:0;flex:none}
+.unified #inspectTools .flOptions section select{flex:1;min-width:0;height:30px;font-size:var(--small-size)}
+.unified #inspectTools .flOptions section .flFlex{padding-left:12px}
+.unified #inspectTools .flOptions i,.unified .flSeriesName i{display:inline-block;flex:none;width:8px;height:8px;margin-right:4px}
+.unified .flActions button{border:1px solid var(--edge)}
+.unified .flActions button.revLaunch{color:var(--on);background:var(--cta)}
+.unified #deskInfo .flPoint{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:0}
+.unified #deskInfo .flPoint :is(b,span,small){flex-basis:100%}
+
+.unified #fleetLab .revRow .revPrimary{background:var(--cta);color:var(--on);font-weight:600}
+.unified #fleetLab .revRow #revPick{max-width:265px;min-width:100px;flex:1}
+.unified #fleetLab .revSwitch b{margin-left:auto;color:var(--muted);font-weight:500}
+.unified #fleetLab .revSwitch b+.space{display:none}
+.unified #fleetLab :is(.revScroll,.flBody) table{border-spacing:0;width:100%;font:var(--small-size)/1.45 var(--font-ui);font-variant-numeric:tabular-nums;white-space:nowrap}
+.unified #fleetLab :is(.revScroll,.flBody) :is(th,td){font:inherit;font-variant-numeric:tabular-nums;white-space:nowrap;height:35px;padding:5px 7px;color:var(--fg);text-align:right;border-bottom:1px solid var(--edge)}
+.unified #fleetLab :is(.revScroll,.flBody) th{color:var(--muted);background:var(--tools);position:sticky;top:0;z-index:2}
+.unified #fleetLab :is(.revScroll,.flBody) :is(th,td):first-child{padding-left:14px;max-width:240px;white-space:nowrap;text-align:left;box-shadow:none;position:sticky;left:0}
+.unified #fleetLab :is(.revScroll,.flBody) th:first-child{z-index:3}
+.unified #fleetLab :is(.revScroll,.flBody) :is(th,td):last-child{padding-right:12px}
+.unified #fleetLab :is(.revScroll,.flBody) tr:hover td{background:var(--tools)}
+.unified #fleetLab .revTable td button{height:auto;min-height:24px;border:0;padding:0 2px;background:none;line-height:1.4;font:inherit}
+.unified #fleetLab .revTable td:first-child button{justify-content:start;min-width:122px;max-width:clamp(130px,21cqw,260px);display:grid;text-align:left;gap:2px}
+.unified #fleetLab .revTable td:first-child :is(b,span){text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unified #fleetLab .revTable td:first-child b{color:var(--fg);font-weight:600}
+.unified #fleetLab .revTable td:first-child span{color:var(--muted)}
+.unified #fleetLab .revTable .revPrompt{color:var(--accentInk)}
+.unified #fleetLab .revTable button:hover{text-decoration:underline;color:var(--ui-link)}
+.unified #fleetLab .revFoot{color:var(--muted);max-height:82px;padding:8px 16px}
+.unified #fleetLab .revFoot b{color:var(--fg)}
+@container fleet (max-width:810px){
+ .unified #fleetLab .revScroll :is(td,th){padding-inline:4px;font-size:var(--small-size)}
+ .unified #fleetLab .revScroll td:first-child button{grid-template-columns:minmax(0,1fr)}
+ .unified #fleetLab .revScroll td:first-child button{max-width:143px}
+ .unified #fleetLab .revRow,.unified #fleetLab .flBar{gap:6px;padding-inline:10px}
+}
+@container fleet (max-width:540px){
+ .unified #fleetLab :is(.flBar,.flSpeeds,.revFoot,.revRow,.flInfo){padding:5px 9px;gap:5px 8px}
+ .unified #fleetLab .flBar button[aria-pressed]{min-width:55px}
+ .unified #fleetLab .flBar{display:grid;grid-template-columns:minmax(104px,1fr) minmax(95px,1fr) auto}
+ .unified #fleetLab .flBar .space{display:none}
+ .unified #fleetLab .flBar button[aria-pressed]{height:30px;justify-content:center}
+ .unified #fleetLab .flBar select{width:100%;padding-inline:4px}
+ .unified #fleetLab .flSpeeds input[type=number]{width:62px;padding-inline:4px}
+ .unified #fleetLab .flSpeeds b{display:none}
+ .unified #fleetLab .flSpeeds :is(.space,small){display:none}
+ .unified #fleetLab .flSpeeds{flex-wrap:nowrap;gap:7px;overflow:auto;white-space:nowrap;scrollbar-width:thin}
+ .unified #fleetLab .flSpeeds>*{flex:none}
+ .unified #fleetLab .revScroll :is(td,th):first-child,.unified #fleetLab .flBody :is(td,th):first-child{max-width:126px;padding-left:8px}
+ .unified #fleetLab .revScroll td:first-child button{max-width:115px;min-width:100px}
+}
+/* Tasks: keep actions aligned, expose the full speed and scheme on the second line. */
+.unified #workBody #jobs{container-name:queue;background:var(--paper);scrollbar-width:thin}
+.unified #jobs .tcHead{position:sticky;top:0;z-index:2;padding:0;background:var(--paper);margin:0}
+.unified #jobs .tcHead .tcBar{display:grid;grid-template-columns:minmax(130px,1fr) minmax(115px,26%) minmax(90px,18%) auto;gap:8px;padding:10px 14px}
+.unified #jobs .tcBar :is(button,input,select){max-width:none;min-width:0;width:100%;height:34px;font-size:var(--control-size);line-height:1.4;border:1px solid var(--edge);background:var(--elev);color:var(--fg)}
+.unified #jobs #tcStats{display:flex;align-items:center;gap:10px;min-height:34px;background:var(--tools);font-size:var(--small-size);padding:3px 15px;color:var(--muted)}
+.unified #jobs #tcStats button{height:28px;line-height:1;border:0;background:none;font-size:17px}
+.unified #deskStage #jobs #tcList .listline{display:grid;grid-template-columns:minmax(120px,1fr) minmax(85px,18%) minmax(100px,21%) auto;align-items:center;padding:6px 13px 6px 16px;gap:8px;min-height:49px;border-bottom:1px solid var(--edge);font:var(--control-size)/1.4 var(--font-ui)}
+.unified #jobs #tcList .listline:hover,.unified #jobs #tcList .listline:has([aria-expanded=true]){background:var(--tools)}
+.unified #jobs #tcList .listline>:is(.mono,.space){display:none}
+.unified #jobs #tcList .jobName{grid-column:1;grid-row:1;max-width:none;white-space:normal;display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.unified #jobs #tcList .jobName b{font-size:var(--control-size);font-weight:600}
+.unified #jobs #tcList .jobName small{font-size:var(--small-size);line-height:1.5;color:var(--muted)}
+.unified #jobs #tcList .listline button{background:none;border:0;height:auto;color:var(--ui-link);font-size:var(--small-size);line-height:1.4;padding:4px;white-space:normal;text-align:left}
+.unified #jobs #tcList .listline button:hover{background:var(--wash)}
+.unified #jobs #tcList .listline .tcMore{grid-area:1/3;white-space:normal;min-width:0}
+.unified #jobs #tcList .listline .jobPhase{grid-area:1/2;color:var(--fg);min-width:0;font-weight:500}
+.unified #jobs #tcList .tcActions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:2px;min-width:124px;max-width:180px}
+.unified #jobs #tcList .tcDetail{background:var(--tools);font-size:var(--small-size);padding:12px 16px;line-height:1.65;overflow-wrap:anywhere}
+.unified #jobs #tcList .tcDetail button{font-size:var(--small-size);border:1px solid var(--edge);height:auto;padding:4px 8px;margin:5px 4px 0 0;background:var(--paper)}
+.unified #jobs #tcList>p{margin:12px 16px}
+.tcUsage{display:grid;grid-template-columns:3em minmax(36px,1fr) auto;align-items:center;gap:12px;font-size:var(--small-size);margin:8px 0}
+.tcUsage b{font-weight:500;font-variant-numeric:tabular-nums}
+.tcUsage meter{min-width:0;width:100%;height:10px;appearance:none}
+.tcUsage meter::-webkit-meter-bar{border:none;background:var(--edge);border-radius:0}
+.tcUsage meter::-webkit-meter-optimum-value{background:var(--muted)}
+.tcDevice{display:block;margin-top:17px;color:var(--fg);font-weight:600;font-size:var(--small-size)}
+@container queue (max-width:610px){
+ .unified #jobs .tcHead .tcBar{grid-template-columns:1fr 1fr auto;gap:6px;padding:8px 10px}
+ .unified #jobs .tcBar #tcText{grid-column:1/3}
+ .unified #jobs .tcBar button{grid-area:1/3}
+ .unified #jobs .tcBar #tcState{grid-column:2/4}
+ .unified #deskStage #jobs #tcList .listline{grid-template-columns:minmax(0,1fr) auto;gap:3px 5px;padding:8px 10px}
+ .unified #jobs #tcList .listline .tcMore{grid-area:2/1}
+ .unified #jobs #tcList .listline .jobPhase{grid-area:1/2;text-align:right}
+ .unified #jobs #tcList .tcActions{grid-area:2/2;min-width:0;max-width:130px}
+}
+@container tunnel (max-width:879px){
+ .deskReadout{display:block}
+ .deskReadout>section{border-left:none;padding:10px 13px}
+ .unified .right .deskReadout .readoutGrid :is(td,th){padding-inline:8px;font-size:12px;height:31px}
+ .unified .right .deskReadout .readoutGrid tr>:first-child{max-width:145px;padding-left:10px}
+ .unified .right #loads .loadMeta{gap:5px;padding-inline:9px}
+ .unified .right #loads .loadMeta :is(button,select,label,#hint){font-size:12px;min-height:25px}
+ .unified .right #loads .numbers :is(th,td){padding-inline:7px;font-size:12px}
+}
+
+/* Stack A and B selectors so the case name and speed remain distinguishable. */
+.unified #inspector #engineering{padding:0 16px;font:var(--control-size)/1.55 var(--font-ui)}
+.unified #inspector #engineering .engBar{gap:8px;padding:12px 0}
+.unified #inspector #engineering .engBar:first-child{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.unified #inspector #engineering .engBar:first-child select{grid-column:1/-1}
+.unified #inspector #engineering .engBar:first-child button{background:none;border:0;padding-inline:0;color:var(--ui-link)}
+.unified #inspector #engineering .engBar :is(button,select){height:auto;min-height:32px;font-size:var(--small-size);line-height:1.45;padding:5px 7px}
+.unified #inspector #engineering .engBar b{font-weight:500}
+.unified .right #sheetSlot .engBody{padding:6px 12px;gap:16px;font-size:var(--control-size)}
+.unified .right #sheetSlot .engBody :is(td,th){height:31px;font-size:var(--small-size);padding:4px 7px}
+.unified #logSlot #logBody{font:clamp(12px,.83vw,15px)/1.55 var(--mono)}
+.unified #logSlot .jobHead :is(b,button,select){font-size:var(--small-size)}
+.unified #logSlot .jobHead b{max-width:min(34%,430px)}
+.unified #studyForm .pfBar{background:none}
+.unified #studyForm #pfPlan{background:var(--cta);color:var(--on)}
+.unified #studyForm .pfControls #pfSpeeds{flex:1 1 100%}
+.unified #studyForm .ridePanel .rideFields label{font-size:var(--small-size)}
+.unified #studyForm .ridePanel .rideFields input{width:100%}
+.unified .right #sheetSlot .perfReport{font-size:var(--control-size)}
+.unified .right #sheetSlot .perfReport :is(small,span,.minor){font-size:var(--small-size)}
+@media (max-height:850px){
+ .unified .right:not(.narrow) #inspectTools #studyForm{padding:10px 14px}
+ .unified .right:not(.narrow) #inspectTools:has(#studyModes) .controlGroup{padding-block:9px;gap:5px}
+ .unified .right:not(.narrow) #inspectTools:has(#studyModes) .controlGroup:first-child>b{display:none}
+ .unified .right:not(.narrow) #studyForm .speedForm{gap:7px}
+ .unified .right:not(.narrow) #studyForm .sweepHead{padding-bottom:6px}
+ .unified .right:not(.narrow) #studyForm .sweepLine .refLabel{margin-top:0}
+ .unified .right:not(.narrow) #studyForm .sweepLine{gap:3px}
+ .unified .right:not(.narrow) #studyForm :is(select,input){min-height:30px;height:30px}
+ .unified .right:not(.narrow) #inspectTools .flOptions section label{min-height:24px}
+}
+@container tunnel (max-width:680px){
+ .unified #fleetLab #revScroll .revTable tbody td{height:auto;position:static;max-width:none;overflow:visible;padding:3px 4px;border:0;white-space:normal;text-align:left;background:none}
+ .unified #fleetLab #revScroll .revTable tbody td:first-child{width:100%}
+ .unified #fleetLab #revScroll .revTable tbody td:first-child button{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 7px;max-width:100%;white-space:normal}
+ .unified #fleetLab #revScroll .revTable tbody td:first-child button span{white-space:normal;overflow-wrap:anywhere}
+ .unified #fleetLab #revScroll .revTable tbody td:is(:nth-child(2),:nth-child(n+8)){text-align:right}
+ .unified #fleetLab #revScroll .revTable tbody td:nth-child(n+4):nth-child(-n+7){font-size:13px;font-weight:600}
+ .unified #fleetLab #revScroll .revTable tbody tr{padding:8px 7px}
+ .unified #fleetLab #revScroll .revTable tbody td:nth-child(3){font-size:12px}
+ .unified #fleetLab #revScroll .revTable tbody td:first-child button b{white-space:normal}
+ .unified .right .deskReadout .readoutGrid tr>:first-child{min-width:97px;max-width:136px;white-space:normal;overflow-wrap:anywhere}
+ .unified .right .deskReadout .readoutGrid tr>:first-child span{white-space:normal}
+ .unified .right .deskReadout .readoutGrid :is(td,th){padding-inline:4px}
+ .unified #inspectTools:has(#studyModes) .controlGroup,.unified #inspectTools #studyForm{padding:9px 12px;gap:5px}
+ .unified #inspectTools:has(#studyModes) .controlGroup:first-child>b{display:none}
+ .unified #studyForm .speedForm{gap:6px}
+ .unified #studyForm #sweepActions{display:none}
+ .unified #studyForm .sweepHead{padding:0;border:0}
+ .unified .right #loads .numbers td{height:auto;font-size:12px}
+ .unified #logSlot .jobHead b{max-width:56%}
+ .unified .right.narrow>footer #taskState{max-width:none;flex:1 1 auto;font-size:11px;white-space:nowrap}
+ .unified #workBody #fleetLab .flInfo{line-height:1.45}
+ .unified .right .deskReadout .readoutGrid .flSeriesName{word-break:keep-all}
 }
