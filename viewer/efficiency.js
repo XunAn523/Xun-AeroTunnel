@@ -126,21 +126,24 @@ const regionEfficiency=(()=>{
       el.append(node('p','整车下压 / 阻力　'+(pair?'A '+ratioText(a)+'　→　':'')+'B '+ratioText(b)))
     }
  }
- function setup({d,pair,state,actions,chart,slots,summary,legend,grid,insight,menu,focus,paint,update}){
+ function setup({d,pair,deck,state,actions,chart,slots,summary,legend,grid,insight,menu,focus,paint,update}){
     const b=d.candidate,a=d.reference,sum=d.delta_loads||b;
     const controls=node('div',null,'efControls');
     const select=(id,label,items)=>menu(id,label,items.map(k=>[k,titles[k]]));
     const metric=select('efMetric','着色分量',['down_N','pressure_down_N','viscous_down_N','front_down_N','rear_down_N']);
-    const local=menu('efLocal','着色方式',[['integral',pair?'分区差值':'分区合计'],['density','局部受力']]);
+    metric.options[0].textContent='总下压力';
+    const local=menu('efLocal','着色方式',[['integral',pair?'分区差值　B − A':'分区合计'],['density','局部受力']]);
     const order=select('efOrder','按绝对值排序',[...fields,...pair&&sum.balance_effect_pp!=null?['balance_effect_pp']:[]]);
     const sort=add(node('label'),'按影响排序　',order);
-    controls.append(metric,local,sort);actions.prepend(controls);
+    const component=add(node('label','分量'),metric);
+    const coloring=add(node('label','着色方式'),local);
+    controls.append(component,coloring,sort);actions.prepend(controls);
     for(const ctrl of [metric,local,order])ctrl.onchange=update;
     let prev='';
     function render(){
        const mode=state.mode,balance=mode==='balance',car=mode==='loads3d';
        if(prev!==mode){order.value=balance?'front_down_N':'down_N';prev=mode}
-       metric.hidden=local.hidden=!car;sort.hidden=car;
+       component.hidden=coloring.hidden=metric.hidden=local.hidden=!car;sort.hidden=car;
        const k=car?metric.value:order.value;
        const ranked=d.rows.slice().sort((p,q)=>Math.abs(value(q)[k])-Math.abs(value(p)[k]));
        const sel=ranked.find(q=>q.key===state.key),q=sel?value(sel):sum;
@@ -148,22 +151,27 @@ const regionEfficiency=(()=>{
        state.metric=k;
        state.values=Object.fromEntries(ranked.map(s=>[s.key,value(s)[k]]));
        state.span=Math.max(.0001,...Object.values(state.values).map(Math.abs));
-       summary.replaceChildren(node('b',b.speed_kmh+' km/h · 0° · 第 '+b.end_step+' 步'),
-          node('span',(pair?'整车 B − A':'整车 B')+'　下压力 '+signed(sum.down_N)+' N　阻力 '+signed(sum.drag_N)+' N'),
-          node('span','前轴 '+signed(sum.front_down_N)+' N　后轴 '+signed(sum.rear_down_N)+' N'),
-          node('span',([a,b].some(r=>r?.quality==='QUALITY_WARNING')?'质量警告 · ':'')+'仅供趋势分析','warn'));
+       const warning=[a,b].some(r=>r?.quality==='QUALITY_WARNING');
+       summary.classList.add('forceSummary');
+       const title=balance?'轴荷平衡':car?titles[k]+(pair&&!state.local?'变化':'分布'):'空力效率';
+       summary.replaceChildren(node('b',title),node('span',pair?(state.local?'A / B':'B − A'):'单方案'),
+          node('span',b.speed_kmh+' km/h　·　0°　·　第 '+b.end_step+' 步','condition'),
+          node('span',warning?'质量警告':'仅供趋势分析','warn'));
+       deck.classList.toggle('loadView',car);
        legend.replaceChildren();chart.replaceChildren();
        if(car){
           for(const [i,s] of slots.entries()){
              const run=s.data.r,v=sel?run.regions.find(r=>r.key===sel.key):run;
              s.pane.querySelector('.rgProbe').hidden=true;s.canvas.hidden=false;s.cut.hidden=true;s.pane.classList.remove('flowCut');
              s.head.replaceChildren(node('b',(pair&&!i?'A　':'B　')+run.name),node('span',v?signed(v[k])+' N':'未安装'));
-             s.note.textContent=(sel?.name||'整车')+' · '+titles[k]+'积分　拖动旋转 · 点击定位'
+             s.note.textContent=sel?sel.name+' · '+titles[k]+'积分':'';
+             s.canvas.title='拖动旋转，滚轮缩放，点击定位部位'
           }
           const span=state.local?b.q_Pa*(k==='viscous_down_N'?.015:1):state.span;
           const unit=state.local?' Pa':' N';
-          legend.append(node('span',(state.local?'各自单位面积贡献':pair?'同区 B − A':'分区贡献')+'　−'+number(span)+unit),
-            node('i',null,'rgRamp'),node('span','+'+number(span)+unit),node('span',state.local||!pair?'蓝色向上 · 红色向下':'蓝色减载 · 红色增载 · 两图同色'))
+          const diff=pair&&!state.local;
+          legend.append(node('span',(diff?'减载':'向上')+'　−'+number(span)+unit),
+            node('i',null,'rgRamp'),node('span','+'+number(span)+unit+'　'+(diff?'增载':'向下')))
        }else{
           const plot=node('div',null,balance?'efAxles':'efPlot'),aside=node('div',null,'efRead');
           chart.append(plot,aside);
@@ -185,8 +193,12 @@ const regionEfficiency=(()=>{
        const names=cols.map(t=>delta+(t==='height_transfer_N'?'阻力转移':titles[t]));
        const ab=pair&&(car||balance)&&k!=='balance_effect_pp'?['A '+titles[k],'B '+titles[k]]:[];
        const extra=balance?(pair&&sum.balance_effect_pp!=null?['平衡 pp']:[]):[pair?'增量效率':'效率',delta+'功率 kW'];
-       const labels=['部位 · N',...ab,...names,...extra];
-       head.append(add(node('tr'),...labels.map(t=>node('th',t))));
+       const labels=['部位',...ab,...names,...extra];
+       // Keep reference and power columns available without compressing the deltas.
+       const optional=new Set(car?[...ab.map((_,i)=>1+i),labels.length-1]:[]);
+       for(let i=0;i<cols.length;i++)labels[1+ab.length+i]+=' N';
+       const markDetails=row=>{for(const i of optional)row.cells[i].classList.add('extraValue')};
+       head.append(add(node('tr'),...labels.map(t=>node('th',t))));markDetails(head.rows[0]);
        for(const r of rows){
           const v=value(r),tr=node('tr'),picked=state.key===r.key;
           const toggle=()=>focus(r.key);
@@ -198,15 +210,28 @@ const regionEfficiency=(()=>{
           values.push(...cols.map(t=>signed(v[t])));
           if(balance){if(extra.length)values.push(signed(v.balance_effect_pp))}
           else values.push(badge(v,pair),signed(v.drag_W/1000,3));
-          for(const x of values)tr.append(node('td',x));
+          for(const x of values)tr.append(node('td',x));markDetails(tr);
           body.append(tr)
        }
        grid.replaceChildren(add(table,head,body))
     }
     function explain(sel,q,balance){
-       const title=(sel?.name||'整车')+'　'+(pair?q.tradeoff:'载荷分解');
-       insight.replaceChildren(node('b',title));
-       const note=(s,c)=>insight.append(node('p',s,c));
+       const title=sel?.name||'整车合计';
+       const expanded=insight.querySelector('details')?.open;
+       const details=add(node('details'),node('summary','载荷明细与口径'));
+       details.open=!!expanded;
+       const lineStat=(label,val)=>add(node('div',null,'statLine'),node('span',label),node('strong',signed(val)+' N'));
+       const [left,right]=balance?['front_down_N','rear_down_N']:['down_N','drag_N'];
+       insight.replaceChildren(node('b',title),lineStat(titles[left]+(pair?'变化':''),q[left]),lineStat(titles[right]+(pair?'变化':''),q[right]));
+       const gain=efficiency(q,pair);
+       if(!balance){
+          const text=gain==null?(pair?q.tradeoff:'阻力不足 1 N，隐藏效率。'):pair&&q.drag_N>=1?
+              '每增加 1 N 阻力，'+(gain>=0?'获得 ':'减少 ')+number(Math.abs(gain))+' N 下压力。':'下压阻力比 '+number(gain);
+          insight.append(node('p',text))
+       }
+       if(!sel)insight.append(node('p','末 100 步均值'+(pair?'差':'')+'　'+signed(d.mean_loads[left])+' / '+signed(d.mean_loads[right])+' N','minor'));
+       insight.append(details);
+       const note=(s,c)=>(c==='warn'?insight:details).append(node('p',s,c));
        const line=v=>fields.map(k=>titles[k]+' '+signed(v[k])).join('　')+' N';
        note((pair?'B − A　':'')+line(q));
        if(sel&&pair){

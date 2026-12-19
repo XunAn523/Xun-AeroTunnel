@@ -1,6 +1,7 @@
 import {BufferGeometry,BufferAttribute,EdgesGeometry} from 'three';
 import {travel} from './trails.js';
-import {data,scales,array,counts,indicators,chooseFlows} from './dashboard.js';
+import {fitSurface,surfaceSize} from './framing.js';
+import {data,scales,array,counts,indicators,chooseFlows,pressureProbe,sceneCondition} from './dashboard.js';
 // Small offline fallback for browsers without WebGL 2. Same solved triangles, CPU z-buffer.
 export function software(){
   const colors=scales.cp,edges=array(data.wall.edges,Uint32Array);
@@ -11,6 +12,7 @@ export function software(){
   root.replaceChildren(c);
   c.style.width=c.style.height='100%';
   const ctx=c.getContext('2d'),original=array(data.wall.x,Int16Array),originalIdx=array(data.wall.i,Uint32Array),rawCp=data.meta.preview?new Float32Array(original.length/3):array(data.wall.cp);
+  const size=surfaceSize(original,.0001,data.meta);
   let yaw=-2.23,pitch=.34,zoom=1,ox=0,oy=0,start,spin=false,queued=false;
   let cp=rawCp,pressureSpan=0;
   let live=null,pos=original,idx=originalIdx,pts=new Float32Array(pos.length);
@@ -27,6 +29,7 @@ export function software(){
     return outlines.get(vertices);
   }
   function renderAssembly(model){
+    const changed=!!live!==!!model;
     live=model;probe=null;pickAt=null;$('tip').style.display='none';
     if(!live){
       pos=original;idx=originalIdx;pts=new Float32Array(pos.length);
@@ -52,13 +55,16 @@ export function software(){
       pos=previewPos.subarray(0,size);pts=previewPts;faces=stock.index.length;
       idx=previewIdx.subarray(0,faces+extra/3);
     }
+    if(changed&&selected&&!spin)fitSelected();
     redraw();
   }
-  function shade(a,b,d,part){
+  function shade(a,b,d,part,det){
     const ux=pos[b]-pos[a],uy=pos[b+1]-pos[a+1],uz=pos[b+2]-pos[a+2];
     const vx=pos[d]-pos[a],vy=pos[d+1]-pos[a+1],vz=pos[d+2]-pos[a+2];
     const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
-    const light=clampLight((-.33*x-.55*y+.77*z)/(Math.sqrt(x*x+y*y+z*z)||1));
+    // Match DoubleSide rendering for either winding convention. Screen Y points down.
+    const facing=det>0?-1:1;
+    const light=clampLight(facing*(-.33*x-.55*y+.77*z)/(Math.sqrt(x*x+y*y+z*z)||1));
     const k=part?.84+.16*light:.69+.31*light;
     const rgb=part?(live.selected&&partNames[part]!==live.selected?[22,158,156]:[255,126,35]):[203,216,227];
     return 0xff000000|(rgb[0]*k)|((rgb[1]*k)<<8)|((rgb[2]*k)<<16);
@@ -78,6 +84,7 @@ export function software(){
   function redraw(){if(!queued){queued=true;requestAnimationFrame(render)}}
   function render(){
     queued=false;
+    if(!root.clientWidth||!root.clientHeight)return;
     const ratio=Math.min(1,(start||spin?670:1320)/root.clientWidth);
     const W=c.width=Math.round(root.clientWidth*ratio),H=c.height=Math.round(root.clientHeight*ratio);
     const pressures=live?null:new Float32Array(W*H).fill(NaN);
@@ -106,7 +113,7 @@ export function software(){
       const xmax=Math.min(W-1,Math.max(x,u,m)),ymax=Math.min(H-1,Math.max(y,v,n));
       const xmin=Math.max(0,Math.ceil(Math.min(x,u,m))),ymin=Math.max(0,Math.ceil(Math.min(y,v,n)));
       const owner=live&&t>=faces?partIds[(t-faces)/3]:0;
-      const tint=live?shade(a,b,d,owner):0;
+      const tint=live?shade(a,b,d,owner,det):0;
       const cut=live&&t<faces&&live.cut;
       const fa=cp[a/3],fb=cp[b/3],fc=cp[d/3];
       for(let j=ymin;j<=ymax;j++)for(let i=xmin;i<=xmax;i++){
@@ -182,9 +189,10 @@ export function software(){
       ctx.restore();
     }
     if(pitch>.035&&$('floor').checked&&!start){
+      const ink=live?'#7069560c':'#70695624';
       for(let i=-10;i<=10;i++){
-        crop([i*.5,-4,0],[i*.5,4,0],'#70695624',.85);
-        crop([-5,i*.5,0],[5,i*.5,0],'#70695624',.85);
+        crop([i*.5,-4,0],[i*.5,4,0],ink,.85);
+        crop([-5,i*.5,0],[5,i*.5,0],ink,.85);
       }
     }
     const show=live?[0,0]:counts(),anim=[];
@@ -207,7 +215,7 @@ export function software(){
     ctx.globalAlpha=1;
     if(!live&&$('measure').checked){
       ctx.fillStyle='#2b487b';ctx.font='600 14px Microsoft YaHei';ctx.textAlign='center';
-      ctx.fillText('车长 4347  ·  轴距 2415  ·  车宽 1801  ·  高 1306 mm',W/2,H*.74)
+      ctx.fillText(size.labels.join('  ·  ')+' mm',W/2,Math.min(H-47,H*.84),W*.95)
     }
     const guide=$('stationGuide');
     guide.hidden=!!live||station===null||spin;
@@ -246,9 +254,10 @@ export function software(){
     if(spin){yaw+=.012;redraw()}
   }
   root.oncontextmenu=e=>e.preventDefault();
-  root.onpointerdown=e=>{station=null;c.setPointerCapture(e.pointerId);$('tip').style.display='none';start=[e.clientX,e.clientY,yaw,pitch,ox,oy,e.button]};
+  root.onpointerdown=e=>{station=null;c.setPointerCapture(e.pointerId);pressureProbe(null);start=[e.clientX,e.clientY,yaw,pitch,ox,oy,e.button]};
   root.onpointermove=e=>{if(!start)return;
     const dx=e.clientX-start[0],dy=e.clientY-start[1];
+    if(Math.abs(dx)+Math.abs(dy)>1)selected='';
     if(start[6]===2){ox=start[4]+dx;oy=start[5]+dy}
     else{yaw=start[2]-dx*.008;pitch=Math.max(-1.57,Math.min(1.57,start[3]+dy*.008))}
     redraw()
@@ -257,9 +266,16 @@ export function software(){
     if(e.type==='pointerup'&&start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<4&&live)pickAt?.(e);
     start=null;redraw()
   };
-  root.onwheel=e=>{e.preventDefault();zoom=Math.min(6,Math.max(.38,zoom*Math.exp(-.001*e.deltaY)));redraw()};
+  root.onwheel=e=>{e.preventDefault();selected='';zoom=Math.min(12,Math.max(.12,zoom*Math.exp(-.001*e.deltaY)));redraw()};
   const views={home:[-2.23,.34],top:[-1.57,1.57],base:[-1.57,-1.57],front:[-Math.PI,.02],rear:[0,.02],side:[-1.57,0]};
-  function choose(k){station=null;selected=k;chooseFlows(k);indicators(mode,k);spin=false;[yaw,pitch]=views[k];ox=oy=0;zoom=k==='front'||k==='rear'?1.28:1;redraw()}
+  let peerGeometry=null;
+  function fitSelected(){
+    const w=root.clientWidth,h=root.clientHeight;
+    const fit=fitSurface([pos,...(peerGeometry?.()||[])],.0001,yaw,pitch,w,h,0,!live&&$('measure').checked);
+    if(!fit)return;
+    zoom=fit.scale/Math.min(w/5.42,h/3.87);ox=fit.ox;oy=fit.oy
+  }
+  function choose(k){station=null;selected=k;chooseFlows(k);indicators(mode,k);spin=false;[yaw,pitch]=views[k];fitSelected();redraw()}
   window.addEventListener('stationselect',ev=>{choose('base');station=ev.detail;redraw()});
   root.ondblclick=()=>choose('home');
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>choose(b.dataset.view));
@@ -270,14 +286,15 @@ export function software(){
   root.addEventListener('pointermove',e=>{
     if(live||!probe?.pressures||start||mode!=='cp')return;
     const r=root.getBoundingClientRect(),x=e.clientX-r.x,y=e.clientY-r.y;
-    const v=probe.pressures[Math.floor(y*probe.ratio)*probe.W+Math.floor(x*probe.ratio)],tip=$('tip');
-    tip.style.display=Number.isFinite(v)?'block':'none';tip.style.left=Math.min(x+10,r.width-180)+'px';tip.style.top=y+8+'px';tip.textContent=(pressureSpan?'ΔCp ':'Cp ')+v.toFixed(3)+' / '+Math.round(v*(data.meta.dynamic_pressure_Pa??540))+' Pa'
+    const v=probe.pressures[Math.floor(y*probe.ratio)*probe.W+Math.floor(x*probe.ratio)];
+    pressureProbe(Number.isFinite(v)?v:null,x,y,pressureSpan)
   });
-  root.onpointerleave=()=>$('tip').style.display='none';
+  root.onpointerleave=()=>pressureProbe(null);
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;indicators(mode,selected);redraw()});
   for(const id of ['flow','lowFlow','motion','density','floor','measure'])$(id).oninput=redraw;
+  $('measure').oninput=()=>{if(selected&&!spin)fitSelected();redraw()};
   $('density').max=data.low.length+data.lines.length;
-  $('caption').textContent=+(3.6*(data.meta.speed_mps||30)).toFixed(1)+' km/h · 软件渲染';
+  $('caption').textContent=sceneCondition();
   $('status').hidden=true;indicators(mode,selected);
   function framePart({target:[x,y,z],direction:[dx,dy,dz],width,height}){
     const yaw=Math.atan2(dy,dx),pitch=Math.atan2(dz,Math.hypot(dx,dy));
@@ -290,6 +307,8 @@ export function software(){
   window.tunnel={difference:(values,span)=>{
     if(values&&values.length!==rawCp.length)throw Error('压力网格版本不一致');
     cp=values||rawCp;pressureSpan=values?span:0;$('tip').style.display='none';redraw()
-  },renderAssembly,airflow:()=>({renderer:'Canvas',reference:data.meta.speed_mps||30,frames,seconds,active:!live&&$('motion').checked&&!spin&&!!counts().reduce((a,b)=>a+b,0)}),framePart,camera:()=>({yaw,pitch,zoom,ox,oy,spin}),setCamera:s=>{if(s.yaw!==undefined){({yaw,pitch,zoom,ox,oy}=s);redraw()}},capture:()=>c.toDataURL()};
-  new ResizeObserver(redraw).observe(root);redraw();
+  },renderAssembly,airflow:()=>({renderer:'Canvas',reference:data.meta.speed_mps||30,frames,seconds,active:!live&&$('motion').checked&&!spin&&!!counts().reduce((a,b)=>a+b,0)}),framePart,
+    size,fitGeometry:()=>[pos],unit:.0001,fitWith:get=>{peerGeometry=get;if(selected&&!spin){fitSelected();redraw()}},
+    preset:()=>spin?'':selected,camera:()=>({yaw,pitch,zoom,ox,oy,spin}),setCamera:s=>{if(s.yaw!==undefined){selected='';station=null;({yaw,pitch,zoom,ox,oy}=s);redraw()}},capture:()=>c.toDataURL()};
+  new ResizeObserver(()=>{if(selected&&!spin)fitSelected();redraw()}).observe(root);fitSelected();redraw();
 }

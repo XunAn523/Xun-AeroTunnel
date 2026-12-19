@@ -119,7 +119,7 @@ function boot(){
   let body;
   function renderAssembly(model){
     const live=!!model;
-    assembly.visible=live;
+    assembly.visible=live;grid.material.opacity=live?.085:.255;
     pointer=null;$('tip').style.display='none';
     if(live){
       const {stock,pieces,cut}=model;
@@ -256,6 +256,7 @@ function boot(){
   }
   control.addEventListener('change',()=>{damping=true;invalidate()});
   function resize(){
+    if(!stage.clientWidth||!stage.clientHeight)return;
     const previous=cam.aspect;cam.aspect=stage.clientWidth/stage.clientHeight;cam.updateProjectionMatrix();
     if(previous!==cam.aspect){
       const ratio=Math.max(3.52,5.69/cam.aspect)/Math.max(3.52,5.69/previous);

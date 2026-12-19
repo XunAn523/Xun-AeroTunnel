@@ -55,7 +55,7 @@ const fleetUI=(()=>{
      first=false;selected=new Set(d.series.filter(s=>s.scheme_id==='stock').map(key));
      speeds=new Set(d.speeds_kmh)
    }
-   const before=root.querySelector('.flOptions')?.scrollTop||0;
+   const before=q('.flOptions')?.scrollTop||0;
    speeds=new Set([...speeds].filter(t=>d.speeds_kmh.includes(t)));
    if(!speeds.size)speeds=new Set(d.speeds_kmh);
    const menu=node('div',null,'flOptions'),right=node('div',null,'flMain');
@@ -88,8 +88,8 @@ const fleetUI=(()=>{
       section.append(add(node('div',null,'flFlex'),node('small','参照'),choice));
       menu.append(section)
    }
-   menu.append(action('原车快览与待算车型 ↗',compareCars));
-   root.replaceChildren(menu,right);menu.scrollTop=before;
+   menu.append(node('div',null,'flActions'));
+   root.replaceChildren(menu,right);desk.fleetFilter(menu);menu.scrollTop=before;
    if(!reviewUI.restore())paint()
  }
  function inspect(s,p){
@@ -102,10 +102,11 @@ const fleetUI=(()=>{
    inspected=r;
    speedUI.showScene(ids,labels,r.run_id,r.speed_kmh,r.scheme,true);
    drawFleet();
-   const detail=$('flDetail');
+   const detail=node('div',null,'flPoint');
+   desk.summaryFor('fleetLab',detail);desk.showData('info');
    detail.replaceChildren(node('b',r.vehicle+' · '+name(s)+' · '+p.speed_kmh+' km/h'),
       node('span','前轴 '+signed(r.values.front_down_N)+' N　后轴 '+signed(r.values.rear_down_N)+' N　风阻 '+fmt(r.values.drag_N)+' N'),
-      action('核验与来源 ↗',()=>source(s,p)),action('返回当前车',()=>{speedUI.resetView();paint()}));
+      action('核验与来源 ↗',()=>source(s,p)),action('返回对比',()=>{desk.resumeFleet();paint()}));
    if(both)detail.append(reviewUI.why(p.diagnostic),action('压力差与报告',()=>engineeringUI.select(ids)));
    if(both&&p.delta)detail.append(node('small','相对参照 · 前轴 '+signed(p.delta.front_down_N)+' N　后轴 '+signed(p.delta.rear_down_N)+' N　风阻 '+signed(p.delta.drag_N)+' N'));
    if(r.warning)detail.append(node('small','有质量警告','flWarning'));
@@ -121,7 +122,7 @@ const fleetUI=(()=>{
  const chartSizer=new ResizeObserver(entries=>{
     for(const {target} of entries)if(target.isConnected&&target.clientWidth>0&&target.querySelector('.flGraph')&&view==='chart'){
        const list=visible(),xs=cols();
-       if(list.length&&xs.length)target.replaceChildren(graph(list,xs))
+       if(list.length&&xs.length)target.replaceChildren(graph(list,xs,target))
     }
  });
  function paint(){
@@ -129,21 +130,16 @@ const fleetUI=(()=>{
    const list=visible(),xs=cols();
    if(inspected&&speedUI.scene())speedUI.resetView();
    const bar=node('div',null,'flFlex flBar');
-   const toggleCars=action('',()=>{
-     const open=$('fleetLab').classList.toggle('showCars');
-     toggleCars.textContent=open?'收起车型':'选车型';
-     toggleCars.setAttribute('aria-expanded',String(open))
-   },'flChooser');
-   toggleCars.textContent=$('fleetLab').classList.contains('showCars')?'收起车型':'选车型';
-   toggleCars.setAttribute('aria-expanded',String($('fleetLab').classList.contains('showCars')));
-   bar.append(toggleCars);
-   const rev=action('项目复盘',()=>reviewUI.launch(selection()),'revLaunch');rev.id='reviewProjects';bar.append(rev);
+   desk.resumeFleet();
+   const rev=action('项目复盘',()=>desk.projects(selection()),'revLaunch');rev.id='reviewProjects';
+   const actions=q('#inspectTools .flActions');
+   actions?.replaceChildren(action('缺项预检',budget),rev,action('导出 CSV',()=>download(false)),action('报告',()=>download(true)));
    for(const [id,label] of [['chart','曲线'],['loads','数据'],['grid','覆盖']]){
      const btn=action(label,()=>{view=id;paint()},id===view?'flOn':'');btn.ariaPressed=String(id===view);bar.append(btn)
    }
-   bar.append(select(Object.entries(measures),metric,'气动指标',v=>{metric=v;paint()}),
+   bar.append(node('span',null,'space'),select(Object.entries(measures),metric,'气动指标',v=>{metric=v;paint()}),
      select([['value','实算值'],['delta','相对参照 Δ']],relative?'delta':'value','数据口径',v=>{relative=v==='delta';paint()}),
-     node('span',null,'space'),action('缺项预检',budget),action('CSV',()=>download(false)),action('报告',()=>download(true)),action('刷新',()=>open()));
+     action('刷新',()=>open(data.speeds_kmh)));
    const filters=add(node('div',null,'flFlex flSpeeds'),node('small','km/h'));
    for(const t of data.speeds_kmh)filters.append(check(speeds,t,String(t)));
    const custom=node('input');custom.placeholder='加车速';custom.type='number';custom.min='20';custom.max='240';custom.step='.1';custom.ariaLabel='查询其他车速';
@@ -162,7 +158,19 @@ const fleetUI=(()=>{
      note.append(node('span',(warnings?'有质量警告 · ':'')+(diff?'异配置仅并列 · ':'')+'向下为正 · 缺项不补算 · 点击数据查看三维场',warnings?'flWarning':'minor'));
    }
    chartSizer.disconnect();main.replaceChildren(bar,filters,body,note);
-   if(view==='chart')chartSizer.observe(body)
+   if(view==='chart')chartSizer.observe(body);
+   const lines=list.map(s=>{
+      const title=add(node('span',null,'flSeriesName'),mark(s),s.vehicle.split(' (')[0]+' · '+name(s));
+      title.title=s.vehicle+' · '+name(s);
+      return [title,...points(s).map(p=>{
+      const n=unitValue(p,metric);
+      if(!Number.isFinite(n))return '—';
+      const cell=action((relative?signed:fmt)(n,metricDigits(metric)),()=>inspect(s,p));
+      cell.title=s.vehicle+' · '+name(s)+' · '+p.speed_kmh+' km/h';return cell
+   })]});
+   const total=list.length*xs.length;
+   desk.summaryFor('fleetLab',lines.length&&xs.length?desk.readout(['方案 / km/h',...xs],lines,(relative?'Δ ':'')+measures[metric],
+      [['车型 / 方案',new Set(list.map(s=>s.vehicle_id)).size+' / '+list.length],['已实算',available+' / '+total],['缺项',total-available],['数据口径',relative?'同车参照差值':'实算值']]):node('p','请选择车型、方案和车速。'))
  }
  function table(list,xs){
     const grid=view==='grid',t=node('table'),tr=node('tr');
@@ -201,14 +209,17 @@ const fleetUI=(()=>{
     }
     return t
  }
- function graph(list,xs){
+ function graph(list,xs,target){
    const root=node('div',null,'flGraph');
    const vals=list.flatMap(s=>points(s).map(p=>unitValue(p,metric))).filter(Number.isFinite);
    if(!vals.length)return add(root,node('p','没有符合条件的数据。切换至覆盖视图查看缺项。','minor'));
    const lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo)*.12||Math.max(.01,Math.abs(hi)*.1);
-   const w=Math.max(286,Math.min(960,q('#fleetLab .flMain')?.clientWidth-24||720)),h=178;
+   const w=Math.max(280,(target?.clientWidth||q('#fleetLab .flMain')?.clientWidth||720)-32);
+   const legendSize=target?.querySelector('.flLegend')?.offsetHeight||24;
+   const h=Math.max(175,(target?.clientHeight||300)-legendSize-42);
+   const ticks=Math.min(8,Math.max(3,Math.floor((h-45)/60)));
    const x=t=>xs.length===1?w/2:68+(w-94)*(t-xs[0])/(xs.at(-1)-xs[0]);
-   const y=v=>12+136*(hi+pad-v)/(hi-lo+2*pad);
+   const y=v=>15+(h-51)*(hi+pad-v)/(hi-lo+2*pad);
    function svg(tag,attrs,txt){
      const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
      for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
@@ -216,14 +227,14 @@ const fleetUI=(()=>{
      return e
    }
    const g=svg('svg',{viewBox:'0 0 '+w+' '+h,role:'img','aria-label':measures[metric]+' 随车速变化'});
-   for(let i=0;i<=4;i++){
-     const v=lo-pad+(hi-lo+2*pad)*i/4;
-     g.append(svg('line',{x1:63,y1:y(v),x2:w-18,y2:y(v),stroke:'#e2e7eb'}),
+   for(let i=0;i<=ticks;i++){
+     const v=lo-pad+(hi-lo+2*pad)*i/ticks;
+     g.append(svg('line',{x1:63,y1:y(v),x2:w-18,y2:y(v),stroke:'var(--edge)'}),
        svg('text',{x:56,y:y(v)+4,'text-anchor':'end'},fmt(v,metric.startsWith('Cd')?4:1)))
    }
    if(lo<0&&hi>0)g.append(svg('line',{x1:63,x2:w-18,y1:y(0),y2:y(0),stroke:'#758999','stroke-dasharray':'4 4'}));
    let last=-99;
-   for(const t of xs)if(x(t)>last+40){g.append(svg('text',{x:x(t),y:168,'text-anchor':'middle'},t));last=x(t)}
+   for(const t of xs)if(x(t)>last+40){g.append(svg('text',{x:x(t),y:h-9,'text-anchor':'middle'},t));last=x(t)}
    const legend=node('div',null,'flFlex flLegend');
    for(const s of list){
       const c=color(s),label=s.vehicle+' · '+name(s);
@@ -234,7 +245,7 @@ const fleetUI=(()=>{
          const u=x(p.speed_kmh),v=y(val);
          if(prev)group.append(svg('line',{x1:prev.x,y1:prev.y,x2:u,y2:v,stroke:c,'stroke-width':2}));
          const hint=label+' · '+p.speed_kmh+' km/h · '+(relative?'Δ ':'')+measures[metric]+' '+fmt(val,metricDigits(metric));
-         const dot=svg('circle',{cx:u,cy:v,r:4.6,fill:c,stroke:'white','stroke-width':1.5,tabindex:0,role:'button','aria-label':hint});
+         const dot=svg('circle',{cx:u,cy:v,r:4.6,fill:c,stroke:'var(--paper)','stroke-width':1.5,tabindex:0,role:'button','aria-label':hint});
          dot.append(svg('title',{},hint));dot.onclick=()=>inspect(s,p);
          dot.onkeydown=e=>{if(e.key==='Enter')inspect(s,p)};
          group.append(dot);prev={x:u,y:v}
