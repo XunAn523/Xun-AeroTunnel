@@ -33,15 +33,20 @@ const performanceUI=(()=>{
    const link=node('a');link.download='performance-'+data.vehicle_id+'.csv';
    link.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
  }
- function drawChart(desc,data,container,select){
+ function drawChart(desc,data,container,select,focus){
    const [key,title,unit]=desc,rows=data.rows,last=rows.at(-1).speed_kmh||1;
    const board=node('div',null,'pfPlot'),read=node('b');
-   board.append(add(node('div',null,'pfLine'),node('span',title+(unit?' · '+unit:'')),read));container.append(board);
+   board.dataset.metric=key;
+   const label=action(title+(unit?' · '+unit:''),()=>focus(key));
+   label.title='单独查看或返回同组曲线';label.setAttribute('aria-pressed','false');
+   const readA=node('span',null,'pfa'),readB=node('span',null,'pfb');
+   read.append(readA,readB);
+   board.append(add(node('div',null,'pfLine'),label,read));container.append(board);
    const svg=(tag,attr,t)=>{
      const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
      Object.entries(attr).forEach(([k,v])=>e.setAttribute(k,v));if(t!=null)e.textContent=t;return e
    };
-   const g=svg('svg',{viewBox:'0 0 308 102',role:'img','aria-label':title});
+   const g=svg('svg',{viewBox:'0 0 340 132',role:'img','aria-label':title+'随车速变化，横轴为 km/h'});
    const isPose=posture.some(c=>key===c[0]);
    const value=p=>isPose?p?.pose?.[key]:p?.values?.[key];
    const ts=rows.flatMap(r=>[value(r.a),value(r.b)]).filter(Number.isFinite);
@@ -49,43 +54,67 @@ const performanceUI=(()=>{
      board.append(node('div',key==='balance_pct'&&rows.some(r=>r.b.values)?'存在升力或总下压力过小':'缺少可用工况','pfEmpty'));
      return ()=>{}
    }
-   let lo=Math.min(0,...ts),hi=Math.max(0,...ts);if(lo===hi)hi=1;
-   const coefficient=key.startsWith('Cd');
-   if(coefficient){
-     const low=Math.min(...ts),high=Math.max(...ts),pad=Math.max(.00015,(high-low)*.12);
-     lo=low-pad;hi=high+pad
+   const low=Math.min(...ts),high=Math.max(...ts),coef=key.startsWith('Cd');
+   const pad=coef?Math.max(.00015,(high-low)*.12):0;
+   let lo=coef?low-pad:Math.min(0,low),hi=coef?high+pad:Math.max(0,high);
+   if(lo===hi){lo-=1;hi+=1}
+   const x=v=>60+261*v/last,y=v=>10+(hi-v)*94/(hi-lo);
+   // Pick a readable interval. Keep the zero gridline, even near an end of the range.
+   const unitFactor=key.endsWith('_W')?1000:1;
+   const raw=(hi-lo)/3.6,base=10**Math.floor(Math.log10(raw));
+   const step=base*([1,2,2.5,5,10].find(n=>n*base>=raw)||10);
+   const digits=Math.max(0,Math.min(6,1-Math.floor(Math.log10(step/unitFactor))));
+   for(let i=Math.ceil(lo/step-1e-9);i<=Math.floor(hi/step+1e-9);i++){
+      const v=i*step;
+      g.append(svg('line',{x1:60,x2:321,y1:y(v),y2:y(v),class:i?'pfGrid':'pfZero'}),
+        svg('text',{x:54,y:y(v)+4,'text-anchor':'end'},+(v/unitFactor).toFixed(digits)))
    }
-   const x=v=>49+242*v/last,y=v=>9+(hi-v)*71/(hi-lo);
-   for(const v of [...new Set([lo,coefficient?(lo+hi)/2:0,hi])]){
-     g.append(svg('line',{x1:49,x2:291,y1:y(v),y2:y(v),class:v?'pfGrid':'pfZero'}),
-        svg('text',{x:44,y:y(v)+3,'text-anchor':'end'},+(v/(key.endsWith('_W')?1000:1)).toFixed(coefficient?5:2)))
+   for(let i=0;i<=4;i++){
+      const tick=last*i/4;
+      g.append(svg('line',{x1:x(tick),x2:x(tick),y1:10,y2:104,class:'pfGuide'}),
+         svg('text',{x:x(tick),y:125,'text-anchor':'middle'},+tick.toFixed(1)))
    }
-   for(let i=0;i<=4;i++)g.append(svg('text',{x:x(last*i/4),y:97,'text-anchor':'middle'},+(last*i/4).toFixed(1)));
+   const mark=svg('line',{y1:6,y2:108,class:'pfMark'});g.append(mark);
+   const probes=[],anchors=new Set();
    for(const k of ['a','b']){
      const layer=svg('g',{class:'pf'+k});g.append(layer);
      let prev,segments='';
      for(const r of rows){
         const p=r[k],v=value(p);
-        if(v==null){prev=null;continue}
+        if(!Number.isFinite(v)){prev=null;continue}
         const s=x(r.speed_kmh)+','+y(v);
-        const continuous=prev&&(isPose||p.group===prev.p.group)&&(p.kind!=='square'||prev.p.kind!=='square'||p.source_ids[0]===prev.p.source_ids[0]);
-        segments+=(continuous?'L':'M')+s;
-        prev={p,s}
+        const continuous=prev&&(isPose||p.group===prev.group)&&(p.kind!=='square'||prev.kind!=='square'||p.source_ids[0]===prev.source_ids[0]);
+        segments+=(continuous?'L':'M')+s;prev=p
      }
-     layer.append(svg('path',{d:segments,fill:'none','stroke-width':1.6,'stroke-dasharray':'4 2'}));
+     if(segments)layer.append(svg('path',{d:segments,fill:'none','stroke-width':1.9,'stroke-dasharray':'5 3'}));
      for(const r of rows){
-       const p=r[k],v=value(p);if(v==null||!exact(p))continue;
-       const dot=svg('circle',{cx:x(r.speed_kmh),cy:y(v),r:k==='a'?3.8:2.7});
-       dot.append(svg('title',{},p.label+' · '+r.speed_kmh+' km/h · '+fmt(v,key)+' '+unit));layer.append(dot)
+       const p=r[k],v=value(p);if(!Number.isFinite(v)||!exact(p))continue;
+       const dot=svg('circle',{cx:x(r.speed_kmh),cy:y(v),r:k==='a'?4.2:2.9});
+       dot.append(svg('title',{},p.label+' · '+r.speed_kmh+' km/h · '+fmt(v,key)+' '+unit));layer.append(dot);
+       anchors.add(r.speed_kmh)
      }
+     const probe=svg('circle',{r:3.2,fill:'var(--paper)','stroke-width':1.8});
+     layer.append(probe);probes.push(probe)
    }
-   const mark=svg('line',{y1:4,y2:86,class:'pfMark'});g.append(mark);board.append(g);
-   const move=e=>{const r=g.getBoundingClientRect(),v=((e.clientX-r.left)/r.width*308-49)/242*last;select(v)};
+   board.append(g);
+   const move=e=>{
+      const matrix=g.getScreenCTM();if(!matrix)return;
+      const px=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse()).x;
+      let speed=(px-60)/261*last,dist=4;
+      for(const v of anchors)if(Math.abs(px-x(v))<dist){dist=Math.abs(px-x(v));speed=v}
+      select(speed)
+   };
    g.onpointerdown=e=>{g.setPointerCapture(e.pointerId);move(e)};
-   g.onpointermove=e=>{if(e.buttons===1)move(e)};
+   g.onpointermove=e=>{if(g.hasPointerCapture(e.pointerId)&&e.buttons===1)move(e)};
    return r=>{
      mark.setAttribute('x1',x(r.speed_kmh));mark.setAttribute('x2',x(r.speed_kmh));
-     read.textContent=fmt(value(r.b),key)
+     for(const [i,p] of [r.a,r.b].entries()){
+       const v=value(p),probe=probes[i];
+       probe.style.display=Number.isFinite(v)&&!exact(p)?'':'none';
+       if(Number.isFinite(v)){probe.setAttribute('cx',x(r.speed_kmh));probe.setAttribute('cy',y(v))}
+       const text=(i?'B ':'A ')+fmt(v,key);
+       (i?readB:readA).textContent=text
+     }
    }
  }
  async function mount(opts={}){
@@ -122,12 +151,13 @@ const performanceUI=(()=>{
    const detail=node('div',null,'pfTable');
    const ride=rideUI.create(meta,opts.ride,()=>{updateControls();load()});
    const sidebar=add(node('div',null,'pfScrub'),vbox,node('b','km/h'),speed,open);
-   head.append(action('‹ 车速批次',()=>speedUI.init()),node('b',meta.name+' · 性能工作台'),save);
+   head.append(action('‹ 车速批次',()=>speedUI.init()),save);
    tools.append(node('b','A'),refMenu,against,node('b','B'),planMenu,phase,jump);
    const options=add(node('div',null,'pfBar'),modeMenu,fusion,ride.btn);
    form.hidden=false;
    page.replaceChildren(head,sidebar,sampleInfo,history,charts,detail);
-   desk.speedView('performance',[options,tools,ride.box,form],add(node('div',null,'perfReport'),readout,summary,hint));
+   const points=node('div',null,'pfPointsDock');
+   desk.speedView('performance',[options,tools,ride.box,form],add(node('div',null,'perfReport'),readout,summary,hint),points);
    if(opts.ride)desk.collapseSide(false,false);
    let data=null,seq=0,painters=[],speedNow=state.speed_kmh||108,saved=null,proof=null,cfg=null;
    modeMenu.value=opts.proof&&meta.proofs.some(x=>x.id===opts.proof)?opts.proof:opts.device?'active':'road';
@@ -171,23 +201,76 @@ const performanceUI=(()=>{
          const fields=cols.map(([key])=>node('td',fmt(p.values[key],key)));
          body.append(add(node('tr'),add(node('td'),b),node('td',d.labels[i],i?'pfb':'pfa'),node('td',p.label+(p.warning?' · 警告':'')),...fields,node('td',tag)))
       }
-      if(seen.size)wrap.append(table);
+      if(seen.size)wrap.append(table);else wrap.append(node('p','当前方案暂无实算点。','minor'));
       return wrap
+   }
+   const groupBar=node('div',null,'pfGroups');groupBar.setAttribute('aria-label','选择性能指标');
+   head.classList.add('pfNavigation');save.before(groupBar);
+   let currentGroup='',enlarged='',metrics=[],shown=[];
+   function groupCharts(measures){
+     metrics=measures;
+     const options=[
+       ['载荷与阻力',cols.slice(0,4)],['平衡与效率',cols.slice(4)],['车身姿态',posture],['侧风',lateral],
+       ['风机',measures.filter(([key])=>['fluid_W','electric_W'].includes(key))]
+     ].filter(([,arr])=>arr.some(c=>measures.includes(c)));
+     if(options.length>1)options.push(['全部',measures]);
+     if(!options.some(([name])=>name===currentGroup))currentGroup=options[0][0];
+     if(data.conditions&&posture.some(c=>measures.includes(c))&&!cols.some(c=>measures.includes(c)))currentGroup='车身姿态';
+     groupBar.replaceChildren();enlarged='';
+     function change(name,key=''){
+       currentGroup=name;enlarged=key;
+       const picked=options.find(([title])=>title===name)[1];
+       shown=key?metrics.filter(c=>c[0]===key):picked;
+       for(const b of groupBar.children)b.setAttribute('aria-pressed',String(b.textContent===name&&!key));
+       for(const graph of charts.children){
+          graph.hidden=!shown.some(c=>c[0]===graph.dataset.metric);
+          graph.querySelector('button').setAttribute('aria-pressed',String(!!key&&!graph.hidden))
+       }
+       charts.classList.toggle('singlePlot',!!key);
+       root.scrollTop=0
+     }
+     for(const [name] of options)groupBar.append(action(name,()=>{change(name);readout.scrollLeft=0;locate(speedNow)}));
+     const focus=key=>{change(currentGroup,enlarged===key?'':key);readout.scrollLeft=0;locate(speedNow)};
+     painters=metrics.map(c=>drawChart(c,data,charts,locate,focus));
+     change(currentGroup)
+   }
+   function readings(r,pair){
+     const fields=[...shown,...metrics.filter(m=>!shown.includes(m))];
+     const header=add(node('tr'),node('th',r.speed_kmh+' km/h'));
+     const refRow=add(node('tr'),node('th','A  参照'));
+     const current=add(node('tr'),node('th','B  当前'));
+     const diff=add(node('tr',null,'pfDelta'),node('th','Δ  B − A'));
+     const val=(p,k)=>p.values?.[k]??p.pose?.[k];
+     for(const [k,name,unit] of fields){
+       const short=({down_N:'整车',front_down_N:'前轴',rear_down_N:'后轴',drag_N:'风阻'})[k];
+       const title=node('th');title.title=name+' '+unit;
+       title.append(node('span',name,'fullMetric'));
+       if(short)title.append(node('span',short,'shortMetric'));
+       if(unit)title.append(' ',node('small',unit));
+       header.append(title);
+       const a=val(r.a,k),b=val(r.b,k),pose=posture.some(c=>c[0]===k);
+       const delta=pose&&Number.isFinite(a)&&Number.isFinite(b)?b-a:r.delta?.[k];
+       refRow.append(node('td',fmt(a,k)));current.append(node('td',fmt(b,k)));
+       const cell=node('td',fmt(delta,k,true));
+       if(delta)cell.dataset.sign=delta>0?'plus':'minus';
+       if(k==='balance_pct')cell.title='前轴占比的变化以百分点表示';
+       diff.append(cell)
+     }
+     const table=add(node('table'),add(node('thead'),header),add(node('tbody'),...(pair?[refRow,current,diff]:[current])));
+     table.setAttribute('aria-label','当前车速的性能明细');
+     const scroll=readout.scrollLeft;
+     readout.replaceChildren(table);readout.scrollLeft=scroll
    }
    function locate(wanted){
      if(!data)return;
      const r=data.rows.reduce((a,b)=>Math.abs(wanted-a.speed_kmh)<=Math.abs(wanted-b.speed_kmh)?a:b);
      speedNow=r.speed_kmh;vbox.value=speedNow;speed.value=Math.round(speedNow);
+     for(const tr of points.querySelectorAll('tbody tr'))tr.classList.toggle('pfSelected',+tr.cells[0].textContent===speedNow);
      for(const draw of painters)draw(r);
      ride.show(r,data);
      speed.setAttribute('aria-valuetext',speedNow+' km/h');
-     const field=(p,k)=>fmt(p.values?.[k],k);
      const pair=!!cfg.conditions||hasDevice(cfg)||proof||data.labels[0]!==data.labels[1]||JSON.stringify(data.parts[0])!==JSON.stringify(data.parts[1]);
-     readout.replaceChildren();readout.classList.toggle('withDrag',!data.conditions);
-     for(const [k,label,unit] of data.conditions&&r.b.values?[...cols,...lateral]:cols){
-       const delta=r.delta?.[k],note=pair?'A '+field(r.a,k)+'　Δ '+fmt(delta,k,true):'';
-       readout.append(add(node('div'),node('span',label+' '+unit),node('b',field(r.b,k)),node('small',note)))
-     }
+     readings(r,pair);
      const channel=p=>p.label+(p.anchors.length?' ('+p.anchors.join(' / ')+')':'');
      open.disabled=!exact(r.b)&&!exact(r.a);
      open.textContent=exact(r.a)&&!exact(r.b)?'查看 A 实算':'查看实算';
@@ -200,8 +283,8 @@ const performanceUI=(()=>{
      if(r.b.values?.front_down_N<0)info.push('前轴仍有升力');
      if(r.b.values?.rear_down_N<0)info.push('后轴仍有升力');
      if(r.b.values&&data.configs&&!data.configs[1].road_only)info.push('流体 '+fmt(r.b.values.fluid_W,'fluid_W')+' kW · 电功率 '+fmt(r.b.values.electric_W,'electric_W')+' kW');
-     if(r.delta&&pair)info.push('B − A · 前轴 '+fmt(r.delta.front_down_N,'front_down_N',true)+' N · 后轴 '+fmt(r.delta.rear_down_N,'rear_down_N',true)+' N · 风阻 '+fmt(r.delta.drag_N,'drag_N',true)+' N');
-     if(data.conditions&&!r.a.values&&!r.b.values){readout.replaceChildren();summary.textContent=''}
+     if(r.delta&&pair&&Number.isFinite(r.delta.balance_pct))info.push('占比变化单位为百分点');
+     if(data.conditions&&!r.a.values&&!r.b.values)summary.textContent='仅有姿态输入，暂无载荷结果。';
      if(!r.b.values)info.push(data.conditions?'当前为姿态预览。气动力留空，未使用零姿态结果代替。':'此车速无可用结果。请查看已知实算点或单独预检 CFD。');
      if(r.a.limit||r.b.limit)info.push(r.a.limit||r.b.limit);
      if(r.b.values&&r.b.q_Pa===0)info.push('静止动压为零，系数无定义。');
@@ -216,11 +299,11 @@ const performanceUI=(()=>{
    async function load(wanted=speedNow){
      const ticket=++seq;
      speedUI.resetView();
-     data=null;open.disabled=save.disabled=query.disabled=true;
-     ride.clear();detail.replaceChildren();
+     data=null;groupBar.replaceChildren();painters=[];open.disabled=save.disabled=query.disabled=true;
+     ride.clear();detail.replaceChildren();points.textContent='正在读取实算点…';
      try{cfg=config()}catch(e){
         for(const part of [readout,sampleInfo,hint,charts])part.replaceChildren();
-        summary.textContent=e.message;return
+        points.textContent=summary.textContent=e.message;return
      }
      const targets=Array.from({length:max()+1},(_,i)=>i);
      targets.push(Math.min(max(),wanted),...saved?.config.speeds_kmh||[]);
@@ -239,24 +322,23 @@ const performanceUI=(()=>{
        const known=[...new Set(d.available.flat())].sort((a,b)=>a-b);
        for(const v of known)sources.append(action(v,()=>seek(v)));
        if(!known.length)sources.append('暂无');
-       sampleInfo.append(sources,node('span',d.conditions?'虚线为输入姿态 · 载荷仅显示实算 · 正侧向力向右':'虚线为估算 · 横轴 km/h · 下压力向下为正'));
+       sampleInfo.append(sources,node('span',d.conditions?'虚线为输入姿态 · 载荷仅显示实算 · 正侧向力向右':'虚线为估算 · 横轴 km/h'));
        if(d.configs&&!d.configs[1].road_only){
           const p=d.configs[1];
           sampleInfo.append(node('span',p.length_mm+' × '+p.width_mm+' mm · 离地 '+p.gap_mm+' mm · '+p.fan_pa+' / '+p.jet_pa+' Pa · '+(proof?'独立验证 · 未收敛':'联合试验 · 禁止跨区间外推')));
        }
-       if(d.rows.some(r=>r.a.warning&&exact(r.a)||r.b.warning&&exact(r.b)))sampleInfo.append(node('span','存在收敛或网格警告','warn'));
+       if(d.rows.some(r=>r.a.warning&&exact(r.a)||r.b.warning&&exact(r.b)))sampleInfo.append(node('span','收敛或网格警告','warn'));
        const measures=d.conditions?[...posture]:[];
        if(!d.conditions||known.length){
           measures.push(...cols);
           if(d.conditions)measures.push(...lateral);
           if(d.configs&&!d.configs[1].road_only)measures.push(['fluid_W','风机流体功率','kW'],['electric_W','风机电功率','kW'])
        }
-       painters=measures.map(c=>drawChart(c,d,charts,locate));
-       locate(wanted);
-       const desc=node('p',d.conditions?'姿态与风况仅改变预览数据。压力场与常规风洞分开保存。未达行程平衡的载荷只可在试验结果中查看。':'估算只更新下方数值。上方保留当前算例，点「查看实算」切换对应压力场或风道记录。前轴占比的差值单位为百分点。','minor');
-       detail.replaceChildren(desc,pointsTable(d));
+       groupCharts(measures);
+       const desc=node('p',d.conditions?'姿态与风况仅改变预览数据。压力场与常规风洞分开保存。未达行程平衡的载荷只可在试验结果中查看。':'下压力向下为正。点击图名可放大，拖动曲线同步查看各车速的读数。仅实算点提供三维场。','minor');
+       detail.replaceChildren(desc);points.replaceChildren(pointsTable(d));locate(wanted);
        if(saved)watchBatch(saved.batch_id,ticket)
-     }catch(e){if(ticket===seq)summary.textContent=e.message}
+     }catch(e){if(ticket===seq)points.textContent=summary.textContent=e.message}
      finally{if(ticket===seq)query.disabled=!!(proof||saved)}
    }
    async function seek(v){

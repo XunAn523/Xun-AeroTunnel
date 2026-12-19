@@ -14,7 +14,7 @@ const workSession=(()=>{
    }
    const m=garageUI.state(v),s=region?.state;
    return {active,ref,...desk.snapshot(),vehicle:v.vehicle_id,revision:current?.revision_id||'',version:conversation?.version,
-      camera:windows().at(-1)?.tunnel.camera()||camera||{preset,spin},split,mode,layers:layers(),draft:structuredClone(draft),disabled:[...disabledParts],
+      camera:preset?{preset,spin}:windows().at(-1)?.tunnel.camera()||camera||{preset:'home',spin},split,mode,layers:layers(),draft:structuredClone(draft),disabled:[...disabledParts],
       selected:editingParts.get(v.vehicle_id),conditions,assemblyRef:plannedReference.get(v.vehicle_id)||'',
       partsState:{labels:m.labels,closed:[...m.closed||[]],folds:[...m.folds||[]],locked:[...m.locked]},
       rig:s?{a:region.a,b:region.b,az:s.az,el:s.el,scale:s.scale,key:s.key,metric:s.metric,local:s.local,controls:Object.fromEntries(all('#rgFilters select:not(#analysisField),#rgCamera').filter(x=>x.id).map(x=>[x.id,x.value]))}:null}
@@ -56,8 +56,9 @@ const workSession=(()=>{
     if(s.assemblyRef)plannedReference.set(v.vehicle_id,s.assemblyRef);else plannedReference.delete(v.vehicle_id);
     draft=structuredClone(s.draft);disabledParts=new Set(s.disabled);
     split=!!s.split&&active!==ref;mode=result&&s.mode==='cp'?'cp':'mesh';camera=s.camera;
-    setLayers(s.layers||{});if(split!==$('viewer').classList.contains('split'))draw();
+    if(split!==$('viewer').classList.contains('split'))draw();
     setMode(mode);if(s.camera)setCamera(s.camera);
+    setLayers(s.layers||{});
     return true
  }
  async function restore(s,ticket){

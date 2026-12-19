@@ -1164,3 +1164,304 @@ body.scene #viewport.live[data-count]::after{content:attr(data-count);position:a
 .unified #left #chat .agentReply p code{display:inline-block;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 .unified main.mobileChat #left.historyOpen #chatNav{background:var(--tools);border-radius:0}
 .unified main.mobileChat #left:not(.historyOpen) #chatNav #themeToggle{display:none}
+
+/* Surface readout lives inside each scene, so split and single views use the same scale. */
+:root[data-theme] body.scene #viewport:not(.live) .water{
+  top:13px;left:16px;right:16px;max-width:none;grid-template-columns:auto minmax(0,1fr) auto;
+  color:var(--scene-ink);opacity:1;text-shadow:none;gap:8px
+}
+:root[data-theme] body.scene #viewport:not(.live) .water:has(span[hidden]){column-gap:0}
+:root[data-theme] body.scene #viewport:not(.live) .water h1{
+  color:var(--scene-ink);font:600 14px/1.4 "Segoe UI","Microsoft YaHei UI",sans-serif;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;letter-spacing:0
+}
+:root[data-theme] body.scene #viewport:not(.live) #caption{
+  grid-column:3;font-size:12px;color:var(--scene-ink);opacity:.85;margin:0 0 0 8px;white-space:nowrap
+}
+:root[data-theme] body.scene #viewport:not(.live) #scale{
+  position:absolute;inset:auto 0 0;width:100%;display:flex;justify-content:center;align-items:center;gap:22px;
+  color:var(--scene-ink);background:linear-gradient(to top,var(--scene-bg) 55%,transparent);
+  padding:13px 12px 12px;font:12px/1.3 var(--font-ui,"Segoe UI",sans-serif);box-sizing:border-box
+}
+:root[data-theme] body.scene #viewport:not(.live) #scale.cpScale{padding-bottom:23px}
+body.scene #scale b{font-weight:550;color:inherit;white-space:nowrap}
+body.scene #scale small{display:inline-flex;align-items:center;gap:5px;font-size:11px}
+body.scene #scale small::before{content:"";background:#a5abb2;width:10px;height:10px}
+body.scene #scale .ramp{position:relative;width:clamp(158px,42vw,440px);height:8px;margin:0;box-shadow:inset 0 0 0 1px #78644c20}
+body.scene #scale .ramp span{
+  position:absolute;top:calc(100% + 4px);transform:translateX(-50%);white-space:nowrap;
+  font:11px/1.2 var(--mono,monospace);font-variant-numeric:tabular-nums
+}
+body.scene #scale .ramp span::before{content:"";position:absolute;bottom:calc(100% + 1px);left:50%;height:3px;width:1px;background:currentColor;opacity:.55}
+body.scene #scale .ramp span.zero{font-weight:700}
+body.scene #scale .ramp .zero::before{height:11px}
+body.scene #scale .ramp i{position:absolute;top:-6px;transform:translateX(-50%);width:2px;height:15px;background:var(--scene-ink);box-shadow:0 0 0 1px var(--scene-bg)}
+body.scene #scale .ramp i[hidden]{display:none}
+body.scene #tip{font-variant-numeric:tabular-nums;max-width:100%;z-index:2}
+@media(max-width:495px),(max-height:280px){
+ :root[data-theme] body.scene #viewport:not(.live) .water{inset:7px 9px auto;gap:4px}
+ :root[data-theme] body.scene #viewport:not(.live) .water h1{font-size:12px}
+ :root[data-theme] body.scene #viewport:not(.live) #caption{font-size:11px}
+ :root[data-theme] body.scene #viewport:not(.live) #scale{gap:15px;padding-inline:7px;padding-top:8px}
+ :root[data-theme] body.scene #viewport:not(.live) #scale.cpScale{padding-bottom:20px}
+ body.scene #scale .ramp{height:6px;max-width:56vw}
+ body.scene #scale .ramp span{font-size:10px}
+}
+@media(max-width:360px){
+ :root[data-theme] body.scene #viewport:not(.live) #caption{display:none}
+ body.scene #scale small{font-size:0;gap:0}
+ body.scene #scale .ramp{width:56vw}
+}
+@media(max-width:235px){
+ body.scene #scale .ramp span:not(.zero,:first-child,:nth-last-child(2)){display:none}
+ body.scene #scale .ramp{width:44vw}
+}
+/* The view strip switches to a native chooser when space is tight. */
+.unified .right #deskStage #scenePane{container:sceneTools / inline-size}
+.unified .right #deskStage #scenePane .tools{gap:3px;padding:0 10px;justify-content:flex-start}
+.unified #deskStage #scenePane .tools :is(button,#cameraPick,#canvasTone){font-size:var(--small-size);padding-inline:9px}
+.unified #deskStage #scenePane .tools #canvasTone{margin-right:6px;border-right:1px solid var(--edge);height:23px}
+.unified #deskStage #scenePane .tools :is(#zoomIn,#zoomOut){font:18px/1 var(--font-ui);width:32px;min-width:28px;padding:0}
+.unified #deskStage #scenePane .tools #zoomOut{margin-left:auto}
+.unified #deskStage #scenePane .tools .space{display:none}
+.unified .right #deskStage #scenePane .tools [aria-pressed=true]{color:var(--accentInk);background:var(--over)}
+@container sceneTools (min-width:580px){
+ .unified .right #deskStage #scenePane .tools button[data-view]{display:inline-flex}
+ .unified .right #deskStage #scenePane .tools #cameraPick{display:none}
+}
+@container sceneTools (max-width:579px){
+ .unified .right #deskStage #scenePane .tools button[data-view]{display:none}
+ .unified .right #deskStage #scenePane .tools #cameraPick{display:inline-flex}
+ .unified .right #deskStage #scenePane .tools{padding-inline:5px;gap:1px}
+ .unified #deskStage #scenePane .tools :is(button,#canvasTone,#cameraPick){font-size:12px;padding-inline:4px;margin-right:0}
+}
+@container sceneTools (max-width:380px){
+ .unified .right #deskStage #scenePane .tools #cameraPick{width:69px}
+ .unified .right #deskStage #scenePane .tools #canvasTone{width:80px}
+ .unified .right #deskStage #scenePane .tools :is(#zoomIn,#zoomOut){width:25px;min-width:22px}
+}
+
+/* Performance view: a compact matrix shares the same A / B / change rows as the load table. */
+.unified .right #speeds .pfPage{--pfA:#286a96;--pfB:var(--accentInk);--rule:var(--edge);--sub:var(--muted);--ink:var(--fg)}
+:root[data-theme=dark] .unified .right #speeds .pfPage{--pfA:#8cc7ed}
+.unified .right #speeds .pfPage :is(.pfBar,.pfScrub,.pfInfo,.pfGroups){gap:6px 12px;padding:6px 13px;min-height:34px;font-size:var(--small-size);line-height:1.45}
+.unified .right #speeds .pfBar>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.unified .right #speeds .pfInfo{font-size:12px}
+.unified .right #speeds .pfInfo>span:has(button){display:flex;gap:6px;align-items:center}
+.unified .right #speeds .pfGroups{display:flex;align-items:stretch;overflow-x:auto;scrollbar-width:thin;gap:6px;padding-block:0;border-bottom:1px solid var(--edge)}
+.unified .right #speeds .pfGroups:empty{display:none}
+.unified .right #speeds .pfGroups button{flex:none;padding:5px 10px;min-height:34px;border:0;background:transparent;color:var(--muted)}
+.unified .right #speeds .pfGroups button[aria-pressed=true]{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px var(--accentInk)}
+.unified .right #speeds .pfGroups button:hover{background:var(--over)}
+.unified .right #speeds .pfCharts{grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--edge)}
+.unified .right #speeds .pfPlot{padding:6px 10px 9px;border-top:0;border-bottom:1px solid var(--edge)}
+.unified .right #speeds .pfPlot .pfLine{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:0 0 6px}
+.unified .right #speeds .pfLine button{border:0;background:none;font:600 var(--control-size) var(--font-ui);height:26px;padding:0;white-space:nowrap;color:var(--fg)}
+.unified .right #speeds .pfLine button::after{content:" ⤢";color:var(--lightInk);font-size:13px}
+.unified .right #speeds .pfLine button[aria-pressed=true]::after{content:"  ‹ 返回同组";font-weight:400;color:var(--accentInk)}
+.unified .right #speeds .pfLine button:hover{color:var(--accentInk)}
+.unified .right #speeds .pfLine b{display:flex;gap:12px;font:600 var(--small-size)/1.35 var(--font-ui);font-variant-numeric:tabular-nums}
+.unified .right #speeds .pfPlot svg{font:11.5px var(--font-ui);font-variant-numeric:tabular-nums;max-height:clamp(128px,19dvh,340px)}
+.unified .right #speeds .pfCharts.singlePlot{grid-template-columns:1fr}
+.unified .right #speeds .pfCharts.singlePlot svg{max-height:44dvh;font-size:9px}
+.unified .right #speeds .pfGuide{stroke:var(--edge);stroke-dasharray:2 4;opacity:.85}
+.unified .right #speeds .pfMark{stroke:var(--muted);stroke-width:1.15}
+.unified .right #speeds .pfGrid{stroke:var(--edge);stroke-dasharray:3 3}
+.unified .right #speeds .pfZero{stroke:var(--lightInk);opacity:.8}
+.unified .right #speeds .pfTable{font-size:var(--small-size);padding:9px 12px;overflow:auto}
+.unified .right #speeds .pfTable p{line-height:1.6}
+.unified .right #speeds .pfTable :is(td,th){font-variant-numeric:tabular-nums;font-size:var(--small-size);white-space:nowrap}
+.unified .right #sheetSlot .perfReport{padding:0;line-height:1.45;color:var(--fg)}
+.unified .right #sheetSlot .pfRead{width:100%;overflow:auto;display:block;scrollbar-width:thin}
+.unified .right #sheetSlot .pfRead table{border-collapse:separate;border-spacing:0;table-layout:auto;min-width:100%;width:max-content;font-variant-numeric:tabular-nums}
+.unified .right #sheetSlot .pfRead :is(th,td){height:30px;padding:4px 12px;font:400 var(--control-size)/1.35 var(--font-ui);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;border:0;border-bottom:1px solid var(--edge);color:var(--fg);background:var(--paper)}
+.unified .right #sheetSlot .pfRead thead th{background:var(--tools);font-size:var(--small-size);color:var(--muted)}
+.unified .right #sheetSlot .pfRead tr>:first-child{position:sticky;left:0;text-align:left;border-right:1px solid var(--edge);padding-left:16px}
+.unified .right #sheetSlot .pfRead th small{font-size:11px}
+.unified .right #sheetSlot .pfRead .pfDelta>*{background:var(--canvas);font-weight:600}
+.unified .right #sheetSlot .pfRead .pfDelta td[data-sign=plus]{color:var(--accentInk)}
+.unified .right #sheetSlot .pfRead .pfDelta td[data-sign=minus]{color:var(--ui-link)}
+.unified .right #sheetSlot .perfReport :is(.pfSummary,.pfHint){padding:5px 14px;font-size:var(--small-size);color:var(--muted);border:0}
+.unified .right #sheetSlot .perfReport .pfHint{padding-top:0}
+.unified .right #sheetSlot .perfReport .pfHint button{border:none;background:transparent;color:var(--ui-link);padding:0 5px;font-size:inherit}
+@container performance (max-width:594px){
+ .unified .right #speeds .pfPage .pfCharts{grid-template-columns:minmax(0,1fr)}
+ .unified .right #speeds .pfPage .pfCharts.singlePlot svg{font-size:11.5px}
+ .unified .right #speeds .pfPage :is(.pfGroups,.pfInfo,.pfScrub,.pfBar){padding-inline:8px;gap:6px}
+}
+@container performance (min-width:1200px){
+ .unified .right #speeds .pfPage .pfCharts:has(.pfPlot:nth-child(5):not([hidden])):not(.singlePlot){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* Keep the plotting area for the data. Chart selection and export share one row. */
+.unified .right #speeds .pfPage .pfNavigation{gap:8px;flex-wrap:nowrap;padding:0 12px;min-height:37px}
+.unified .right #speeds .pfPage .pfNavigation>button{flex:none;background:transparent;border:0;color:var(--muted);padding-inline:3px}
+.unified .right #speeds .pfPage .pfNavigation .pfGroups{padding:0;gap:3px;min-width:0;flex:1;min-height:36px;border:0}
+.unified .right #speeds .pfPage .pfGroups button[aria-pressed=true]{border-bottom:2px solid var(--accentInk)!important;color:var(--fg)}
+.unified .right #speeds .pfPage .pfInfo{gap:4px 10px;line-height:1.35}
+.unified .right #speeds .pfInfo>b{max-width:100%;overflow-wrap:anywhere}
+.unified .right #sheetSlot .pfRead .shortMetric{display:none}
+.unified .right #sheetSlot .pfRead th .fullMetric{font-size:inherit}
+.unified .right #sheetSlot .pfRead tbody tr:hover>:is(th,td){background:var(--wash)}
+@container performance (max-width:519px){
+ .unified .right #speeds .pfPage .pfNavigation{padding:0 4px;gap:2px}
+ .unified .right #speeds .pfPage .pfNavigation button{font-size:12px;padding-inline:5px}
+}
+@media(max-height:820px){
+ .unified .right #speeds .pfPage .pfPlot{padding-block:3px 5px}
+ .unified .right #speeds .pfPage .pfLine{margin-bottom:1px}
+ .unified .right #speeds .pfPage .pfPlot svg{max-height:15dvh}
+ .unified .right #speeds .pfPage .singlePlot .pfPlot svg{max-height:36dvh}
+ .unified .right #speeds .pfPage :is(.pfInfo,.pfScrub){padding-block:4px;min-height:29px}
+ .unified .right #sheetSlot .pfRead :is(td,th){height:27px;padding-block:3px}
+}
+@container tunnel (max-width:1020px){
+ .unified .right #sheetSlot .pfRead :is(th,td){padding-inline:8px;font-size:12px}
+ .unified .right #sheetSlot .pfRead th:has(.shortMetric) .fullMetric{display:none}
+ .unified .right #sheetSlot .pfRead .shortMetric{display:inline;font-size:inherit}
+ .unified .right #sheetSlot .pfRead tr>:first-child{padding-inline:9px}
+}
+@container tunnel (max-width:590px){
+ .unified .right #sheetSlot .pfRead :is(td,th){padding-inline:6px}
+ .unified .right #sheetSlot .pfRead tr>:first-child{padding-inline:7px}
+ .unified .right #sheetSlot .perfReport :is(.pfSummary,.pfHint){font-size:12px;padding-inline:9px}
+}
+/* A/B tables share quiet headers, a fixed reference column and aligned decimal digits. */
+.unified .right #loads .numbers .compactLoads{display:none}
+.unified .right:not(.narrow) .results:has(#loads:not([hidden])){--data:clamp(180px,calc(175px + 4.5dvh),235px)}
+.unified .right:not(.narrow) .results:has(#loads:not([hidden],.comparing)){--data:clamp(142px,calc(121px + 4dvh),195px)}
+.unified .right:not(.narrow) .results:has(#sheetSlot:not([hidden]) .perfReport){--data:clamp(177px,calc(166px + 5dvh),243px)}
+.unified .right .results #loads .loadMeta{padding-block:5px;gap:8px}
+.unified .right .results #loads .numbers{display:block}
+.unified .right .results #loads .numbers table{border-collapse:separate;border-spacing:0}
+.unified .right .results #loads .numbers :is(th,td){font-variant-numeric:tabular-nums;letter-spacing:.08px;height:32px;padding-block:4px}
+.unified .right .results #loads .numbers thead th{font-weight:500;color:var(--muted);background:var(--tools)}
+.unified .right .results #loads .numbers th small{font:11px var(--font-ui);color:var(--lightInk)}
+.unified .right #loads #metricsA tr:hover td{background-color:var(--wash)}
+.unified .right .results #loads .numbers .loadDelta td{background-color:var(--canvas);font-weight:600}
+.unified .right .results #loads .numbers td[data-sign=plus]{color:var(--accentInk)}
+.unified .right .results #loads .numbers td[data-sign=minus]{color:var(--ui-link)}
+.unified .right .results #loads .numbers td.axleChange{position:relative}
+.unified .right .results #loads .numbers td.axleChange::after{
+ content:"";position:absolute;bottom:2px;left:50%;height:2px;width:var(--fraction);background:currentColor;opacity:.75
+}
+.unified .right .results #loads .numbers td.axleChange[data-sign=minus]::after{transform:translateX(-100%)}
+.unified .right .results #loads .numbers tr>:first-child{border-right:1px solid var(--edge);padding-left:16px}
+.unified .right .results #loads:not(.comparing) #metricsA tr td{font-size:var(--body-size);vertical-align:middle}
+.unified .right .results #rgBottom .rgTable :is(th,td){height:29px!important;padding-block:3px;font-variant-numeric:tabular-nums}
+.unified .right #rgBottom .rgTable th{position:sticky;top:0;background:var(--tools);color:var(--muted);z-index:2}
+.unified .right #rgBottom .rgTable th:first-child{z-index:4}
+.unified .right #rgBottom .rgTable tr>:first-child{border-right:1px solid var(--edge)}
+.unified .right #rgBottom .rgTable tr.isPicked td:first-child{box-shadow:inset 3px 0 var(--accentInk)}
+.unified .right #rgBottom .rgTable td i{opacity:.13}
+.unified .right #rgBottom .rgInsight{padding:10px 14px}
+.unified .right #rgBottom .rgInsight .statLine{justify-content:space-between;max-width:390px}
+.unified .right #rgBottom .rgInsight p{margin:4px 0}
+.unified .right #sheetSlot .engBody :is(td,th),.unified .right .kitReport :is(td,th){font-variant-numeric:tabular-nums}
+.unified .right #sheetSlot .engBody th,.unified .right .kitReport th{position:sticky;top:0;background:var(--tools);z-index:1}
+.unified .right #sheetSlot .engBody tbody tr:hover td,.unified .right .kitReport tbody tr:hover td{background:var(--wash)}
+
+@media(max-height:820px){
+ .unified .right .results #loads .numbers :is(th,td){height:29px;padding-block:3px}
+ .unified .right .results #loads .loadMeta{padding-block:4px}
+ .unified .right .results #rgBottom .rgTable :is(th,td){height:27px!important}
+ .unified .right:not(.narrow) .results:has(#loads:not([hidden]).comparing){--data:clamp(150px,26dvh,193px)}
+}
+@container tunnel (max-width:1020px){
+ .unified .right .results #loads .loadMeta{gap:5px}
+ .unified .right #loads .loadReference{flex:1 1 175px}
+ .unified .right .results #loads .loadMeta :is(button,label,#reference){font-size:12px;padding-inline:4px}
+ .unified .right .results #loads .loadMeta #hint{display:none}
+ .unified .right .results #loads.noResult .loadMeta #hint{display:inline}
+}
+@container tunnel (max-width:680px){
+ .unified .right .results:has(#loads:not([hidden],.noResult)){--data:clamp(148px,32dvh,272px)}
+ .unified .right .results #loads .numbers table:not(.compactLoads){display:none}
+ .unified .right .results #loads .numbers .compactLoads{display:table;min-width:100%;table-layout:auto}
+ .unified .right .results #loads .compactLoads thead{display:table-header-group;position:static;width:auto;height:auto;clip-path:none}
+ .unified .right .results #loads .compactLoads tbody{display:table-row-group}
+ .unified .right .results #loads .compactLoads tr{display:table-row}
+ .unified .right .results #loads .numbers .compactLoads :is(th,td){
+   display:table-cell;white-space:nowrap;text-align:right;height:24px;padding:3px 8px;
+   font:400 12px/1.35 var(--font-ui);font-variant-numeric:tabular-nums;vertical-align:middle;
+   border-right:0;border-bottom:1px solid var(--edge)
+ }
+ .unified .right .results #loads .numbers .compactLoads tr>th:first-child{padding-left:10px;text-align:left;width:auto;border-right:1px solid var(--edge)}
+ .unified .right .results #loads .compactLoads tbody th{color:var(--muted);background:var(--paper)}
+ .unified .right .results #loads .compactLoads tbody td::before{content:none}
+ .unified .right .results #loads .compactLoads tbody td[data-sign]{background:var(--canvas);font-weight:550}
+ .unified .right .results #loads .compactLoads tbody .axleChange::after{height:1px;bottom:1px}
+ .unified .right .results #loads .loadMeta{gap:2px 7px;padding:3px 7px}
+ .unified .right .results #loads .loadMeta :is(button,select){padding-block:2px;min-height:24px}
+ .unified .right .results #loads .loadReference{flex:1 1 178px}
+ .unified .right .results #loads .loadReference #reference{max-width:100%}
+}
+@container tunnel (max-width:480px){
+ .unified .right .results #loads .loadReference{flex-basis:100%}
+ .unified .right .results #loads .loadMeta{justify-content:space-between;gap:2px}
+ .unified .right .results #loads .loadMeta button{padding-inline:2px;font-size:11px}
+ .unified .right .results #loads .numbers .compactLoads :is(th,td){padding-inline:5px}
+}
+
+/* Keep streamlines out of the title text and preserve a divider between linked scenes. */
+body.scene #viewport:not(.live) #stage::after{
+ content:"";position:absolute;inset:0 0 auto;height:clamp(28px,13vh,57px);pointer-events:none;
+ background:linear-gradient(var(--scene-bg),color-mix(in srgb,var(--scene-bg) 88%,transparent) 53%,transparent)
+}
+.unified #viewer.split iframe+iframe{box-shadow:-1px 0 var(--inputEdge)}
+@media(max-width:640px){
+ .unified #viewer.split iframe+iframe{box-shadow:0 -1px var(--inputEdge)}
+}
+@container sceneTools (max-width:435px){
+ .unified .right:not([data-work=parts]) #deskStage #scenePane .modes{gap:2px;padding-inline:5px}
+ .unified .right:not([data-work=parts]) #deskStage #scenePane .modes button{padding-inline:5px}
+}
+@container tunnel (max-width:370px){
+ .unified .right.narrow #dataTabs{padding-inline:4px;gap:2px}
+ .unified .right.narrow #dataMenu{gap:2px}
+ .unified .right.narrow #dataMenu button{padding-inline:3px;font-size:11px}
+ .unified .right.narrow .results #loads .loadMeta button{font-size:11px;padding-inline:0}
+ .unified .right.narrow .results #loads .loadMeta{padding-inline:5px}
+}
+@media(max-height:245px){
+ :root[data-theme] body.scene #viewport:not(.live) .water{top:3px}
+ :root[data-theme] body.scene #viewport:not(.live) #scale.cpScale{padding-block:4px 16px}
+ body.scene #scale .ramp{height:5px}
+ body.scene #scale .ramp span{top:calc(100% + 2px)}
+}
+
+/* CFD anchor rows use the full data dock, preserving the plot above. */
+.unified .right .results #pointSlot{flex:1;min-width:0;min-height:0;overflow:auto}
+.unified .right #pointSlot :is(.pfPointsDock,.pfPoints){height:100%;max-height:none;overflow:auto;margin:0;scrollbar-width:thin}
+.unified .right #pointSlot table{border-collapse:separate;border-spacing:0;min-width:100%;width:max-content;table-layout:auto}
+.unified .right #pointSlot :is(th,td){padding:5px 11px;font:var(--small-size)/1.5 var(--font-ui);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;background:var(--paper)}
+.unified .right #pointSlot tr>:is(:nth-child(2),:nth-child(3),:last-child){text-align:left}
+.unified .right #pointSlot thead th{background:var(--tools);position:sticky;top:0;z-index:1}
+.unified .right #pointSlot tr>:first-child{position:sticky;left:0;border-inline-end:1px solid var(--edge)}
+.unified .right #pointSlot thead th:first-child{z-index:2}
+.unified .right #pointSlot :is(.pfSelected,tr:hover) td{background:var(--wash)}
+.unified .right #pointSlot button{padding:0;border:0;background:none;font:inherit;color:var(--ui-link);text-decoration:underline;text-underline-offset:3px}
+.unified .right #pointSlot .minor{padding:8px 14px}
+.unified .right #pointSlot .pfb{color:var(--accentInk)}
+.unified .right #pointSlot .pfa{color:var(--ui-link)}
+.unified .right #under{grid-template-columns:minmax(0,1.65fr) minmax(225px,1fr);gap:6px 18px;align-content:start}
+.unified .right #stations{overflow:auto;scrollbar-width:thin;min-width:0}
+.unified .right #stations button{flex:1 0 46px;height:100px;padding:5px 2px;justify-content:flex-end;font:var(--small-size) var(--font-ui);font-variant-numeric:tabular-nums;color:var(--muted);gap:5px}
+.unified .right #stations b{font-weight:550}
+.unified .right #stations button span{max-width:61px;background:var(--inputEdge)}
+.unified .right #stations button.active{color:var(--accentInk);background:var(--over)}
+.unified .right #stations button.active span{background:var(--accentInk)}
+.unified .right #under .pair{font-variant-numeric:tabular-nums;min-height:24px;padding:4px 0;font-size:var(--small-size)}
+.unified .right #under #sectionHelp{border-top:1px solid var(--edge);padding-top:6px;color:var(--muted);font-size:var(--small-size)}
+@container tunnel (max-width:620px){
+ .unified .right #under{grid-template-columns:minmax(0,1fr)}
+ .unified .right #stations+div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 15px}
+ .unified .right #under .pair{font-size:11px}
+}
+
+.unified .right #speeds .pfPage{display:flex;flex-direction:column}
+.unified .right #speeds .pfPage>*{flex-shrink:0}
+.unified .right #speeds .pfPage .pfCharts{flex-grow:1}
+.unified .right #speeds .pfPage .pfPlot{display:flex;flex-direction:column;justify-content:space-evenly}
+.unified .right #speeds .pfPage .pfPlot[hidden]{display:none}
+.unified .right .results:has(#pointSlot:not([hidden])){--data:clamp(177px,calc(166px + 5dvh),243px)}

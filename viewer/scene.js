@@ -23,7 +23,7 @@
   if(!window.tunnel)throw Error('无法初始化三维画面');
   const btn=(key,k)=>root.querySelector('[data-'+key+'="'+k+'"]');
   id('caption').style.display=preview?'none':'block';
-  const name=cmd.get('label')||'Cayman S';
+  const name=(cmd.get('label')||data.meta.vehicle_name||'当前车型').replace(/ · [0-9.]+ km\/h$/,'');
   const badge=document.querySelector('.water span'),tag=name.match(/^([AB]) · /);
   document.querySelector('h1').textContent=tag?name.slice(tag[0].length):name;
   badge.hidden=!tag;

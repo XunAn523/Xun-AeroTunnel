@@ -93,6 +93,7 @@ const regionUI=(()=>{
     const metric=menu('rgMetric','阻力分量',metrics),plane=menu('rgPlane','尾流位置',stations);
     const arrows=action('方向箭头',()=>{vectors=!vectors;update()}),diff=action('速度差 B − A',()=>{difference=!difference;update()});
     const views=menu('rgCamera','三维视角',[['home','斜视'],['back','正后'],['side','侧面'],['base','底盘'],['top','顶面'],['front','正前']]);
+    const free=new Option('自由','');free.disabled=true;views.append(free);
     const reset=action('↺',()=>{views.value='home';views.onchange();focus('')});
     reset.id='rgReset';reset.title=reset.ariaLabel='复位视角';
     const summary=node('div',null,'rgSummary'),legend=node('div',null,'rgLegend'),lower=node('div',null,'rgLower');
@@ -118,7 +119,8 @@ const regionUI=(()=>{
        canvas.onpointerdown=e=>{down=[e.clientX,e.clientY,state.az,state.el];canvas.setPointerCapture(e.pointerId)};
        canvas.onpointermove=e=>{
           if(!down)return;
-          state.az=down[2]-(e.clientX-down[0])*.009;
+          if(Math.hypot(e.clientX-down[0],e.clientY-down[1])<3)return;
+          views.value='';state.az=down[2]-(e.clientX-down[0])*.009;
           state.el=Math.max(-1.57,Math.min(1.57,down[3]+(e.clientY-down[1])*.009));
           workSession.schedule();paint(true)
        };
@@ -163,11 +165,15 @@ const regionUI=(()=>{
             for(const [i,s] of slots.entries()){
               prev=regionView.wake(s.cut,s.data,+plane.value,vectors,difference&&i?prev:null)
             }
-          }else for(const s of slots)s.renderer.draw(state,fast)
+          }else{
+            const points=slots.filter(s=>s.canvas.clientWidth).map(s=>s.data.pos);
+            for(const s of slots)if(s.canvas.clientWidth)s.renderer.draw(state,fast,points)
+          }
        })
     }
-    const observer=new ResizeObserver(()=>{if(!deck.hidden)paint();else if(state.mode==='efficiency'&&!dead)loads.resize()});observer.observe(deck);observer.observe(chart);
+    const observer=new ResizeObserver(()=>{if(!deck.hidden)paint();else if(state.mode==='efficiency'&&!dead)loads.resize()});observer.observe(deck);observer.observe(chart);for(const slot of slots)observer.observe(slot.canvas);
     views.onchange=()=>{
+       if(!views.value)return;
        [state.az,state.el]=({home:[.6,.32],side:[0,0],base:[0,-1.57],top:[0,1.57],front:[-Math.PI/2,0],back:[Math.PI/2,0]})[views.value];
        state.scale=1;paint()
     };
