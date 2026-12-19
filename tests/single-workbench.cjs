@@ -53,6 +53,22 @@ const backend=await p.locator('canvas.rgCar').last().getAttribute('data-backend'
 console.log('renderer',backend);
 assert.equal(backend,webgl?'gpu':'cpu');
 const original=await p.locator('#rgBottom').innerText();
+const nearWidth=async (selector,width)=>{
+  const rect=await p.locator(selector).boundingBox();
+  assert.ok(rect&&Math.abs(rect.width-width)<=2,selector+' should be about '+width+' px, got '+rect?.width)
+};
+for(const [sel,w] of Object.entries({'#left':480,'#chatNav':48,'#deskStage':743,'#workRail':67,'#inspector':310}))await nearWidth(sel,w);
+const cols=p.locator('#rgBottom .rgTable th:visible');
+assert.equal(await cols.count(),6);
+assert.ok((await p.innerText('#regionalNote')).includes(await p.locator('#rgBottom .rgTable tbody tr:first-child td:visible').nth(1).innerText()));
+const totals=await p.locator('#rgBottom .rgInsight .statLine strong').allTextContents();
+assert.equal(totals.length,2);
+assert.equal(await p.locator('.reportMessage .answerMetrics:visible').count(),1);
+await click('.reportMessage details summary');await visible('.reportMessage .meanDetail .answerMetrics');
+await click('.reportMessage details summary');
+for(const total of totals)assert.ok((await p.innerText('#regionalNote .answerMetrics')).includes(total),'compare the same step on both sides');
+await click('#tableColumns');assert.equal(await cols.count(),9);
+await click('#tableColumns');assert.equal(await cols.count(),6);
 await click('#regionalNote button');
 await visible('#rgBottom .isPicked');
 await view('效率图');await visible('#regDialog .efChart');
@@ -73,7 +89,14 @@ await click('#themeToggle');
 for(const [width,height] of [[320,640],[390,844],[568,320],[768,1024],[1024,600],[1366,768],[1440,900],[1920,1080],[2560,1440],[3440,1440],[3840,2160],[1600,960]]){
  await p.setViewportSize({width,height});await wait(180);await checks(width+'x'+height);
  if(width===390){
-   await nav('parts');await visible('#parts');await click('#toggleChat');await visible('#sentence');await click('#historyToggle');await visible('#historyRows .chatRow');
+   assert.ok(await p.locator('#rgBottom .rgTable').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'fit the six main columns');
+   assert.ok(await p.locator('#regDialog .rgLegend:visible').first().evaluate(e=>{
+      const items=[...e.querySelectorAll('span')].map(n=>n.getBoundingClientRect().top);
+      return items.length===2&&Math.abs(items[0]-items[1])<2
+   }),'mobile color scale should stay on one line');
+   await nav('parts');await visible('#parts');
+   assert.ok(await p.locator('#scenePane .modes').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'fit the assembly toolbar');
+   await click('#toggleChat');await visible('#sentence');await visible('#assemblyNote');await click('#historyToggle');await visible('#historyRows .chatRow');
    await click('#historyToggle');await click('#mobileBack');await nav('analysis');await visible('#rgBottom td')
  }
 }
@@ -124,6 +147,18 @@ console.log('chat restore, rename, undo, rapid switch, refresh and missing versi
 }
 if(!process.argv.includes('--layout')){
 await go('parts');await visible('#fit-rear_wing-span_mm');
+if(await p.getAttribute('#historyToggle','aria-expanded')!=='true')await click('#historyToggle');
+await visible('#historyRows .chatRow');await wait(300);
+const chatWidth=(await p.locator('#chat').boundingBox()).width;
+assert.ok(Math.abs(chatWidth-299)<=2,'chat width '+chatWidth);
+const partPanel=await p.locator('#parts').boundingBox(),saveButton=await p.locator('#kitLibrary').boundingBox();
+assert.ok(saveButton.y+saveButton.height<=partPanel.y+partPanel.height,'save action should be visible without scrolling');
+const dy=await p.locator('#fit-rear_wing-span_mm').evaluate(field=>{
+  const cy=e=>{const b=e.getBoundingClientRect();return b.y+b.height/2};
+  return cy(field)-cy(field.closest('.fieldTop').parentElement.querySelector('input[type=range]'))
+});
+assert.ok(Math.abs(dy)<2,'align slider and numeric input: '+dy);
+await click('#historyToggle');
 await click('#deskRun');await visible('#inspector #modal');assert.match(await p.innerText('#modalTitle'),/预检/);
 await p.locator('#contents button:text-is("确认计算")').waitFor({timeout:45000});assert.match(await p.innerText('#contents'),/复用/);await click('#exit');await visible('#dataMenu [data-data=kit]');
 await nav('vehicle');await click('#importCar');await visible('#deskStage #modal');await click('#exit');

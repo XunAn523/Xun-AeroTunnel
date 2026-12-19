@@ -168,7 +168,7 @@ function initSplit(){
    handle.setAttribute('aria-valuemax',Math.round(100*max/width));
    handle.setAttribute('aria-valuenow',Math.round(100*px/width));
    root.style.setProperty('--left',px+'px');
-   root.style.setProperty('--history-width',Math.min(280,Math.round(px*.394))+'px');
+   root.style.setProperty('--history-width',Math.min(280,Math.max(160,Math.round(px*.375)))+'px');
    if(save){fraction=px/width;localStorage.setItem(key,String(fraction))}
    const shown=mobile.matches?main.classList.contains('mobileChat'):!main.classList.contains('closed');
    // If the left column cannot fit both panes, keep the scene mounted at its original size behind them.
@@ -212,7 +212,7 @@ function initSplit(){
  window.addEventListener('resize',()=>layout());
  function adapt(){
    main.classList.remove('closed');
-   main.classList.toggle('mobileChat',mobile.matches&&historyOpen);
+   main.classList.toggle('mobileChat',mobile.matches&&!!document.activeElement?.closest('#left :is(input,textarea,[contenteditable=true])'));
    layout()
  }
  mobile.addEventListener('change',adapt);

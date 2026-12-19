@@ -46,17 +46,31 @@ const regionUI=(()=>{
    let list;
    try{list=(await tool('engineering_cases')).items}catch(e){status.textContent=e.message;return}
    if(seq)return;
-   for(const r of list)option(b,r.run_id,r.name+' · '+r.speed_kmh+' km/h · '+r.run_id.slice(-4));
+   const byVehicle=new Map();
+   function caseOption(el,r,withSpeed){
+      const same=list.some(x=>x!==r&&x.vehicle_id===r.vehicle_id&&x.scheme===r.scheme&&x.speed_kmh===r.speed_kmh);
+      option(el,r.run_id,r.scheme+(withSpeed?' · '+r.speed_kmh+' km/h':'')+(same?' / '+r.run_id.slice(-4):''));
+      el.lastElementChild.title=r.name+' · '+r.speed_kmh+' km/h · '+r.run_id;
+   }
+   for(const r of list){
+      if(!byVehicle.has(r.vehicle_id)){
+         const group=node('optgroup');
+         group.label=fleet.find(v=>v.vehicle_id===r.vehicle_id)?.name||r.vehicle_id;
+         b.append(group);byVehicle.set(r.vehicle_id,group)
+      }
+      caseOption(byVehicle.get(r.vehicle_id),r,true)
+   }
    b.value=tag;
    if(!b.value){status.textContent='找不到已发布的完整末场。';return}
    function sync(reference){
      const row=list.find(x=>x.run_id===b.value);
      a.replaceChildren();option(a,'','单方案');
      const matches=list.filter(x=>x.vehicle_id===row.vehicle_id&&x.speed_kmh===row.speed_kmh&&x.backend===row.backend&&x.run_id!==row.run_id);
-     for(const x of matches)option(a,x.run_id,x.scheme+' · '+x.run_id.slice(-4));
+     for(const x of matches)caseOption(a,x,false);
      a.value=reference==='__single'?'':matches.find(x=>x.run_id===reference)?.run_id||matches.find(x=>x.run_id===row.baseline_id)?.run_id||'';
    }
    async function load(){
+      for(const el of [a,b])el.title=el.selectedOptions[0]?.title||el.ariaLabel;
       clear();clear=()=>{};const n=++seq;panel.replaceChildren();download.disabled=true;status.hidden=false;
       status.textContent='核验归档并读取末步壁面力与尾流… 首次打开需要离线后处理，不会启动求解。';
       try{
@@ -162,8 +176,9 @@ const regionUI=(()=>{
        const row=grid.querySelector('.isPicked');
        if(row)grid.scrollTop=Math.max(0,row.getBoundingClientRect().top-grid.getBoundingClientRect().top+grid.scrollTop-grid.clientHeight*.45)
     }
-    const loads=regionEfficiency.setup({d,pair,state,actions,chart,slots,summary,legend,grid,insight,menu,focus,paint,update});
+    const loads=regionEfficiency.setup({d,pair,deck,state,actions,chart,slots,summary,legend,grid,insight,menu,focus,paint,update});
     function update(){
+      summary.classList.remove('forceSummary');deck.classList.remove('loadView');
       const mode=state.mode,wake=mode==='wake',separation=mode==='separation',density=mode==='density';
       metric.hidden=separation||wake;views.hidden=reset.hidden=wake;
       plane.hidden=arrows.hidden=!wake;diff.hidden=!wake||!pair;

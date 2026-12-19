@@ -1,6 +1,6 @@
 # XunAeroTunnel · 多车型数值风洞
 
-[单工作台 P0–P3 使用与验收](docs/v2/single-workbench-implementation.md)　[进入空力分析](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=loads3d)　[进入多件装配](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=parts)
+[单工作台 P0–P3 使用与验收](docs/v2/single-workbench-implementation.md)　[设计图与实测对照](docs/v2/workbench-visual-review.md)　[进入空力分析](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=loads3d)　[进入多件装配](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=parts)
 
 [分区下压力、效率与轴荷平衡](docs/v2/region-efficiency.md)　[GR86 空力效率](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=efficiency)　[Cayman S 轴荷](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=balance)　[15 个算例与 24 组对比](docs/v2/efficiency-evidence.csv)
 

@@ -124,11 +124,13 @@ function fillChoices(){
    for(let [i,r] of runs.entries()){
       if(modern&&r.vehicle_id!==vehicleOf(active)?.vehicle_id&&!(id==='reference'&&r.run_id===ref))continue;
       const name=isFleet(r.run_id)?(id==='choice'?r.name.replace(vehicleOf(r.run_id).name+' · ',''):r.name):((id==='reference'||isFleet(active))?(vehicleOf(r.run_id)?.name||'历史车型')+' · ':'')+r.name;
-      option(el,r.run_id,name+(i?' / '+r.run_id.slice(-4).replace(/^-/,''):''))
+      const duplicate=runs.some(x=>x!==r&&x.vehicle_id===r.vehicle_id&&x.name===r.name);
+      option(el,r.run_id,name+(duplicate?' / '+r.run_id.slice(-4):''));
+      el.lastElementChild.title=r.name+' · '+r.run_id
    }
    if(id==='choice'&&!isRun(active))option(el,active,isFleet(active)?title(active)+' · 几何预览':active.startsWith('asm-')?'装配预览':'求解网格');
    el.value=id==='choice'?active:ref;
-   el.title=el.selectedOptions[0]?.textContent||''
+   el.title=el.selectedOptions[0]?.title||el.selectedOptions[0]?.textContent||''
  }
  if(modern&&liveEdit)labelSourceCase();desk.pinArchive()
 }
@@ -462,11 +464,23 @@ function answerTitle(title,meta=''){
 }
 function copyAnswer(text){
  const b=control('copy','复制回复',async()=>{
-    await navigator.clipboard.writeText(text);
+    const region=b.closest('.reportMessage')?.querySelector('#regionalNote');
+    const summary=region?[...region.querySelectorAll('small,p,.answerMetrics')].map(el=>el.innerText).join('\n'):'';
+    await navigator.clipboard.writeText(summary?summary+'\n\n'+text:text);
     b.replaceChildren(glyph('check'));b.title='已复制';
     setTimeout(()=>{b.replaceChildren(glyph('copy'));b.title='复制回复'},1400)
  });
  b.classList.add('copyAnswer');return b
+}
+function loadMetrics(delta){
+    const stats=node('div',null,'answerMetrics');
+    const stat=(name,values)=>{
+       if(values.every(Number.isFinite))stats.append(add(node('div'),node('span',name),node('b',values.map(x=>signed(x)).join(' / ')+' N')))
+    };
+    stat('整车下压力变化',[delta.down_N]);
+    stat('前轴 / 后轴',[delta.front_down_N,delta.rear_down_N]);
+    stat('阻力变化',[delta.drag_N]);
+    return stats
 }
 function comparisonMessage(label){
  const message=node('div',null,'turn reportMessage');
@@ -478,11 +492,10 @@ function comparisonMessage(label){
  const view=add(node('div',null,'answerLinks'),action('分区贡献',()=>desk.analysis()),action('效率图',()=>desk.analysis('efficiency')),action('轴荷平衡',()=>desk.analysis('balance')));
  message.append(answerTitle(label));
  if(delta){
-    const stats=node('div',null,'answerMetrics');
-    for(const [k,name] of [['front_down_N','前轴下压力'],['rear_down_N','后轴下压力'],['down_N','整车下压力'],['drag_N','风阻']]){
-      if(Number.isFinite(delta[k]))stats.append(add(node('div'),node('span',name),node('b',signed(delta[k])+' N')))
-    }
-    message.append(node('small','当前方案 − 参照 · 末 100 步均值'),stats,add(node('details'),node('summary',comparison.diagnostic?.warning?'质量警告与详细结论':'详细结论与质量说明'),body))
+    const basis='当前方案 − 参照 · 末 100 步均值';
+    const more=add(node('details'),node('summary',comparison.diagnostic?.warning?'质量警告与详细结论':'详细结论与质量说明'));
+    more.append(add(node('div',null,'meanDetail'),node('small',basis),loadMetrics(delta)),body);
+    message.append(node('small',basis),loadMetrics(delta),more)
  }else message.append(body);
  message.append(view,copyAnswer(text));
  return message
@@ -503,7 +516,11 @@ function greeting(){
  const job=jobs.find(j=>!end(j)&&(j.assembly_id?j.assembly_id===active:j.vehicle_id===active));
  root.replaceChildren();
  if(job){root.append(answerTitle('计算进度'),jobMessage(job));return}
- if(comparison&&!blankChat){root.append(comparisonMessage('对比结论'));return}
+ if(comparison&&!blankChat){
+   root.append(comparisonMessage('对比结论'));
+   if(tab==='parts')desk.partNote(vehicleOf(active),Object.keys(draft).filter(k=>!disabledParts.has(k)),signature(draft,disabledParts)!==signature(visibleParts()));
+   return
+ }
  const welcome=node('div',null,'welcome');
  const ready=modern&&vehicleOf(active)?.baseline_id;
  welcome.append(glyph('wave'),node('h2','想先聊点什么？'),

@@ -20,7 +20,12 @@
     for(const button of document.querySelectorAll('[data-theme-toggle]')){
       button.title=dark?'切换浅色模式':'切换深色模式';
       button.setAttribute('aria-pressed',String(dark));
+      button.setAttribute('aria-label',button.title);
       button.innerHTML='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">'+icon[theme]+'</svg>';
+      if(button.id==='themeToggle'){
+        const label=document.createElement('span');
+        label.textContent=dark?'深色主题':'浅色主题';button.append(label)
+      }
     }
   }
   window.paintAppearance=apply;

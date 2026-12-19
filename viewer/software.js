@@ -54,11 +54,13 @@ export function software(){
     }
     redraw();
   }
-  function shade(a,b,d,part){
+  function shade(a,b,d,part,det){
     const ux=pos[b]-pos[a],uy=pos[b+1]-pos[a+1],uz=pos[b+2]-pos[a+2];
     const vx=pos[d]-pos[a],vy=pos[d+1]-pos[a+1],vz=pos[d+2]-pos[a+2];
     const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
-    const light=clampLight((-.33*x-.55*y+.77*z)/(Math.sqrt(x*x+y*y+z*z)||1));
+    // Match DoubleSide rendering for either winding convention. Screen Y points down.
+    const facing=det>0?-1:1;
+    const light=clampLight(facing*(-.33*x-.55*y+.77*z)/(Math.sqrt(x*x+y*y+z*z)||1));
     const k=part?.84+.16*light:.69+.31*light;
     const rgb=part?(live.selected&&partNames[part]!==live.selected?[22,158,156]:[255,126,35]):[203,216,227];
     return 0xff000000|(rgb[0]*k)|((rgb[1]*k)<<8)|((rgb[2]*k)<<16);
@@ -107,7 +109,7 @@ export function software(){
       const xmax=Math.min(W-1,Math.max(x,u,m)),ymax=Math.min(H-1,Math.max(y,v,n));
       const xmin=Math.max(0,Math.ceil(Math.min(x,u,m))),ymin=Math.max(0,Math.ceil(Math.min(y,v,n)));
       const owner=live&&t>=faces?partIds[(t-faces)/3]:0;
-      const tint=live?shade(a,b,d,owner):0;
+      const tint=live?shade(a,b,d,owner,det):0;
       const cut=live&&t<faces&&live.cut;
       const fa=cp[a/3],fb=cp[b/3],fc=cp[d/3];
       for(let j=ymin;j<=ymax;j++)for(let i=xmin;i<=xmax;i++){
@@ -183,9 +185,10 @@ export function software(){
       ctx.restore();
     }
     if(pitch>.035&&$('floor').checked&&!start){
+      const ink=live?'#7069560c':'#70695624';
       for(let i=-10;i<=10;i++){
-        crop([i*.5,-4,0],[i*.5,4,0],'#70695624',.85);
-        crop([-5,i*.5,0],[5,i*.5,0],'#70695624',.85);
+        crop([i*.5,-4,0],[i*.5,4,0],ink,.85);
+        crop([-5,i*.5,0],[5,i*.5,0],ink,.85);
       }
     }
     const show=live?[0,0]:counts(),anim=[];

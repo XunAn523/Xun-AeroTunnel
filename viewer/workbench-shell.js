@@ -44,7 +44,12 @@ const desk=(()=>{
    const head=add(own('sideHead'),own('sideTitle','b'),node('div',null,'space'),own('partTools'),box('sideClose','›',()=>collapseSide(true)));
    const handle=own('sideGrip');handle.tabIndex=0;handle.role='separator';handle.ariaLabel='调整参数区宽度';handle.setAttribute('aria-orientation','vertical');
    side.append(handle,head,own('inspectTools'),own('rgOptions'),$('parts'),$('lines'),$('computePanel'));
-   const dataTabs=own('dataTabs');dataTabs.append(own('dataMenu'),box('restoreStage','收起视图',toggleStage),$('toggleResults'));
+   const columns=btn('完整列',()=>{
+      const full=$('rgBottom').classList.toggle('withExtras');
+      columns.textContent=full?'精简列':'完整列';selected(columns,full)
+   },'tableColumns');
+   columns.title='显示或收起 A、B 绝对值及气动功率列';selected(columns,false);
+   const dataTabs=own('dataTabs');dataTabs.append(own('dataMenu'),columns,box('restoreStage','收起视图',toggleStage),$('toggleResults'));
    dock.prepend(grip,dataTabs);
    dock.append(own('rgBottom'),own('deskInfo'),own('logSlot'),own('sheetSlot'));
    const footer=q('.right>footer'),status=btn('准备就绪',()=>showLog(),'taskState');
@@ -66,7 +71,7 @@ const desk=(()=>{
    };
    const rg=$('regDialog');rg.close=()=>closeRegions(true);
    $('exit').textContent='返回';$('exit').title='返回工作台';
-   $('chatSurface').addEventListener('focusin',()=>{if(innerWidth<1160)q('main').dataset.focus='chat'});
+   $('left').addEventListener('focusin',()=>{q('main').dataset.focus='chat'});
    right.addEventListener('pointerdown',()=>{q('main').dataset.focus='work'},true);
    document.addEventListener('keydown',e=>{
      if(e.key!=='Escape'||e.isComposing)return;
@@ -84,7 +89,7 @@ const desk=(()=>{
  function fit(){
    if(!ready)return;
    const width=right.clientWidth;
-   const want=Number(localStorage.getItem('xa.panelWidth'))||Math.min(360,Math.max(282,width*.28));
+   const want=Number(localStorage.getItem('xa.panelWidth'))||Math.min(368,Math.max(270,Math.min(width*.286,232+width*.07)));
    const px=Math.min(Math.max(220,want),Math.max(220,width-416));
    right.style.setProperty('--prop',Math.round(px)+'px');
    $('sideGrip').setAttribute('aria-valuenow',Math.round(px));
@@ -176,6 +181,7 @@ const desk=(()=>{
  }
  function layout(t){
    if(!ready)return;
+   if(t!=='parts')$('assemblyNote')?.remove();
    $('modal').close();closeRegions(false);stash();$('sheetSlot').replaceChildren();
    right.classList.remove('expanded');
    const key=({vehiclePane:'vehicle',under:'vehicle',lines:'analysis',loads:'analysis',engineering:'fleetLab',history:'parts'})[t]||t;
@@ -330,9 +336,17 @@ const desk=(()=>{
     fieldButtons.hidden=true;
     const enabled=own('pickRegion','input');enabled.type='checkbox';enabled.checked=picking;enabled.onchange=()=>{picking=enabled.checked};
     const pickRow=add(node('label',null,'pickRow'),enabled,'点击车身定位分区');pickRow.hidden=!keys.includes(k)||k==='wake';
-    const display=fold('显示设置',true,add(node('label','指标'),sub),fieldButtons,actions,pickRow);
-    const more=fold('流场与图层',false,btn('压力 Cp / 网格',()=>selectTab('loads')),btn('气流与显示选项',()=>selectTab('lines')));
-    const scale=fold('色标范围',false,btn('查看色标',()=>{const e=q('#regDialog .rgLegend');if(e)$('rangeNote').textContent=e.textContent||'请切回三维显示色标'}),own('rangeNote','small'));
+    const type=add(node('label','指标','fieldType'),sub);
+    const display=fold('显示设置',controls.querySelector('details')?.open??true,type,fieldButtons,actions,pickRow);
+    display.classList.toggle('forceFields',k==='loads3d');
+    const more=fold('流场与图层',controls.children[1]?.open??false,btn('压力 Cp / 网格',()=>selectTab('loads')),btn('气流与显示选项',()=>selectTab('lines')));
+    const rangeText=own('rangeNote','small');
+    const scale=fold('色标范围',controls.children[2]?.open??false,rangeText);
+    const showScale=()=>{
+       const ramp=q('#regDialog .rgLegend .rgRamp');
+       rangeText.textContent=ramp?[ramp.previousElementSibling?.textContent,ramp.nextElementSibling?.textContent].join('　至　'):'请切换至带色标的三维视图。'
+    };
+    scale.ontoggle=showScale;queueMicrotask(showScale);
     controls.replaceChildren(display,more,scale);
     $('rgBottom').replaceChildren(lower);
     if(dataKey!=='rgBottom')showData('rgBottom',false);
@@ -373,8 +387,8 @@ const desk=(()=>{
          const tr=row(partZone(k,p),garageUI.label(vehicleOf(active),k),p.chord_mm??'—',p.geometric_angle_deg??p.angle_deg??'—',p.height_mm??'—',disabledParts.has(k)?'已停用':'已启用');
          tr.onclick=()=>revealPart(k);body.append(tr)
       }
-      const text=dirty()?'已修改 · 待计算':result?'与算例一致':'装配待检查';
-      dest.append(add(node('div',null,'kitReport'),Object.keys(draft).length?table:node('p','当前为原车，从右侧勾选零件开始装配。'),add(node('section'),node('b',text),node('p',Object.keys(draft).filter(k=>!disabledParts.has(k)).map(k=>garageUI.label(vehicleOf(active),k)).join(' + ')||'原车'),node('small','预览只更新几何。计算完成后可查看新方案的实际受力。'))));
+      const text=dirty()?'当前草稿 · 待计算':result?'当前方案':'装配待检查';
+      dest.append(add(node('div',null,'kitReport'),Object.keys(draft).length?table:node('p','当前为原车，从右侧勾选零件开始装配。'),add(node('section'),node('b',text),node('p',Object.keys(draft).filter(k=>!disabledParts.has(k)).map(k=>garageUI.label(vehicleOf(active),k)).join(' + ')||'原车'),node('small',dirty()?'当前仅预览几何，计算后更新载荷。':'修改参数会保留原方案，可另存为新方案。'))));
    }else if(dataKey==='checks'){
       dest.append(node('b','安装与间隙检查'),node('p','正式校验将生成装配几何，请先核对尺寸。'),btn('校验装配',()=>$('fitPreview')?.click()),btn('方案迁移与检查',()=>$('fitTransfer')?.click()))
    }else if(dataKey==='quality'){
@@ -531,19 +545,58 @@ const desk=(()=>{
    pinArchive();statusUpdate();if(dataKey==='kit'||dataKey==='info')infoPanel()
  }
  function snapshot(){return {tool:mode,view:regionMode,data:dataKey,job:jobId}}
+ // Only supply the assembly readout when the conversation has no messages.
+ function partNote(v,keys,changed,invalid){
+    if(tab!=='parts'||!v||conversation?.messages?.length||chatting||blankChat||!keys.length||q('#chat .jobMessage')){
+       $('assemblyNote')?.remove();return
+    }
+    const sorted=[...keys].sort((a,b)=>zoneNames.indexOf(partZone(a,draft[a]))-zoneNames.indexOf(partZone(b,draft[b])));
+    const id=JSON.stringify([v.vehicle_id,sorted]);
+    let note=$('assemblyNote');
+    if(!note||note.dataset.for!==id){
+       note?.remove();note=own('assemblyNote','section');note.dataset.for=id;
+       const actions=node('div',null,'answerLinks');
+       actions.append(btn('定位'+garageUI.label(v,sorted[0]),()=>revealPart(sorted[0])),btn('查看工况',()=>speedUI.fromDraft()));
+       note.append(node('small'),node('p'),node('div',null,'answerMetrics'),node('p'),actions);
+       $('chat').prepend(note)
+    }
+    const [source,description,stats,hint]=note.children;
+    source.textContent=changed?'正在编辑装配草稿':'已读取当前装配';
+    description.textContent='已启用 '+sorted.length+' 个零件。'+sorted.map(k=>partZone(k)+'安装'+garageUI.label(v,k)).join('，')+'。';
+    const lines=[];
+    for(const k of sorted){
+       const record=draft[k],fields=templates[k].fields;
+       const ordered=[...new Set(['geometric_angle_deg','angle_deg','height_mm','length_mm','width_mm',...Object.keys(fields)])];
+       const primary=ordered.filter(f=>typeof record[f]==='number'&&fields[f]&&f!=='position_x_mm');
+       for(const f of primary.slice(0,Math.min(record.angle_deg!=null?1:2,Math.max(1,4-sorted.length)))){
+          const meta=templates[k].parameters?.[f],unit=meta?.unit??(f.endsWith('_deg')?'°':f.endsWith('_mm')?'mm':'');
+          const label=garageUI.label(v,k)+(meta?.label||fieldNames[f]||f);
+          lines.push(add(node('div'),node('span',label),node('b',record[f]+(unit==='°'?unit:unit?' '+unit:''))));
+       }
+    }
+    stats.replaceChildren(...lines);stats.hidden=!lines.length;
+    hint.textContent=invalid?'请先修正超出范围的尺寸。':'拖动滑块即可预览。确认工况并计算后，可以查看前后轴载荷与风阻变化。'
+ }
  function regionNote(d,focus){
    const output=q('#chat .reportMessage');
    if(!output||!d.reference||d.candidate.run_id!==active||d.reference.run_id!==ref)return;
    const top=d.rows.filter(r=>Number.isFinite(r.delta?.down_N)).sort((x,y)=>Math.abs(y.delta.down_N)-Math.abs(x.delta.down_N))[0];
    if(!top)return;
    const data=d.delta_loads;
+   if(!data||comparison?.diagnostic?.reason)return;
    const note=own('regionalNote','section');
    const quality=[d.reference,d.candidate].some(x=>x.quality==='QUALITY_WARNING');
-   const lines=['第 '+d.candidate.end_step+' 步，'+top.name+'的下压力变化幅度最大，变化量为 '+signed(top.delta.down_N)+' N。'];
+   const line=add(node('p'),top.name+'的下压力变化最大，',node('b',signed(top.delta.down_N)+' N'),'。');
    if(data.down_N>1&&data.front_down_N>=0&&data.rear_down_N>=0){
-      lines.push('整车净增下压力中，'+fmt(100*data.rear_down_N/data.down_N)+'% 落在后轴。')
+      line.append('整车净增下压力中，',node('b',fmt(100*data.rear_down_N/data.down_N)+'%'),' 落在后轴。')
    }
-   note.append(node('p',lines.join('')),node('small',(quality?'质量警告 · ':'')+'末步积分，仅供趋势分析'),add(node('div',null,'answerLinks'),btn('定位'+top.name,()=>focus(top.key))));
+   note.append(node('small','已读取 2 个历史算例　·　'+d.candidate.speed_kmh+' km/h'),line,loadMetrics(data));
+   if(Number.isFinite(top.delta.front_down_N)&&Math.abs(top.delta.front_down_N)>=.01){
+      const verb=top.delta.front_down_N<0?'减载':'增载';
+      note.append(node('p',top.name+'使前轴'+verb+' '+fmt(Math.abs(top.delta.front_down_N))+' N。点击定位可查看该部位的阻力和轴荷变化。'))
+   }
+   note.append(node('small','第 '+d.candidate.end_step+' 步分区积分 · B − A'+(quality?'　质量警告，仅供趋势分析':'')),
+      btn('定位'+top.name,()=>focus(top.key)));
    $('regionalNote')?.remove();
    output.querySelector('.speaker')?.after(note)
  }
@@ -563,6 +616,6 @@ const desk=(()=>{
    const download=node('a','下载文件');download.href=url;download.download='';
    inline(title,download,frame)
  }
- return {mount,fit,missing,regionNote,bindCase,pinArchive,sheet,speedView,swapScene,fleetFilter,maximize,navigate,layout,inline,showCompute,hideCompute,confirmHere,projects,openLayers,beginRegions,closeRegions,placeRegions,regionControls,
+ return {mount,fit,missing,regionNote,partNote,bindCase,pinArchive,sheet,speedView,swapScene,fleetFilter,maximize,navigate,layout,inline,showCompute,hideCompute,confirmHere,projects,openLayers,beginRegions,closeRegions,placeRegions,regionControls,
     snapshot,showData,update,preflight,statusUpdate,showLog,done,report,analysis,collapseSide,ready:()=>ready}
 })();

@@ -119,7 +119,7 @@ function boot(){
   let body;
   function renderAssembly(model){
     const live=!!model;
-    assembly.visible=live;
+    assembly.visible=live;grid.material.opacity=live?.085:.255;
     pointer=null;$('tip').style.display='none';
     if(live){
       const {stock,pieces,cut}=model;

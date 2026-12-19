@@ -49,7 +49,7 @@
       if(queued)cancelAnimationFrame(queued);
       queued=0;
       if(!viewport.classList.contains('live'))return;
-      viewport.classList.remove('live','preparing');
+      viewport.classList.remove('live','preparing');delete viewport.dataset.count;
       heading.textContent=originalName;label.textContent='';
       window.tunnel.setAssembly(null);window.liveAssembly=null;
       if(preview)id('caption').textContent='几何预览 · 尚未求解';
@@ -72,7 +72,11 @@
         window.liveAssembly={...state,version:ticket,source};
         viewport.classList.remove('preparing');
         const message=state.warnings[0]||(state.parts.length>1&&window.tunnel.difference?'橙色为选中件 · 点击切换':state.parts.length?'橙色为改装件':'已移除所有改装件');
-        label.textContent=next.pristine?'历史装配 · '+message:'实时装配 · '+message+' · 未计算';
+        heading.textContent=next.pristine?'装配预览':'装配草稿 · 待计算';
+        heading.title=next.name;
+        viewport.dataset.count=state.parts.length+' 个零件　·　尺寸 mm';
+        label.textContent=message;
+        label.classList.toggle('warn',!!state.warnings.length);
         label.title=state.warnings.join(' / ');
       }catch(e){
         if(ticket!==version)return;
