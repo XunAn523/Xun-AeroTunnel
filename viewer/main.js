@@ -256,6 +256,7 @@ function boot(){
   }
   control.addEventListener('change',()=>{damping=true;invalidate()});
   function resize(){
+    if(!stage.clientWidth||!stage.clientHeight)return;
     const previous=cam.aspect;cam.aspect=stage.clientWidth/stage.clientHeight;cam.updateProjectionMatrix();
     if(previous!==cam.aspect){
       const ratio=Math.max(3.52,5.69/cam.aspect)/Math.max(3.52,5.69/previous);

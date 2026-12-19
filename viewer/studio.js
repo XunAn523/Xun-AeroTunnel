@@ -3,7 +3,14 @@ const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)]
 const node=(tag,t,cls)=>{const e=document.createElement(tag);if(t!=null)e.textContent=t;if(cls)e.className=cls;return e};
 function add(p,...els){p.append(...els);return p}
 function action(label,fn,cls=''){let e=node('button',label,cls);e.type='button';e.onclick=()=>Promise.resolve().then(fn).catch(showError);return e}
-function link(title,url){const a=node('a',title);a.href=url;a.target='_blank';a.rel='noopener';return a}
+function link(title,url){
+ const a=node('a',title.replace(' ↗',''));a.href=url;a.rel='noopener';
+ if(url.startsWith('/')){
+   if(/\.html?(?:\?|$)/i.test(url))a.onclick=e=>{e.preventDefault();desk.report(title,url)};
+   else a.download='';
+ }else{a.title='复制来源地址';a.onclick=async e=>{e.preventDefault();await navigator.clipboard.writeText(url);a.textContent='已复制地址'}}
+ return a
+}
 const BASE='cayman-qv8oi07i',viewId='view-'+crypto.randomUUID();
 let storageOK=true;
 let active=BASE,ref=BASE,cid='',conversation=null,current=null,mode='cp',split=false,preset='home',camera=null,spin=false;
@@ -22,7 +29,7 @@ async function post(url,body){
 const tool=(key,p={})=>post('/api/tool/'+key,p);
 const loadResult=async id=>info[id]||=await tool('result_get',{run_id:id});
 const jobLabel=j=>states[j.stage]+(j.stage==='solving'?' '+j.step+'/'+(j.total_steps||1000):'');
-function modal(title,...els){txt('modalTitle',title);$('contents').replaceChildren(...els);if(!$('modal').open)$('modal').showModal()}
+function modal(title,...els){desk.inline(title,...els)}
 $('exit').onclick=()=>$('modal').close();
 function showError(e){modal('操作未完成',node('p',e.message||String(e)))}
 const fmt=(v,n=2)=>v==null?'—':v.toFixed(n),signed=(v,n=2)=>v==null?'—':(v>0?'+':'')+fmt(v,n);
@@ -31,13 +38,8 @@ const q=(s)=>document.querySelector(s);
 const dock=q('.results'),grip=$('dockGrip');
 const heightKey=()=> 'xunaero.dockHeight.'+tab;
 function dockBounds(){
- const frame=q('.right'),stage=$('viewer');
- const chrome=['.top','.modes','.tools','.tabs','.right footer'].reduce((n,sel)=>n+q(sel).offsetHeight,0);
- const available=Math.max(0,frame.clientHeight-chrome);
- const vertical=stage.classList.contains('split')&&getComputedStyle(stage).flexDirection==='column';
- const minView=Math.round(Math.min(vertical?360:340,Math.max(104,available*(vertical?.55:.34))));
- const min=Math.round(Math.min(tab==='parts'?165:88,Math.max(72,available*.42)));
- return {min,max:Math.max(min,available-minView),available}
+ const frame=q('.right'),available=Math.max(80,frame.clientHeight-q('.top').offsetHeight-($('dataTabs')?.offsetHeight||40)-q('.right>footer').offsetHeight);
+ return {available,min:Math.min(94,available*.33),max:Math.max(88,available*.69)}
 }
 function rememberDock(h,key=heightKey()){
  localStorage.setItem(key,String(h));
@@ -57,7 +59,7 @@ function sizeDock(height){
  grip.setAttribute('aria-controls',tab);
  grip.setAttribute('aria-valuemin',dock.classList.contains('folded')?0:min);
  grip.setAttribute('aria-valuemax',max);
- const now=dock.classList.contains('folded')?0:$(tab).offsetHeight;
+ const now=dock.classList.contains('folded')?0:(dock.clientHeight-($('dataTabs')?.offsetHeight||40));
  grip.setAttribute('aria-valuenow',now);
  grip.setAttribute('aria-valuetext',now?now+' 像素':'已收起');
  return h
@@ -72,13 +74,13 @@ grip.onkeydown=e=>{
  if(e.key==='Enter'){resetDock();return}
  if(dock.classList.contains('folded'))setResultsOpen(true);
  const {min,max}=dockBounds();
- const height=e.key==='End'?max:e.key==='Home'?min:$(tab).offsetHeight+(e.key==='ArrowUp'?16:-16);
+ const height=e.key==='End'?max:e.key==='Home'?min:(dock.clientHeight-($('dataTabs')?.offsetHeight||40))+(e.key==='ArrowUp'?16:-16);
  rememberDock(sizeDock(height))
 };
 grip.onpointerdown=e=>{
  if(e.button!==0||!e.isPrimary)return;
  e.preventDefault();grip.setPointerCapture(e.pointerId);
- const y=e.clientY,initial=$(tab).offsetHeight,key=heightKey();
+ const y=e.clientY,initial=(dock.clientHeight-($('dataTabs')?.offsetHeight||40)),key=heightKey();
  let saved=0;
  grip.onpointermove=move=>{
    if(move.pointerId!==e.pointerId||key!==heightKey())return;
@@ -98,6 +100,8 @@ grip.onpointerdown=e=>{
 const dockObserver=new ResizeObserver(()=>{if(!grip.onpointermove)sizeDock()});
  for(const sel of ['.right','.right .top','.right .modes','.right .tools','.right .tabs','.right footer'])dockObserver.observe(q(sel));
 function setResultsOpen(open){
+ if(!open&&q('.right').classList.contains('stageOff'))$('restoreStage').click();
+ localStorage.setItem('xa.dock',open?'on':'off');
  const b=$('toggleResults');
  q('.results').classList.toggle('folded',!open);
  b.setAttribute('aria-expanded',String(open));
@@ -105,13 +109,13 @@ function setResultsOpen(open){
  b.setAttribute('aria-label',b.title);sizeDock()
 }
 $('toggleResults').onclick=()=>setResultsOpen(q('.results').classList.contains('folded'));
-function selectTab(t){setResultsOpen(true);const before=tab;tab=t;all('.tabs button[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===t);b.setAttribute('aria-pressed',String(b.dataset.tab===t))});all('.pane').forEach(b=>b.hidden=b.id!==t);
+function selectTab(t){const before=tab;tab=t;all('.tabs button[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===t);b.setAttribute('aria-pressed',String(b.dataset.tab===t))});all('.pane').forEach(b=>b.hidden=b.id!==t);
  if(modern&&t!=='parts'&&liveEdit)showLiveEdit(null);
  if(before==='engineering'&&t!==before)engineeringUI.close();
- speedUI.tabChanged(before,t);
+ desk.layout(t);speedUI.tabChanged(before,t);workSession.schedule();
  if(t==='engineering'&&before!==t){sizeDock();return engineeringUI.open().catch(showError)}
  if(t==='fleetLab'){sizeDock();return fleetUI.open().catch(showError)}
- if(t==='history')renderHistory().catch(showError);if(t==='jobs')renderJobs();if(t==='parts')renderParts();sizeDock()}
+ if(t==='jobs')renderJobs();if(t==='parts')renderParts();sizeDock()}
 function option(e,k,t){let o=node('option',t);o.value=k;e.append(o)}
 function fillChoices(){
  drawFleet();
@@ -126,7 +130,7 @@ function fillChoices(){
    el.value=id==='choice'?active:ref;
    el.title=el.selectedOptions[0]?.textContent||''
  }
- if(modern&&liveEdit)labelSourceCase()
+ if(modern&&liveEdit)labelSourceCase();desk.pinArchive()
 }
 function renderAxles(data,changes){
  const plot=$('axlePlot');
@@ -176,12 +180,12 @@ function renderLoads(){
  const cd=$('cdOpen');
  cd.hidden=!modern||!result||!Number.isFinite(data?.Cd);
  cd.onclick=()=>dragUI.open(active,delta?ref:'');
- $('rgOpen').hidden=cd.hidden;
- $('rgOpen').onclick=()=>regionUI.open(active,delta?ref:'');
+ $('rgOpen').hidden=false;
+ $('rgOpen').onclick=()=>desk.analysis();
  txt('loadPeek',result?'下压力 '+fmt(data.down_N)+' N　·　阻力 '+fmt(data.drag_N)+' N　·　Cd '+fmt(data.Cd,5):'待求解');
  q('#loads .qaWhy')?.remove();
  if(compare&&comparison.diagnostic)$('hint').after(reviewUI.why(comparison.diagnostic));
- renderAxles(result?delta||data:null,!!delta);
+ desk.update();renderAxles(result?delta||data:null,!!delta);
  $('dual').disabled=active===ref||!hasReference;
 }
 function updateReadout(i=3){
@@ -278,7 +282,7 @@ window.frameReady=(w,id)=>{
     if(queued)return;
     queued=requestAnimationFrame(()=>{
         queued=0;if(!windows().includes(w))return;
-        camera=w.tunnel.camera();spin=camera.spin;$('spin').classList.toggle('active',spin);
+        camera=w.tunnel.camera();workSession.schedule();spin=camera.spin;$('spin').classList.toggle('active',spin);
         if(split&&engineeringUI.linked())for(let other of windows())if(other!==w)other.tunnel.setCamera(camera);
     })
  }
@@ -301,11 +305,12 @@ async function display(id,keepTab=true){
  if(!keepTab)selectTab('loads');
  if(tab==='parts')renderParts();
  if(tab==='speeds'&&keepTab)speedUI.init().catch(showError);
- if(modern)conclusion();
+ if(modern)conclusion();desk.update();
  txt('foot',next?'OpenFOAM v2412　 /　 '+active+'　 ·　 108 km/h　 ·　 901–1000 步均值　 ·　 下压力正值向下':'装配网格 · 尚无压力及流场');
  announce()
 }
-async function caseSelect(id){
+async function caseSelect(id,save=true){
+ if(save)workSession.save();
  if(!isRun(id)&&isFleet(id))return pickCar(id);
  if(modern&&vehicleOf(active)?.vehicle_id!==vehicleOf(id)?.vehicle_id)storeDraft();
  current=null;disabledParts.clear();draft=structuredClone(runs.find(r=>r.run_id===id)?.parameters||{});
@@ -313,8 +318,9 @@ async function caseSelect(id){
 }
 $('choice').onchange=e=>{
  const id=e.target.value;
- if(modern){storeDraft();ref=runs.find(r=>r.run_id===id)?.baseline_id||stockTag(id);plannedReference.delete(vehicleOf(id).vehicle_id)}
- caseSelect(id).catch(showError)
+ if($('regDialog').open&&[...$('rgB').options].some(o=>o.value===id)){$('rgB').value=id;$('rgB').onchange();return}
+ if(modern){workSession.save();storeDraft();ref=runs.find(r=>r.run_id===id)?.baseline_id||stockTag(id);plannedReference.delete(vehicleOf(id).vehicle_id)}
+ caseSelect(id,false).catch(showError)
 };
 $('reference').onchange=e=>{
  blankChat=false;
@@ -423,8 +429,8 @@ async function manual(kind){
    }
  }finally{saving=false;renderParts();txt('topState',jobs.some(j=>!end(j))?jobLabel(jobs.find(j=>!end(j))):'工程试算')}
 }
-async function selectRevision(rid,preview=false){
- const d=await tool('design_get',{revision_id:rid});current=d;disabledParts=new Set(d.disabled);draft=structuredClone(d.parts);
+async function selectRevision(rid,preview=false,ticket){
+ const d=await tool('design_get',{revision_id:rid});if(ticket&&ticket!==chatSelection)return;current=d;disabledParts=new Set(d.disabled);draft=structuredClone(d.parts);
  if(modern&&vehicleOf(ref)?.vehicle_id!==(d.vehicle_id||stockID))ref=d.baseline||BASE;
  if(!Object.keys(d.active).length)return display(d.baseline||BASE);
  const run=runs.find(r=>r.assembly_id===d.assembly_id);
@@ -432,6 +438,7 @@ async function selectRevision(rid,preview=false){
  if(job&&!preview&&job.revision_id===rid&&conversation?.preview_only)return display(job.job_id);
  if(run&&!preview){mode='cp';return display(run.run_id)}
  await tool('assembly_preview',{revision_id:rid});
+ if(ticket&&ticket!==chatSelection)return;
  await display(job&&!preview?job.job_id:d.assembly_id)
 }
 async function renderHistory(){
@@ -448,7 +455,7 @@ async function renderHistory(){
  }
  if(!root.childElementCount)root.append(node('p','保存装配后可在这里查看版本。'))
 }
-async function logs(j,stage=''){selectTab('jobs');return speedUI.openLog(j,stage)}
+async function logs(j,stage=''){return desk.showLog(j,stage)}
 function renderJobs(){speedUI.tasks()}
 function answerTitle(title,meta=''){
  return add(node('div',null,'speaker agent'),glyph('wave'),node('span',title),meta?node('small',meta):'')
@@ -467,7 +474,17 @@ function comparisonMessage(label){
  const body=node('div',null,'answerBody');
  const sentences=text.split(/(?<=。)/).filter(Boolean);
  for(let i=0;i<sentences.length;i+=2)body.append(node('p',sentences.slice(i,i+2).join('')));
- message.append(answerTitle(label),body,copyAnswer(text));
+ const delta=comparison.diagnostic?.reason?null:comparison.delta;
+ const view=add(node('div',null,'answerLinks'),action('分区贡献',()=>desk.analysis()),action('效率图',()=>desk.analysis('efficiency')),action('轴荷平衡',()=>desk.analysis('balance')));
+ message.append(answerTitle(label));
+ if(delta){
+    const stats=node('div',null,'answerMetrics');
+    for(const [k,name] of [['front_down_N','前轴下压力'],['rear_down_N','后轴下压力'],['down_N','整车下压力'],['drag_N','风阻']]){
+      if(Number.isFinite(delta[k]))stats.append(add(node('div'),node('span',name),node('b',signed(delta[k])+' N')))
+    }
+    message.append(node('small','当前方案 − 参照 · 末 100 步均值'),stats,add(node('details'),node('summary',comparison.diagnostic?.warning?'质量警告与详细结论':'详细结论与质量说明'),body))
+ }else message.append(body);
+ message.append(view,copyAnswer(text));
  return message
 }
 function jobMessage(j){
@@ -547,7 +564,7 @@ let chatBase={},draftFolder='',drafts=new Map(),blankChat=false;
 let chatSelection=0;
 function leaveDraft(){drafts.set(cid||'new',$('sentence').value)}
 async function startChat(id=BASE,rid='',folder='',blank=false){
- ++chatSelection;leaveDraft();await choosePanel('dialogue');draftFolder=folder;blankChat=blank;externalToken='';
+ if(blank)workSession.save();$('saveAgain')?.remove();++chatSelection;leaveDraft();await choosePanel('dialogue');draftFolder=folder;blankChat=blank;externalToken='';
  chatBase=isFleet(id)?{vehicle_id:carFor(id).vehicle_id,revision_id:rid,...(isRun(id)?{run_id:id}:{})}:{run_id:id,revision_id:rid};conversation=null;cid='';localStorage.removeItem('chatId');$('sentence').value='';transcript()
 }
 async function ensureChat(){
@@ -556,14 +573,30 @@ async function ensureChat(){
  draftFolder='';conversation=d;cid=d.conversation_id;localStorage.setItem('chatId',cid);return cid
 }
 async function openChat(id){
- const ticket=++chatSelection;
- const d=await tool(modern?'conversation_messages':'conversation_get',{conversation_id:id});
+ workSession.save();const ticket=++chatSelection;++version;
+ if($('left').classList.contains('onlyHistory'))await setHistory(false);
+ if(modern&&location.search){
+    const url=new URL(location.href);
+    for(const k of ['run','tab','reference','split','device','proof','study','project','version'])url.searchParams.delete(k);
+    window.history.replaceState(window.history.state,'',url)
+ }
+ try{
+ const [d,session]=await Promise.all([tool(modern?'conversation_messages':'conversation_get',{conversation_id:id}),modern?workSession.load(id,ticket):null]);
  if(ticket!==chatSelection)return;
  const previousRef=ref;
  leaveDraft();draftFolder='';blankChat=false;externalToken='';conversation=d;cid=id;$('sentence').value=drafts.get(id)||'';localStorage.setItem('chatId',id);
  await choosePanel('dialogue');
  ref=conversation.comparison_id?.split('--')[0]||jobs.find(j=>j.job_id===conversation.jobs.at(-1))?.compare_to||conversation.baseline||BASE;
- if(conversation.active_revision_id)await selectRevision(conversation.active_revision_id,conversation.preview_only&&conversation.messages.findLast(t=>t.plan?.mode)?.plan.mode==='preview');
+ if(session?.ref&&runs.some(r=>r.run_id===session.ref))ref=session.ref;
+ const validSnapshot=session&&runs.some(r=>r.run_id===session.active&&vehicleOf(r.run_id)?.vehicle_id===session.vehicle);
+ if(session&&!validSnapshot&&!session.revision&&session.active!==session.vehicle){
+    workSession.block(id);current=null;comparison=null;result=null;disabledParts.clear();draft={};$('viewer').replaceChildren();transcript();desk.missing(session);return
+ }
+ if(validSnapshot){
+    current=null;disabledParts.clear();draft=structuredClone(runs.find(r=>r.run_id===session.active)?.parameters||{});
+    mode=session.mode;await display(session.active)
+ }
+ else if(conversation.active_revision_id)await selectRevision(conversation.active_revision_id,conversation.preview_only&&conversation.messages.findLast(t=>t.plan?.mode)?.plan.mode==='preview',ticket);
  else {
     const target=d.run_id||d.vehicle_id;
     const sameScene=result&&target===active&&ref===previousRef&&!current&&$('viewer').childElementCount;
@@ -572,7 +605,14 @@ async function openChat(id){
        if(tab==='parts')renderParts()
     }else{mode='cp';await display(target)}
  }
- if(ticket===chatSelection)transcript()
+ if(ticket===chatSelection){
+    await workSession.restore(session,ticket);
+    if(ticket===chatSelection){
+       transcript();
+       if(session?.ref&&session.ref!==ref&&!runs.some(r=>r.run_id===session.ref))showError(Error('参照版本 '+session.ref+' 已缺失，请在分析对象中重新选择。'))
+    }
+ }
+ }finally{workSession.unlock(ticket)}
 }
 async function newConversation(folder=''){
  // Start a new thread in the current run without rebuilding the 3D scene.
@@ -613,17 +653,18 @@ $('prompt').onsubmit=async e=>{
        }
     }
     if(requested!==cid)return;
-    conversation=out.conversation;await refresh();
+    conversation=out.conversation;await refresh();if(requested!==cid)return;
     if(!out.turn.error){
        const p=out.turn.plan||{};
        if(['add','update','remove','resume','undo','base'].includes(p.action)){
           const rid=conversation.active_revision_id;
           ref=jobs.find(j=>j.job_id===conversation.jobs.at(-1))?.compare_to||conversation.baseline||BASE;
           if(rid)await selectRevision(rid,p.mode==='preview');else{current=null;disabledParts.clear();draft={};mode='cp';await display(conversation.run_id)}
+          if(requested!==cid)return;
           selectTab(p.mode==='preview'?'parts':'loads');
        }
        if(conversation.comparison_id&&p.action==='compare'&&!p.rank){
-          const cmp=await tool('comparison_get',{comparison_id:conversation.comparison_id});ref=cmp.reference;await display(cmp.candidate,false)
+          const cmp=await tool('comparison_get',{comparison_id:conversation.comparison_id});if(requested!==cid)return;ref=cmp.reference;await display(cmp.candidate,false)
        }
     }
     transcript()
@@ -635,7 +676,7 @@ $('prompt').onsubmit=async e=>{
 async function refresh(){
  const [a,b]=await Promise.all([tool(modern?'vehicle_list':'case_list'),tool('job_list')]);jobs=b.items;
  if(modern){fleet=a.items;runs=fleet.flatMap(v=>v.runs)}else runs=a.items;
- fillChoices();if(modern)resumeStockPlans();if(tab==='jobs')renderJobs();
+ fillChoices();desk.update();if(modern)resumeStockPlans();if(tab==='jobs')renderJobs();
  speedUI.status()
 }
 function announce(){
@@ -676,32 +717,13 @@ const paths={
  surface:'M3 6l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',mesh:'M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18',camera:'M2 6h6l2-3h5l2 3h5v14H2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',full:'M3 9V3h6 M15 3h6v6 M3 15v6h6 M15 21h6v-6',spin:'M3 8a10 10 0 0 1 17 1M15 9h5V4 M21 16A10 10 0 0 1 4 15 M9 15H4v5'};
 for(let b of all('[data-icon]'))b.insertAdjacentHTML('afterbegin','<svg class="ico" viewBox="0 0 24 24"><path d="'+paths[b.dataset.icon]+'"/></svg>');
 async function updateJob(j){
+ if(end(j)){await refresh();desk.done(j);if(tab==='jobs')renderJobs();if(conversation?.jobs.includes(j.job_id)&&!chatting)transcript();return}
  if(j.device_key){await refresh();if(tab==='jobs')renderJobs();return}
  if(j.speed_key){speedUI.change(j);return}
  const chained=!j.assembly_id&&stockPlans.has(j.vehicle_id);
  const relevant=j.vehicle_id?(j.assembly_id?(j.assembly_id===active||j.revision_id===current?.revision_id):carFor(active)?.vehicle_id===j.vehicle_id&&!current):j.revision_id===current?.revision_id||j.assembly_id===current?.assembly_id&&conversation?.jobs.at(-1)===j.job_id;
  await refresh();
  if(chained)return;
- // A background result must not replace a different combination mid-drag.
- if(liveEdit&&relevant&&j.stage==='completed'){
-    if(!j.assembly_id&&active===j.vehicle_id){
-       ref=j.run_id;mode='cp';await display(j.run_id);selectTab('parts');
-    }
-    return
- }
- if(relevant&&!chatting&&end(j)&&['completed','mesh_ready'].includes(j.stage)){
-    ref=j.compare_to||(j.vehicle_id?j.run_id:BASE);mode=j.stage==='completed'?'cp':'mesh';
-    if(j.vehicle_id){
-        if(j.assembly_id){
-            await display(j.run_id,false);
-            if(!cid)chatBase={vehicle_id:j.vehicle_id,run_id:j.run_id,revision_id:current?.revision_id||j.revision_id};
-            transcript();return
-        }
-        if(conversation?.vehicle_id===j.vehicle_id){await display(j.run_id,false);conversation.run_id=j.run_id;transcript();return}
-        return caseSelect(j.run_id)
-    }
-    await display(j.stage==='completed'?j.run_id:j.job_id,false)
- }
  if(!chatting&&(conversation?.jobs.includes(j.job_id)||!cid&&relevant))transcript()
 }
 async function init(){
@@ -725,11 +747,11 @@ async function init(){
   }
  else if(saved){try{await openChat(saved)}catch{await caseSelect(BASE)}}else await caseSelect(BASE);
  q('[data-tab=engineering]').hidden=!modern;
- const initial=new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
+ const initial=saved&&!id&&cid?null:new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
  if(initial==='ride'&&modern)await speedUI.workbench({ride:true});
  if(initial==='performance'&&modern)await speedUI.workbench({proof:new URLSearchParams(location.search).get('proof')});
- if(['regions','wake','separation','loads3d','efficiency','balance'].includes(initial)&&modern&&id){
-    await regionUI.open(id,new URLSearchParams(location.search).get('reference')||'',initial==='regions'?'region':initial)
+ if(['regions','wake','separation','loads3d','efficiency','balance'].includes(initial)&&modern){
+    await regionUI.open(id||active,new URLSearchParams(location.search).get('reference')||'',initial==='regions'?'region':initial)
  }
  if(initial==='drag'&&modern&&!$('cdOpen').hidden&&id===active)$('cdOpen').click();
  if(initial==='parts'&&modern){
@@ -738,9 +760,10 @@ async function init(){
     const proof=params.get('proof');
     if(/^proof-[0-9a-f]{14}$/.test(proof||''))devices.report(proof).catch(showError)
  }
+ if(initial==='analysis'&&modern)await desk.analysis();
+ if(initial==='vehicle')selectTab('vehiclePane');
  if(initial==='projects'&&modern){
-   const p=new URLSearchParams(location.search);await selectTab('fleetLab');
-   await reviewUI.launch(p.get('project')?{project_id:p.get('project'),version:Number(p.get('version'))||0}:undefined)
+   const p=new URLSearchParams(location.search);await desk.projects(p.get('project')?{project_id:p.get('project'),version:Number(p.get('version'))||0}:undefined)
  }
  const stream=new EventSource('/api/events?view_id='+viewId);
  if(modern){agentEvents(stream);agentBridge.events(stream)}
@@ -754,4 +777,4 @@ async function init(){
  setInterval(()=>announce(),4500);
  setInterval(()=>{if(document.visibilityState==='visible')refresh().catch(()=>{})},20000)
 }
-init().catch(showError);
+desk.mount();workSession.install();init().catch(showError);

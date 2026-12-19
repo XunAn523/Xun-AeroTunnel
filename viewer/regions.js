@@ -38,7 +38,7 @@ const regionUI=(()=>{
    const a=menu('rgA','参照方案 A',[]),b=menu('rgB','当前方案 B',[]);
    top.append(node('b','整车流场分析'),node('span','A'),a,node('span','B'),b,download,close);
    dlg.replaceChildren(top,status,panel);
-   if(!dlg.open)dlg.showModal();
+   desk.beginRegions();desk.placeRegions(top,a,b,download,close);
    const defaultMode=regionEfficiency.modes.includes(start)?'region':start;
    let seq=0,clear=()=>{},report;
    dispose=()=>{++seq;clear();dlg.onclose=null;panel.replaceChildren();dispose=null};
@@ -54,19 +54,21 @@ const regionUI=(()=>{
      a.replaceChildren();option(a,'','单方案');
      const matches=list.filter(x=>x.vehicle_id===row.vehicle_id&&x.speed_kmh===row.speed_kmh&&x.backend===row.backend&&x.run_id!==row.run_id);
      for(const x of matches)option(a,x.run_id,x.scheme+' · '+x.run_id.slice(-4));
-     a.value=matches.find(x=>x.run_id===reference)?.run_id||matches.find(x=>x.run_id===row.baseline_id)?.run_id||'';
+     a.value=reference==='__single'?'':matches.find(x=>x.run_id===reference)?.run_id||matches.find(x=>x.run_id===row.baseline_id)?.run_id||'';
    }
    async function load(){
       clear();clear=()=>{};const n=++seq;panel.replaceChildren();download.disabled=true;status.hidden=false;
       status.textContent='核验归档并读取末步壁面力与尾流… 首次打开需要离线后处理，不会启动求解。';
       try{
+        await desk.bindCase(list.find(r=>r.run_id===b.value),a.value);
+        if(n!==seq)return;
         const d=await tool('region_report',{run_id:b.value,reference:a.value});
         if(seq!==n)return;
         const data=[d.reference,d.candidate].filter(Boolean).map(r=>({r}));
         report=d;
         clear=mount(panel,d,data,start,k=>{start=regionEfficiency.modes.includes(k)?k:defaultMode},download);
         status.hidden=true;dlg.scrollTop=0
-      }catch(e){if(seq===n){status.textContent=e.message;panel.replaceChildren()}}
+      }catch(e){if(seq===n){status.replaceChildren(node('p',e.message),action('重试',load));panel.replaceChildren();$('rgBottom').replaceChildren(node('p','该组数据不可用，请更换方案或重试。'))}}
    }
    b.onchange=()=>{sync('');load()};a.onchange=load;sync(ref);await load()
  }
@@ -77,7 +79,8 @@ const regionUI=(()=>{
     const metric=menu('rgMetric','阻力分量',metrics),plane=menu('rgPlane','尾流位置',stations);
     const arrows=action('方向箭头',()=>{vectors=!vectors;update()}),diff=action('速度差 B − A',()=>{difference=!difference;update()});
     const views=menu('rgCamera','三维视角',[['home','斜视'],['back','正后'],['side','侧面'],['base','底盘'],['top','顶面'],['front','正前']]);
-    const reset=action('复位',()=>{views.value='home';views.onchange();focus('')});
+    const reset=action('↺',()=>{views.value='home';views.onchange();focus('')});
+    reset.id='rgReset';reset.title=reset.ariaLabel='复位视角';
     const summary=node('div',null,'rgSummary'),legend=node('div',null,'rgLegend'),lower=node('div',null,'rgLower');
     const grid=node('div',null,'rgTable'),insight=node('div',null,'rgInsight');
     let vectors=true,difference=false,frame=0,dead=false;
@@ -88,7 +91,7 @@ const regionUI=(()=>{
     deck.classList.toggle('pairView',pair);lower.append(grid,insight);
     const chart=node('div',null,'efChart');
     const message=node('div',null,'rgStatus'),controller=new AbortController();
-    host.append(modeBar,summary,message,deck,chart,legend,lower);
+    host.append(summary,message,deck,chart,legend);
     let ready=false,busy=false,failed=false;
     const slots=fields.map((data,i)=>{
        const pane=node('div',null,'rgView'),head=node('div',null,'rgName'),canvas=node('canvas'),cut=node('canvas'),note=node('div',null,'rgNote');
@@ -103,14 +106,14 @@ const regionUI=(()=>{
           if(!down)return;
           state.az=down[2]-(e.clientX-down[0])*.009;
           state.el=Math.max(-1.57,Math.min(1.57,down[3]+(e.clientY-down[1])*.009));
-          paint(true)
+          workSession.schedule();paint(true)
        };
        canvas.onpointerup=e=>{
-          if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<4)focus(slot.renderer.pick(e));
+          if($('pickRegion')?.checked!==false&&down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<4)focus(slot.renderer.pick(e));
           down=null;paint()
        };
        canvas.onpointercancel=()=>{down=null;paint()};
-       canvas.onwheel=e=>{e.preventDefault();state.scale=Math.max(.6,Math.min(4,state.scale*Math.exp(-.001*e.deltaY)));paint()};
+       canvas.onwheel=e=>{e.preventDefault();state.scale=Math.max(.6,Math.min(4,state.scale*Math.exp(-.001*e.deltaY)));workSession.schedule();paint()};
        return slot
     });
     async function fetchGeometry(){
@@ -167,6 +170,7 @@ const regionUI=(()=>{
       arrows.setAttribute('aria-pressed',String(vectors));diff.setAttribute('aria-pressed',String(difference));
       for(const el of tabs)el.setAttribute('aria-pressed',String(mode===el.dataset.regionMode));
       state.local=false;
+      desk.regionControls(mode,tabs,actions,lower,deck,pair);
       const isLoad=regionEfficiency.modes.includes(mode);
       chart.hidden=mode!=='efficiency'&&mode!=='balance';
       deck.hidden=!chart.hidden;
@@ -276,7 +280,15 @@ const regionUI=(()=>{
     }
     plane.onchange=metric.onchange=update;
     update();
-    return ()=>{dead=true;controller.abort();cancelAnimationFrame(frame);observer.disconnect();slots.forEach(s=>s.renderer?.close())}
+    const restore=workSession.regionState(d);if(restore){
+       const {controls,...view}=restore;Object.assign(state,view);
+       for(const [id,value] of Object.entries(controls||{})){
+          const el=$(id);if(el?.matches('#rgCamera,#rgOptions select')&&[...el.options].some(o=>o.value===value))el.value=value
+       }
+       update()
+    }
+    workSession.trackRegion(state,d);desk.regionNote(d,focus);
+    return ()=>{workSession.clearRegion(state);dead=true;controller.abort();cancelAnimationFrame(frame);observer.disconnect();slots.forEach(s=>s.renderer?.close())}
  }
  return {open}
 })();

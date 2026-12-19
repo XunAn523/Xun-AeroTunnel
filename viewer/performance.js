@@ -90,7 +90,7 @@ const performanceUI=(()=>{
  }
  async function mount(opts={}){
    const root=$('speeds'),vid=vehicleOf(active).vehicle_id,page=node('div',null,'pfPage');
-   root.replaceChildren(page);root.scrollTop=0;
+   desk.speedView('batch');root.replaceChildren(page);root.scrollTop=0;
    const valid=()=>tab==='speeds'&&page.isConnected&&vehicleOf(active)?.vehicle_id===vid;
    page.textContent='加载可用算例…';
    const meta=await tool('performance_options',{vehicle_id:vid});
@@ -121,19 +121,14 @@ const performanceUI=(()=>{
    const jump=action('风道设置',()=>{selectTab('parts');$('deviceOpen')?.click()});
    const detail=node('div',null,'pfTable');
    const ride=rideUI.create(meta,opts.ride,()=>{updateControls();load()});
-   const enlarge=action('展开曲线',()=>expand(!page.classList.contains('pfWide')));enlarge.id='pfExpand';
-   function expand(on){
-      page.classList.toggle('pfWide',on);enlarge.textContent=on?'返回三维':'展开曲线';
-      enlarge.setAttribute('aria-pressed',String(on));root.scrollTop=0
-   }
-   const showSetup=action('多车速 CFD',()=>{form.hidden=!form.hidden;showSetup.setAttribute('aria-expanded',String(!form.hidden));if(!form.hidden)input.focus()});
-   showSetup.id='pfShow';showSetup.setAttribute('aria-expanded','false');
-   form.hidden=true;
-   page.onkeydown=e=>{if(e.key==='Escape'&&page.classList.contains('pfWide'))expand(false)};
    const sidebar=add(node('div',null,'pfScrub'),vbox,node('b','km/h'),speed,open);
-   head.append(action('‹ 车速批次',()=>speedUI.init()),node('b',meta.name+' · 性能工作台'),enlarge,ride.btn,modeMenu,fusion,save,showSetup);
+   head.append(action('‹ 车速批次',()=>speedUI.init()),node('b',meta.name+' · 性能工作台'),save);
    tools.append(node('b','A'),refMenu,against,node('b','B'),planMenu,phase,jump);
-   page.replaceChildren(head,tools,form,sidebar,ride.box,sampleInfo,readout,summary,hint,history,charts,detail);
+   const options=add(node('div',null,'pfBar'),modeMenu,fusion,ride.btn);
+   form.hidden=false;
+   page.replaceChildren(head,sidebar,sampleInfo,history,charts,detail);
+   desk.speedView('performance',[options,tools,ride.box,form],add(node('div',null,'perfReport'),readout,summary,hint));
+   if(opts.ride)desk.collapseSide(false,false);
    let data=null,seq=0,painters=[],speedNow=state.speed_kmh||108,saved=null,proof=null,cfg=null;
    modeMenu.value=opts.proof&&meta.proofs.some(x=>x.id===opts.proof)?opts.proof:opts.device?'active':'road';
    if(!opts.device&&allRuns.some(([id])=>id===active)&&!fit.length)planMenu.value=active;
@@ -152,7 +147,7 @@ const performanceUI=(()=>{
      const frozen=!!(proof||saved),joint=modeMenu.value==='active';
      ride.freeze(frozen,saved?.config.conditions);
      fusion.hidden=(!frozen&&ride.btn.getAttribute('aria-pressed')==='true')||!!saved?.config.conditions;
-     tools.hidden=showSetup.hidden=frozen;form.hidden=frozen||showSetup.getAttribute('aria-expanded')!=='true';
+     tools.hidden=form.hidden=frozen;
      refMenu.disabled=joint&&against.value!=='stock';
      phase.hidden=against.hidden=jump.hidden=!joint;
      query.disabled=frozen;vbox.max=max();speed.max=max();speed.min=0;speed.step=1;
@@ -288,7 +283,7 @@ const performanceUI=(()=>{
    function inspect(){
      const row=data.rows.find(r=>r.speed_kmh===speedNow),p=exact(row.b)?row.b:row.a;
      if(data.configs)return devices.report(p.source_ids[0]);
-     expand(false);
+
      const id=p.source_ids[0],name=data.labels[p===row.b?1:0];
      const compare=p===row.b&&exact(row.a)&&row.a.source_ids[0]!==id&&!row.reason;
      const ids=compare?[row.a.source_ids[0],id]:[id],labels={[id]:name+' · '+speedNow+' km/h'};
@@ -325,7 +320,16 @@ const performanceUI=(()=>{
    for(const s of [modeMenu,phase,against,refMenu,planMenu,fusion])s.onchange=()=>{updateControls();load()};
    if(opts.batch&&meta.batches.some(b=>b.batch_id===opts.batch))modeMenu.value=opts.batch;
    if(modeMenu.value==='road')speedNow=108;
-   if(opts.ride)expand(true);
+
+   if(opts.restore){
+      for(const [id,value] of Object.entries(opts.restore)){
+        const field=$(id);
+        if(!field?.closest('#studyForm')||!field.matches('select,input,textarea'))continue;
+        if(field.tagName==='SELECT'&&![...field.options].some(x=>x.value===value))continue;
+        field.value=value
+      }
+      if(Number.isFinite(+opts.restore.pfAt))speedNow=+opts.restore.pfAt
+   }
    updateControls();await load()
  }
  return {mount}

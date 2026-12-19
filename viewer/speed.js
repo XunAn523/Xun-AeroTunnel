@@ -14,7 +14,7 @@ const speedUI=(()=>{
    pending=new URLSearchParams(location.search).get('study')||'';
    if(!h.capabilities?.includes('job_progress'))return;
    setInterval(()=>{if(document.hidden)return;
-     if(tab==='jobs'&&reading)readLog().catch(()=>{});
+     if(reading&&!$('logSlot').hidden)readLog().catch(()=>{});
      if(liveJob())poll().catch(()=>{});
      if(tab==='speeds'&&batch&&batch.points.some(p=>!end(p)))reload().catch(()=>{});
    },2800)
@@ -40,6 +40,7 @@ const speedUI=(()=>{
  }
  function status(){
     const job=liveJob(),button=q('.checkRun'),p=job&&live?.job_id===job.job_id&&live.stage===job.stage?live:null;
+    desk.statusUpdate(job,null,p);
     const title=job?(job.name||job.job_id)+' · 点击查看日志':scene?'当前速度点的质量检查':'试算检查';
     button.title=title;button.setAttribute('aria-label',title);button.classList.toggle('running',!!job);
     const text=job?p?phrase(p):jobLabel(job):!storageOK?'原件服务不可用':'工程试算';
@@ -74,8 +75,7 @@ const speedUI=(()=>{
     }
  }
  function tasks(){
-   if(reading&&$('logBody'))return;
-   if($('logBody'))$('jobs').replaceChildren();
+
    const root=centerUI.mount($('jobs'));
    root.replaceChildren();
    for(const [vid,plan] of stockPlans){
@@ -110,22 +110,32 @@ const speedUI=(()=>{
    const pre=node('pre');pre.id='logBody';pre.tabIndex=0;
    const label=node('b',j.name||j.job_id);label.title=j.job_id;
    const play=action('暂停跟随',()=>{followingLog=!followingLog;play.textContent=followingLog?'暂停跟随':'继续跟随';if(followingLog)return readLog(true)});
-   const back=action('‹ 任务',()=>{reading=null;tasks()});
+   const back=action('‹ 任务',()=>{reading=null;selectTab('jobs')});
    const home=action('从头看',()=>{followingLog=false;play.textContent='继续跟随';return readLog(true,0)});
    const next=action('下一段',()=>{followingLog=false;play.textContent='继续跟随';return readLog(true,Number(pre.dataset.offset||0))});next.id='nextLog';
    const header=add(node('div',null,'jobHead'),back,label,m,home,next,play);
    const progress=node('div',null,'jobProgress');progress.id='logProgress';
-   $('jobs').replaceChildren(add(node('div',null,'jobLog'),header,progress,pre));
-   $('jobs').scrollTop=0;
+   desk.showData('logSlot');
+   $('logSlot').replaceChildren(add(node('div',null,'jobLog'),header,progress,pre));
+   const pause=()=>{followingLog=false;play.textContent='回到最新'};
+   pre.addEventListener('wheel',e=>{if(e.deltaY<0)pause()});
+   pre.addEventListener('scroll',()=>{if(followingLog&&pre.scrollHeight-pre.scrollTop-pre.clientHeight>6)pause()});
+   const error=action('定位错误',()=>{
+      const offset=pre.textContent.search(/FOAM FATAL|error\b|traceback|failed|失败|错误/i);
+      if(offset<0){error.textContent='本段未找到错误';return}
+      pause();const range=document.createRange();range.setStart(pre.firstChild,offset);range.setEnd(pre.firstChild,Math.min(pre.textContent.length,offset+90));
+      const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+      pre.scrollTop+=range.getBoundingClientRect().top-pre.getBoundingClientRect().top-24
+   });error.id='findError';header.append(error);
    m.onchange=()=>{focusLog=m.value;followingLog=true;play.textContent='暂停跟随';readLog(true).catch(showError)};
    return readLog(true)
  }
  async function readLog(force=false,cursor=-1){
-   if(!reading||tab!=='jobs'||!force&&!followingLog)return;
+   if(!reading||$('logSlot').hidden||!force&&!followingLog)return;
    const id=++readNo;
    const phase=focusLog.startsWith('phase:')?focusLog.slice(6):'';
    const l=await tool('job_log',{job_id:reading,stage:phase?'':focusLog,cursor});
-   if(id!==readNo||!reading||tab!=='jobs')return;
+   if(id!==readNo||!reading||$('logSlot').hidden)return;
    const pre=$('logBody'),menu=$('logSelect'),p=l.progress;
    const targets={checking:['checking'],assembling:['assembling'],meshing:['log.snappyHexMesh','log.blockMesh','mesh','meshing'],clone_mesh:['speed_clone','clone_mesh'],mesh_check:['repair','mesh_check','log.checkMesh'],quality:['log.quality','quality'],solving:['log.simpleFoam','log.potentialFoam','log.decomposePar','solve','solving','speed_run']};
    if(phase){
@@ -157,7 +167,7 @@ const speedUI=(()=>{
      line.append(summary,flow,bar(p.stage==='solving'?p.step:Math.max(0,p.index-Number(!['completed','mesh_ready'].includes(p.stage))),p.stage==='solving'?(p.steps||1000):p.total))
    }
    $('nextLog').disabled=l.cursor>=l.size;pre.dataset.offset=l.cursor;
-   pre.textContent=l.text||'等待程序输出…';pre.scrollTop=cursor<0?pre.scrollHeight:0
+   $('findError').textContent='定位错误';pre.textContent=l.text||'等待程序输出…';pre.scrollTop=cursor<0?pre.scrollHeight:0
  }
  async function quality(other){
    if(liveJob())return logs(liveJob()).catch(showError);
@@ -185,7 +195,7 @@ const speedUI=(()=>{
  }
  function tabChanged(before,t){
    if(['speeds','fleetLab'].includes(before)&&before!==t){++epoch;resetView()}
-   if(before==='jobs'&&t!=='jobs'){reading=null;++readNo}
+   if(before!==t){reading=null;++readNo}
    if(t==='speeds'&&available)init().catch(showError)
  }
  async function openStudy(j){
@@ -202,7 +212,7 @@ const speedUI=(()=>{
    const vid=selected().vehicle_id,seq=++epoch;
    const next=pending||(!forceNew&&requested);pending='';requested='';
    const start=forceNew;forceNew=false;resetView();batch=null;
-   const root=$('speeds');root.replaceChildren(node('p','正在读取车速工况…','minor'));
+   desk.speedView('batch');const root=$('speeds');root.replaceChildren(node('p','正在读取车速工况…','minor'));
    const list=(await tool('study_list',{vehicle_id:vid})).items;
    if(seq!==epoch||tab!=='speeds')return;
    const menu=selectMenu('studyHistory','历史车速批次');option(menu,'','新建计算');
@@ -253,7 +263,12 @@ const speedUI=(()=>{
      speeds.value=vals.join(', ');range.hidden=true;estimate()
    }));
    const row=add(node('div',null,'sweepLine'),node('span','车速 km/h'),speeds,action('等间距',()=>range.hidden=!range.hidden));
-   const submit=action('计算并对比',launch,'black');submit.id='submitSweep';
+   const submit=action('计算预检',()=>{
+     if(submit.disabled||!root.isConnected)return;
+     const args=config();
+     desk.confirmHere('批次计算预检 · 未提交',[v.name,candidate,'对照 '+refSelect.selectedOptions[0].textContent,
+       args.speeds_kmh.join('、')+' km/h','零偏航',computeUI.label(args.backend),help.textContent].join(' · '),launch)
+   },'black');submit.id='submitSweep';
    const cmd=add(node('div',null,'sweepCmd'),help,submit);
    const desc=node('div','输入一个车速可单独求解，多个车速用逗号分隔。每个新工况独立求解 1,000 步，按顺序运行。','minor');
    row.append(computeUI.picker());
@@ -262,7 +277,7 @@ const speedUI=(()=>{
    let timer,approved='';
    function estimate(){
      const n=++preview;submit.disabled=true;help.textContent='正在检查可用结果…';help.className='minor';
-     clearTimeout(timer);
+     rows.replaceChildren(node('p','正在检查工况…'));clearTimeout(timer);
      timer=setTimeout(async()=>{
        try{
          const payload=config(),s=await tool('study_plan',payload);
@@ -270,10 +285,12 @@ const speedUI=(()=>{
          approved=JSON.stringify(payload);
          const counts=s.counts;
          help.textContent=s.speeds_kmh.length+' 个车速 · '+s.total+' 个工况　新算 '+counts.new+'　复用 '+counts.cached+'　共用任务 '+counts.shared;
+         rows.replaceChildren(node('b',v.name+' · '+candidate),node('p','参照 '+refSelect.selectedOptions[0].textContent+' · 零偏航 · '+help.textContent),
+           ...s.speeds_kmh.map(x=>node('span',x+' km/h')));
          if(payload.backend==='auto'&&s.backend)help.textContent+=' · 智能选用 '+computeUI.label(s.backend);
          if(s.series.length===3)help.textContent+='（含原车）';
-         submit.textContent=counts.new?'开始计算':'生成曲线';submit.disabled=busy
-       }catch(err){if(n===preview){help.className='warn';help.textContent=err.message}}
+         submit.textContent=counts.new?'计算预检':'复用预检';submit.disabled=busy
+       }catch(err){if(n===preview){help.className='warn';help.textContent=rows.textContent=err.message}}
      },180)
    }
    async function launch(){
@@ -285,13 +302,15 @@ const speedUI=(()=>{
        if(root.isConnected&&tab==='speeds'){pending=study.study_id;await init()}
      }finally{busy=false;if(root.isConnected)estimate()}
    }
-   speeds.oninput=refSelect.onchange=estimate;estimate()
+   const rows=node('div',null,'plannedRows');
+   desk.speedView('new',[root],rows);
+   speeds.oninput=refSelect.onchange=estimate;root.addEventListener('change',estimate);estimate()
  }
  async function showBatch(id,data){
     const n=++epoch;resetView();batch=null;
     const b=data||await tool('study_get',{study_id:id});
     if(n!==epoch||tab!=='speeds'||b.vehicle_id!==selected().vehicle_id)return;
-    requested=id;batch=b;deltaMode=false;$('newStudy').hidden=false;selectedTick=0;selectedIndex=b.candidate_index;
+    desk.speedView('batch');requested=id;batch=b;deltaMode=false;$('newStudy').hidden=false;selectedTick=0;selectedIndex=b.candidate_index;
     const details=action('工况表',()=>{const table=$('sweepTable');table.hidden=!table.hidden;details.textContent=table.hidden?'工况表':'收起表格';if(!table.hidden)$('speeds').scrollTop=table.offsetTop});
     const csv=action('导出 CSV',download);csv.id='studyCSV';
     const count=node('b');count.id='studyCount';
@@ -476,7 +495,7 @@ const speedUI=(()=>{
     $('files').disabled=false;$('dual').disabled=!pair;$('flow').disabled=$('lowFlow').disabled=false;
     txt('foot','OpenFOAM v2412　/　'+tag+'　 ·　 '+speed+' km/h　 ·　 0°　 ·　 第 901–1000 步均值');
     txt('loadPeek',speed+' km/h · '+name);
-    setMode('cp');draw()
+    setMode('cp');draw();desk.swapScene()
  }
  function paint(){
    updateCount();

@@ -55,7 +55,7 @@ const fleetUI=(()=>{
      first=false;selected=new Set(d.series.filter(s=>s.scheme_id==='stock').map(key));
      speeds=new Set(d.speeds_kmh)
    }
-   const before=root.querySelector('.flOptions')?.scrollTop||0;
+   const before=q('.flOptions')?.scrollTop||0;
    speeds=new Set([...speeds].filter(t=>d.speeds_kmh.includes(t)));
    if(!speeds.size)speeds=new Set(d.speeds_kmh);
    const menu=node('div',null,'flOptions'),right=node('div',null,'flMain');
@@ -89,7 +89,7 @@ const fleetUI=(()=>{
       menu.append(section)
    }
    menu.append(action('原车快览与待算车型 ↗',compareCars));
-   root.replaceChildren(menu,right);menu.scrollTop=before;
+   root.replaceChildren(menu,right);desk.fleetFilter(menu);menu.scrollTop=before;
    if(!reviewUI.restore())paint()
  }
  function inspect(s,p){
@@ -137,7 +137,7 @@ const fleetUI=(()=>{
    toggleCars.textContent=$('fleetLab').classList.contains('showCars')?'收起车型':'选车型';
    toggleCars.setAttribute('aria-expanded',String($('fleetLab').classList.contains('showCars')));
    bar.append(toggleCars);
-   const rev=action('项目复盘',()=>reviewUI.launch(selection()),'revLaunch');rev.id='reviewProjects';bar.append(rev);
+   const rev=action('项目复盘',()=>desk.projects(selection()),'revLaunch');rev.id='reviewProjects';bar.append(rev);
    for(const [id,label] of [['chart','曲线'],['loads','数据'],['grid','覆盖']]){
      const btn=action(label,()=>{view=id;paint()},id===view?'flOn':'');btn.ariaPressed=String(id===view);bar.append(btn)
    }

@@ -218,5 +218,5 @@ const reviewUI=(()=>{
    pairs[key]={...view,cameras,images};d.dirty=true;
    if(current===d&&tab==='engineering')return selectTab('fleetLab')
  }
- return {restore,launch,diagnosis,why,canPin,pin,active:()=>enabled}
+ return {restore,launch,detach(){enabled=false;++serial},diagnosis,why,canPin,pin,active:()=>enabled}
 })();

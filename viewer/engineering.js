@@ -76,7 +76,7 @@ const engineeringUI=(()=>{
    });
    pin.title='保存当前视角与两张截图至本机对象存储，返回后保存项目版本';pin.id='pinReview';
    buttons.append(sync,toggle,range,pin,node('span','', 'engStatus'),node('div',null,'space'),html,json);
-   root().replaceChildren(bar,buttons,body);
+   root().replaceChildren(bar,buttons);desk.sheet('压力与轴荷明细',body);
    async function run(){
       const i=++epoch,one=lookup(a.value),two=lookup(b.value);
       buttons.querySelector('.qaWhy')?.remove();report=field=null;diff=false;toggle.disabled=html.disabled=json.disabled=range.disabled=true;

@@ -131,6 +131,7 @@ const regionEfficiency=(()=>{
     const controls=node('div',null,'efControls');
     const select=(id,label,items)=>menu(id,label,items.map(k=>[k,titles[k]]));
     const metric=select('efMetric','着色分量',['down_N','pressure_down_N','viscous_down_N','front_down_N','rear_down_N']);
+    metric.options[0].textContent='总下压力';
     const local=menu('efLocal','着色方式',[['integral',pair?'分区差值':'分区合计'],['density','局部受力']]);
     const order=select('efOrder','按绝对值排序',[...fields,...pair&&sum.balance_effect_pp!=null?['balance_effect_pp']:[]]);
     const sort=add(node('label'),'按影响排序　',order);

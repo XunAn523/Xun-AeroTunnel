@@ -78,6 +78,7 @@ export function software(){
   function redraw(){if(!queued){queued=true;requestAnimationFrame(render)}}
   function render(){
     queued=false;
+    if(!root.clientWidth||!root.clientHeight)return;
     const ratio=Math.min(1,(start||spin?670:1320)/root.clientWidth);
     const W=c.width=Math.round(root.clientWidth*ratio),H=c.height=Math.round(root.clientHeight*ratio);
     const pressures=live?null:new Float32Array(W*H).fill(NaN);
