@@ -11,7 +11,9 @@ elif not re.fullmatch(r'job-[a-f0-9]{14}',job) or not re.fullmatch('asm-[a-f0-9]
     raise ValueError('Invalid job or asset ID')
 base=Path('local-data/jobs')/job
 if imported and action=='gpu_run':
-    cmd=['python3','-u','tools/gpu_solver.py',job,'speed_run',arg]
+    backend=json.loads((base/'condition.json').read_text())['backend']
+    driver='tools/amgx_solver.py' if backend=='amgx' else 'tools/gpu_solver.py'
+    cmd=['python3','-u',driver,job,'speed_run',arg]
 elif imported and action=='speed_cayman':
     cmd=['python3','-u','tools/variant_mesh.py',arg]
 elif imported and action.startswith('speed_'):
