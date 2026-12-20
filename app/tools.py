@@ -401,12 +401,12 @@ if PG:
         from app.surrogate import predict
         return predict(vehicle_id,parts,speed_kmh,version)
 
-@op('预检零偏航车速序列，返回复用、共享和新算点数')
-def study_plan(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',backend:Literal['auto','cpu','petsc','ogl']='auto')->dict:
+@op('预检零偏航车速序列与压力后端（智能、GAMG、OGL、PETSc4FOAM、AmgX），返回复用、共享和新算点数')
+def study_plan(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',backend:Literal['auto','cpu','petsc','ogl','amgx']='auto')->dict:
     from app.speed import plan
     return plan(vehicle_id,speeds_kmh,parts,disabled or [],reference,backend=backend)
 @op('为同一套装配提交零偏航多车速 OpenFOAM 作业。每个车速独立求解，含同速原车基线')
-def study_submit(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',idempotency_key:str='',backend:Literal['auto','cpu','petsc','ogl']='auto')->dict:
+def study_submit(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',idempotency_key:str='',backend:Literal['auto','cpu','petsc','ogl','amgx']='auto')->dict:
     from app.speed import plan
     return plan(vehicle_id,speeds_kmh,parts,disabled or [],reference,True,idempotency_key,backend)
 @op('按车速读取批次状态和末百步前后轴下压力、风阻、质量提示')

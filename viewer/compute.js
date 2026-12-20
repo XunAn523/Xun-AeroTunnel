@@ -5,7 +5,7 @@ const computeUI=(()=>{
  const select=panel.querySelector('#computeChoice'),key='xa.pressureBackend';
  const find=id=>document.getElementById(id);
  const write=(id,value)=>find(id).textContent=value;
- const names={auto:'智能调度',cpu:'CPU · GAMG',ogl:'GPU · OGL',petsc:'GPU · PETSc4FOAM'};
+ const names={auto:'智能调度',cpu:'CPU · GAMG',ogl:'GPU · OGL',petsc:'GPU · PETSc4FOAM',amgx:'GPU · AmgX'};
  const series={cpu:[],gpu:[]};
  let options=['auto','cpu'],state=null,waiting=false,selected='auto',last=0,ready=false;
  try{const saved=localStorage.getItem(key);if(Object.hasOwn(names,saved))selected=saved}catch{}
@@ -36,11 +36,11 @@ const computeUI=(()=>{
    }
    const valid=options.includes(selected);
    button.classList.toggle('offline',!valid);
-   write('computeTag',valid?(selected==='auto'?'智能':selected==='cpu'?'CPU':'GPU · '+selected.toUpperCase()):'GPU 未就绪');
+   write('computeTag',valid?(selected==='auto'?'智能':selected==='cpu'?'CPU':label(selected)):'GPU 未就绪');
    const run=find('fitRun');
    if(run&&!run.dataset.srcLabel)run.dataset.srcLabel=run.textContent;
    if(run&&run.dataset.srcLabel!=='查看任务')run.textContent=run.dataset.srcLabel+(selected==='auto'||selected==='cpu'?'':' · GPU');
-   write('computeNote',!ready?'正在检测本机求解器…':!valid?'所选后端不可用，请改选 CPU。':selected==='auto'?'推荐 '+label(state?.schedule?.auto)+' · '+(state?.schedule?.why||'按车型与可用资源选择。'):options.length===2?'GPU 后端未通过本机双车测试或暂不可用。':'GPU 仅求解压力方程。网格和其余方程使用 CPU。');
+   write('computeNote',!ready?'正在检测本机求解器…':!valid?'所选后端不可用，请改选 CPU。':selected==='auto'?'推荐 '+label(state?.schedule?.auto)+' · '+(state?.schedule?.why||'按车型与可用资源选择。'):options.length===2?'GPU 后端未通过本机对照测试或暂不可用。':'GPU 仅求解压力方程。网格和其余方程使用 CPU。');
  }
  function position(){}
  function refresh(){poll();dataset();refresh6()}
@@ -58,25 +58,57 @@ const computeUI=(()=>{
    find('computeBench').hidden=!rows.length;
    const table=find('computeTable');table.replaceChildren();
    if(!rows.length)return;
-   for(const t of ['求解器','Cayman S','GR86','最大差值']){
-     const cell=document.createElement('b');cell.textContent=t;table.append(cell)
+   const modern=rows.some(x=>x.steps===10);
+   const menu=find('benchScope'),prior=menu.value;
+   const cases=rows.filter(r=>r.steps===10&&r.backend==='cpu');
+   const confirm=rows.some(r=>r.steps===100);
+   write('benchTitle',modern?'本机实测 · '+cases.length+' 个算例':'本机实测 · 90 km/h');
+   menu.hidden=!modern;menu.replaceChildren(new Option('全部车型 · 10 步均值','all'));
+   if(confirm)menu.add(new Option('100 步复核 · 原车 90 km/h','long'));
+   const parts={front_canard:'前风刃',rear_wing:'尾翼',rear_diffuser:'扩散器',stock:'原车'};
+   for(const x of cases){
+     const kit=x.parts.split('+').map(k=>parts[k]||k).join(' + ');
+     menu.add(new Option([x.model,x.kmh+' km/h',kit,x.run].join(' · '),x.run))
    }
-   for(const key of Object.keys(names)){
-      const scores=rows.filter(x=>x.backend===key);
-      if(!scores.length)continue;
-      const cell=document.createElement('span');cell.textContent=key==='cpu'?'CPU':key==='ogl'?'OGL':'PETSc4FOAM';table.append(cell);
-      for(const car of ['Cayman S','GR86']){
-        const seconds=scores.find(x=>x.vehicle===car)?.seconds;
-        const value=document.createElement('span');
-        value.textContent=seconds?seconds.toFixed(1)+' s':'—';
-        if(seconds===Math.min(...rows.filter(x=>x.vehicle===car).map(x=>x.seconds)))value.className='quickest';
-        table.append(value)
-      }
-      const delta=document.createElement('span');
-      const max=Math.max(...scores.map(x=>x.max_delta_N));
-      delta.textContent=key==='cpu'?'基准':Number.isFinite(max)?max.toFixed(3)+' N':'—';
-      table.append(delta)
-   }
+   if([...menu.options].some(x=>x.value===prior))menu.value=prior;
+   menu.onchange=()=>{
+     const scope=menu.value,detail=modern&&!['all','long'].includes(scope);
+     const values=!modern?rows:rows.filter(x=>scope==='long'?x.steps===100:x.steps===10&&(!detail||x.run===scope));
+     table.replaceChildren();
+     const add=(str,css='',tag='span')=>{
+       const cell=document.createElement(tag);cell.textContent=str;cell.className=css;table.append(cell)
+     };
+     for(const car of new Set(values.map(x=>x.vehicle))){
+       const group=values.filter(x=>x.vehicle===car);
+       const n=group.filter(x=>x.backend==='cpu').length;
+       add(group[0].model+' · '+n+' 组','benchModel','b');
+       for(const h of ['后端','耗时 s','加速比','偏差 N'])add(h,h==='后端'?'benchFirst':'','b');
+       const scores=[];
+       for(const key of ['cpu','amgx','ogl','petsc']){
+         const runs=group.filter(x=>x.backend===key);
+         if(runs.length!==n||!n)continue;
+         scores.push({key,time:runs.reduce((a,x)=>a+x.seconds,0)/n,
+           delta:Math.max(...runs.map(x=>x.max_delta_N)),ok:runs.every(x=>x.passed!==false&&x.steps_passed!==false)})
+       }
+       const best=Math.min(...scores.filter(x=>x.ok).map(x=>x.time));
+       for(const {key,time,delta,ok} of scores){
+         add(key==='cpu'?'GAMG':names[key].split(' · ')[1],'benchFirst');
+         add(time.toFixed(2),ok&&time===best?'quickest':'');
+         add((scores[0].time/time).toFixed(2)+'×');
+         add(key==='cpu'?'基准':delta.toFixed(3)+(ok?'':' *'))
+       }
+       if(detail||scope==='long'){
+         for(const h of ['差值 N','风阻','前轴','后轴'])add(h,h==='差值 N'?'benchFirst':'','b');
+         for(const r of group.filter(r=>r.backend!=='cpu')){
+           add(names[r.backend].split(' · ')[1],'benchFirst');
+           for(const k of ['drag','front','rear'])add(r['delta_'+k+'_N'].toFixed(3))
+         }
+       }
+     }
+     const count=modern&&scope!=='long'?10:100;
+     write('benchMethod','同场续算 '+count+' 步，含启动。加速比为 CPU 与该后端的平均耗时之比。偏差取各组平均风阻、前后轴载荷相对 CPU 的最大绝对差。'+(values.some(x=>x.steps_passed===false||x.passed===false)?' * 超出容差，暂停自动选用。':''))
+   };
+   menu.onchange()
  }
  function render(s){
     const gpu=s.gpu,ram=s.ram,t=s.task;

@@ -24,6 +24,8 @@
 .cpuGpu #cpuTrace,#cpuNow{color:var(--ui-link,#306298)}
 .cpuGpu #gpuTrace,#gpuNow{color:var(--ui-good,#147963)}
 .cpuGpu b{font-size:18px;font-weight:600}
+.cpuGpu>div>span:last-child{display:grid;gap:2px;justify-content:stretch}
+.cpuGpu>div>span:last-child small{font-variant-numeric:tabular-nums}
 #computePanel footer{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:10px 14px;border-block:1px solid var(--ui-edge,#e1e6e9)}
 #runningTask{grid-column:1/-1;font-weight:600}
 #runningRate{font:11px ui-monospace,Consolas,monospace;color:var(--ui-link,#526677)}
@@ -31,9 +33,13 @@
 @container (max-width:870px){#computeLive{display:none}.right .tools #computeButton{padding-inline:6px;gap:4px}}
 @container (max-width:520px){.right .tools #computeButton{max-width:105px}.sweepLine [data-compute-pick]{max-width:144px}}
 #computeBench summary{padding:9px 14px;cursor:pointer;border-top:1px solid var(--ui-edge,#dfe3e7);color:var(--ui-link,#27445c)}
-#computeTable{display:grid;grid-template-columns:1.13fr 1fr .84fr 1.05fr;margin:0 14px;font:11px/1.8 system-ui;font-variant-numeric:tabular-nums}
-#computeTable>*{padding:2px 3px;border-bottom:1px solid var(--ui-edge,#eff1f2);text-align:right}
-#computeTable>*:nth-child(4n+1){text-align:left}
+#computeTable{display:grid;grid-template-columns:minmax(80px,1.25fr) repeat(3,minmax(0,1fr));margin:0 14px;font:11px/1.8 system-ui;font-variant-numeric:tabular-nums}
+#computeTable>*{padding:2px;border-bottom:1px solid var(--ui-edge,#eff1f2);text-align:right}
+#benchScope{margin:0 14px 7px;width:calc(100% - 28px);border:1px solid var(--ui-edge);border-radius:0;background:var(--ui-panel);color:inherit;padding:5px;font:12px system-ui}
+#computeTable>*{min-width:0;overflow-wrap:anywhere}
+#computeTable>.benchModel{grid-column:1/-1;margin-top:5px;text-align:left;color:var(--ui-secondary);background:var(--ui-tint)}
+#computeTable>.benchFirst{text-align:left;font-family:Arial,system-ui,sans-serif;white-space:nowrap}
+#computeTable span.benchFirst{font-size:11px}
 #computeTable .quickest{color:var(--ui-good,#057054);font-weight:650}
 
 #scheduleInfo{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:0 14px 12px;color:var(--ui-link,#526375)}
