@@ -7,8 +7,10 @@ import amgx_solver
 ENGINES=('cpu','amgx','ogl','petsc')
 LOADS=('drag_N','front_N','rear_N','Cd')
 
-def compare(ref,row):
-    for k in ('run','vehicle','sha','partition','ranks','steps','cells','kmh','parts','series','area','rho','yaw','wheelbase'):
+def compare(ref,row,*,different_decomposition=False):
+    identity=('run','vehicle','sha','steps','cells','kmh','parts','series','area','rho','yaw','wheelbase')
+    if not different_decomposition:identity+=('partition','ranks')
+    for k in identity:
         if ref[k]!=row[k]:raise ValueError('Different inputs: '+k)
     if len(row['trace'])!=row['steps'] or len(ref['trace'])!=ref['steps']:
         raise ValueError('Mismatched steps')

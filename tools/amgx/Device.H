@@ -13,5 +13,10 @@ struct Device
     Device(const Device&)=delete;
     Device& operator=(const Device&)=delete;
     ~Device();
+#ifdef XUN_ASYNC
+    void stage();
+    int mapBytes=0;
+    float transferMs=0,expandMs=0;
+#endif
     int solve(bool setup);
 };

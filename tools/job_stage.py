@@ -10,7 +10,14 @@ if imported:
 elif not re.fullmatch(r'job-[a-f0-9]{14}',job) or not re.fullmatch('asm-[a-f0-9]{16}|cayman-[a-z0-9_]{8}',arg):
     raise ValueError('Invalid job or asset ID')
 base=Path('local-data/jobs')/job
-if imported and action=='gpu_run':
+os.environ.pop('XUN_MESH_RANKS',None)
+condition=base/'condition.json'
+perf=json.loads(condition.read_text()).get('perf') if imported and condition.is_file() else None
+if perf and action in ('mesh','speed_stock','speed_cayman') and perf['mesh']==12:
+    os.environ['XUN_MESH_RANKS']='12'
+if imported and perf and (action=='speed_run' or (action=='gpu_run' and json.loads(condition.read_text())['backend']=='amgx')):
+    cmd=['python3','-u','tools/p567/runtime.py',job,'speed_run',arg]
+elif imported and action=='gpu_run':
     backend=json.loads((base/'condition.json').read_text())['backend']
     driver='tools/amgx_solver.py' if backend=='amgx' else 'tools/gpu_solver.py'
     cmd=['python3','-u',driver,job,'speed_run',arg]

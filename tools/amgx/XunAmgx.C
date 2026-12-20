@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Fixed-grid, world communicator, scalar symmetric pressure systems, one GPU.
 #include <mpi.h>
+#ifdef XUN_ASYNC
+#include <thread>
+#include <chrono>
+#endif
 #include <algorithm>
 #include <vector>
 #include <memory>
@@ -129,8 +133,17 @@ struct Assembly {
         const double t=MPI_Wtime();
         MPI_Gatherv(coefficients.data(),at,MPI_DOUBLE,rank?nullptr:gpu->input,
                     sizes.data(),start.data(),MPI_DOUBLE,0,MPI_COMM_WORLD);
+#ifdef XUN_ASYNC
+        const double posted=MPI_Wtime();
+        MPI_Request rhsRequest;
+        MPI_Igatherv(residual.begin(),nLocal,MPI_DOUBLE,rank?nullptr:gpu->rhs,
+                    counts.data(),base.data(),MPI_DOUBLE,0,MPI_COMM_WORLD,&rhsRequest);
+        if(!rank)gpu->stage();
+        MPI_Wait(&rhsRequest,MPI_STATUS_IGNORE);
+#else
         MPI_Gatherv(residual.begin(),nLocal,MPI_DOUBLE,rank?nullptr:gpu->rhs,
                     counts.data(),base.data(),MPI_DOUBLE,0,MPI_COMM_WORLD);
+#endif
         int iterations=0;
         const double s=MPI_Wtime();
         if(rank==0){
@@ -140,10 +153,27 @@ struct Assembly {
                 <<" h2d="<<8*(gpu->count+gpu->n)<<" d2h="<<8*gpu->n
                 <<" gather_s="<<s-t<<" device_s="<<MPI_Wtime()-s<<endl;
         }
+#ifdef XUN_ASYNC
+        if(!rank)Info<<"XUN_PIPELINE pass="<<steps<<" map_bytes="<<gpu->mapBytes
+            <<" upload_ms="<<gpu->transferMs<<" expand_ms="<<gpu->expandMs
+            <<" rhs_window_s="<<s-posted<<endl;
+        // Avoid spinning all CPU ranks throughout the single-device solve.
+        MPI_Request ready;
+        MPI_Ibcast(&iterations,1,MPI_INT,0,MPI_COMM_WORLD,&ready);
+        int done=0;
+        do {
+            MPI_Test(&ready,&done,MPI_STATUS_IGNORE);
+            if(!done)std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }while(!done);
+#else
         MPI_Bcast(&iterations,1,MPI_INT,0,MPI_COMM_WORLD);
+#endif
         MPI_Scatterv(rank?nullptr:gpu->solution,counts.data(),base.data(),MPI_DOUBLE,
                      correction.data(),nLocal,MPI_DOUBLE,0,MPI_COMM_WORLD);
         for(int i=0;i<nLocal;i++)psi[i]+=correction[i];
+#ifdef XUN_ASYNC
+        if(!rank)Info<<"XUN_PIPELINE_RETURN pass="<<steps<<" elapsed_s="<<MPI_Wtime()-t<<endl;
+#endif
         return iterations;
     }
 };
