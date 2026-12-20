@@ -166,17 +166,37 @@ function renderLoads(){
  for(const [name,values] of items){
     const tr=add(node('tr'),node('td',name));
     const change=values===delta;
+    tr.classList.toggle('loadDelta',change);
     for(const k of Object.keys(labels)){
        const n=values?.[k];
        const cell=node('td',(change?signed:fmt)(n,k==='Cd'?5:k==='Cl'?4:2));
        cell.dataset.metric=labels[k]+(k.endsWith('_N')?' N':'');
        if(change&&n)cell.dataset.sign=n>0?'plus':'minus';
+       if(change&&['front_down_N','rear_down_N'].includes(k)&&Number.isFinite(n)){
+          const span=Math.max(Math.abs(delta.front_down_N||0),Math.abs(delta.rear_down_N||0));
+          cell.style.setProperty('--fraction',(span?Math.abs(n)*48/span:0)+'%');
+          cell.classList.add('axleChange');cell.title='前后轴共用零点和刻度，向右增载，向左减载'
+       }
        tr.append(cell)
     }
     $('metricsA').append(tr)
  }
  $('noLoads').hidden=!!data;
- q('#loads table').hidden=!data;
+ const fullTable=q('#loads table');
+ fullTable.hidden=!data;
+ // Narrow screens transpose the same formatted cells, keeping A, B and Δ together.
+ q('#loads .compactLoads')?.remove();
+ if(data){
+    const small=node('table',null,'compactLoads');
+    small.setAttribute('aria-label','气动载荷与系数');
+    const rows=[...$('metricsA').rows],body=node('tbody');
+    small.append(add(node('thead'),add(node('tr'),node('th','指标'),...rows.map(r=>node('th',r.cells[0].textContent)))),body);
+    for(let i=1;i<fullTable.rows[0].cells.length;i++){
+       const th=fullTable.rows[0].cells[i].cloneNode(true);th.scope='row';
+       body.append(add(node('tr'),th,...rows.map(r=>r.cells[i].cloneNode(true))))
+    }
+    fullTable.after(small)
+ }
  q('.loadReference').hidden=!hasReference;
  txt('hint',!result?(baseline?'当前版本未求解，仅显示参照':'当前车型未求解'):'下压力为正时向下');
  const cd=$('cdOpen');
@@ -190,26 +210,40 @@ function renderLoads(){
  desk.update();renderAxles(result?delta||data:null,!!delta);
  $('dual').disabled=active===ref||!hasReference;
 }
-function updateReadout(i=3){
+function updateReadout(i){
  if(!result)return;
- const m=result.summary,st=m.underbody.stations[i];
+ const m=result.summary,st=m.underbody?.stations?.[i];if(!st)return;
  txt('position','X = '+st.x_m.toFixed(1)+' m');txt('readout',fmt(st.mean_speed_mps));txt('flux',fmt(st.partial_Q_m3s,3)+' m³/s');
  txt('height',fmt(1000*m.clearance_m)+' mm');txt('wallHeight',fmt(1000*m.mesh_clearance_m)+' mm');
  const ds=comparison?.stations?.[i];
  txt('sectionHelp',(m.variant?.parameters?.rear_diffuser?'几何最低点包含导流片。':'')+'每站窗口 1 m × '+Math.round(m.underbody.height_m*1000)+' mm。'+(ds?(ds.available?'相对参照，平均流速 '+signed(ds.delta_speed_mps,3)+' m/s，局部流量 '+signed(ds.delta_partial_Q_m3s,4)+' m³/s。':'采样窗口尺寸不同或受几何干涉，无法对比。'):'流量只计窗口内的纵向分量。'));
- all('#stations button').forEach((b,j)=>b.classList.toggle('active',j===i))
+ all('#stations button').forEach((b,j)=>{b.classList.toggle('active',j===i);b.setAttribute('aria-pressed',String(j===i))})
 }
 function renderStations(){
  $('stations').replaceChildren();
- if(!result){for(const k of ['position','readout','flux','height','wallHeight'])txt(k,'—');txt('sectionHelp','当前装配未求解，无速度场。');return}
+ if(!result?.summary?.underbody?.stations?.length){
+   for(const k of ['position','readout','flux','height','wallHeight'])txt(k,'—');
+   txt('sectionHelp',result?'该算例没有车底测站数据。':'当前装配未求解，无速度场。');return
+ }
  let sts=result.summary.underbody.stations,max=Math.max(...sts.map(s=>s.mean_speed_mps||0),1);
  sts.forEach((s,i)=>{
-    const b=action('',()=>setStation(i)),bar=node('span');bar.style.height=Math.round(49*s.mean_speed_mps/max)+'px';
-    b.disabled=s.available===false;b.title=fmt(s.mean_speed_mps)+' m/s';add(b,bar,s.x_m.toFixed(1));$('stations').append(b)
- });updateReadout()
+    const b=action('',()=>setStation(i)),bar=node('span');
+    b.disabled=s.available===false||!Number.isFinite(s.mean_speed_mps);
+    const v=b.disabled?'—':fmt(s.mean_speed_mps,2);
+    bar.style.height=b.disabled?'0':Math.max(0,Math.round(46*s.mean_speed_mps/max))+'px';
+    b.title=b.ariaLabel='X '+s.x_m.toFixed(1)+' m · '+v+' m/s';
+    add(b,node('b',v),bar,s.x_m.toFixed(1));$('stations').append(b)
+ });
+ const best=sts.map((s,i)=>({i,x:Math.abs(s.x_m)})).filter(({i})=>!$('stations').children[i].disabled).sort((a,b)=>a.x-b.x)[0];
+ if(best)updateReadout(best.i);
+ else{for(const k of ['position','readout','flux','height','wallHeight'])txt(k,'—');txt('sectionHelp','当前测站没有有效流速。')}
 }
-function setStation(i){if(!result||!result.summary.underbody.stations[i]?.mean_speed_mps)throw Error('该测站不可用');
- selectTab('under');setCamera({preset:'base'});apply('station',{index:i});updateReadout(i)}
+function setStation(i){
+ const st=result?.summary?.underbody?.stations?.[i];
+ if(!Number.isFinite(st?.mean_speed_mps)||st.available===false)throw Error('该测站不可用');
+ if($('under').hidden||$('scenePane').hidden)selectTab('under');
+ setCamera({preset:'base'});apply('station',{index:i});updateReadout(i)
+}
 const windows=()=>all('#viewer iframe').map(e=>e.contentWindow).filter(w=>w?.applyAction&&w?.tunnel);
 const apply=(key,data)=>windows().forEach(w=>w.applyAction(key,data));
 function layers(){
@@ -222,7 +256,7 @@ function showCounts(){
  const ready=flow&&flow.tracks!==0&&!liveEdit;
  const moving=ready&&$('motion').checked&&($('flow').checked||$('lowFlow').checked);
  txt('flowStatus',!ready?'求解后可查看气流':(flow.renderer==='Canvas'?'软件渲染':'WebGL 2')+' · '+(moving?'动态回放':'静态流线')+' · 稳态 CFD 轨迹，1× 为实际流速的 1/20');
- $('playback').disabled=!moving;
+ $('playback').disabled=!moving&&!windows().some(w=>w.tunnel.field?.playing());
  if(flow)Array.from($('airLegend').children).forEach((e,i)=>e.textContent=i?+(i*.5*flow.reference).toFixed(2):'0 m/s');
  let s=windows().at(-1)?.snapshot();txt('count',isRun(active)?s?.count||'0':'—');txt('visibleCount',isRun(active)?s?.visible||'':'未求解');
  if(result&&!speedUI.scene()){const m=result.summary;$('density').max=Math.max(4,($('flow').checked?m.streamlines-m.underbody_tracks:0)+($('lowFlow').checked?m.underbody_tracks:0))}
@@ -233,38 +267,40 @@ function setMode(k){
  if(!speedUI.scene()&&!result&&k==='cp')throw Error('未求解的装配只能查看网格。');
  mode=k;all('button[data-mode]').forEach(e=>{e.classList.toggle('active',k===e.dataset.mode);e.setAttribute('aria-pressed',String(k===e.dataset.mode));e.disabled=!!liveEdit||!speedUI.scene()&&!result&&e.dataset.mode==='cp'});apply('mode',k)
 }
-// Leave space for the Cp scale on small stacked views. Zoom only the default split view.
-function splitFraming(){
- return split&&!matchMedia('(max-width:640px)').matches ? 0.91 : 1
-}
-function cameraView(w,state){
- w.applyAction('camera',state);
- if(state.preset!=='home'||splitFraming()===1)return;
- const c=w.tunnel.camera();
- if(c.position&&c.target){
-    c.position=c.position.map((x,i)=>c.target[i]+(x-c.target[i])*splitFraming());
-    w.tunnel.setCamera(c)
+// A preset fits the current geometry again on resize. A manual camera preserves the user's orbit.
+function markCamera(){
+ $('spin').classList.toggle('active',spin);$('spin').setAttribute('aria-pressed',String(spin));
+ if($('cameraPick'))$('cameraPick').value=preset;
+ for(const b of all('[data-view]')){
+    const current=preset===b.dataset.view;
+    b.classList.toggle('active',current);b.setAttribute('aria-pressed',String(current))
  }
+}
+function stepZoom(factor){
+ const w=windows().at(-1);if(!w)return;
+ const state=w.tunnel.camera();state.spin=false;
+ if(state.position)state.position=state.position.map((v,i)=>state.target[i]+(v-state.target[i])/factor);
+ else state.zoom=Math.max(.12,Math.min(12,state.zoom*factor));
+ setCamera(state)
 }
 function setCamera(state){
  preset=state.preset||'';spin=!!state.spin;camera=state.position||state.yaw!==undefined?state:null;
- $('spin').classList.toggle('active',spin);
- all('[data-view]').forEach(e=>e.classList.toggle('active',preset===e.dataset.view));
- for(const w of windows())cameraView(w,state);
+ markCamera();
+ for(const w of windows())w.applyAction('camera',state);
  if(preset==='base'||preset==='home')setLayers({flow:preset==='home',lowFlow:true});
 }
 function draw(){
  const v=$('viewer');++sceneNo;let count=sceneNo;
  const previous=windows().at(-1);
- camera=previous?.tunnel.camera()||camera;
+ camera=preset?null:previous?.tunnel.camera()||camera;
+ markCamera();
  const scene=speedUI.scene();
  split=split&&(scene?scene.ids.length>1:ref!==active);
  if(previous&&camera?.position&&v.classList.contains('split')!==split&&v.clientHeight>0&&v.clientWidth>0){
-    const fit=(width,height)=>Math.max(3.52,5.69*height/width);
+    const fit=(width,height)=>Math.max(1,1.5*height/width);
     const stacked=matchMedia('(max-width:640px)').matches;
     const cols=split&&!stacked?2:1,rows=split&&stacked?2:1;
     let factor=fit(v.clientWidth/cols,v.clientHeight/rows)/fit(previous.innerWidth,previous.innerHeight);
-    if(preset==='home'&&!stacked)factor*=split?0.91:1/0.91;
     camera.position=camera.position.map((x,i)=>camera.target[i]+(x-camera.target[i])*factor)
  }
  v.replaceChildren();v.classList.toggle('split',split);$('dual').classList.toggle('active',split);$('dual').setAttribute('aria-pressed',String(split));sizeDock();
@@ -276,21 +312,29 @@ function draw(){
 }
 window.frameReady=(w,id)=>{
  if(!windows().includes(w))return;
- w.applyAction('mode',mode);w.applyAction('layers',layers());w.tunnel.budget?.(computeUI.budget());
- if(camera)w.applyAction('camera',camera);else if(preset)cameraView(w,{preset,spin});
+ gpuPanel.connect(w);
+ w.applyAction('mode',mode);w.tunnel.budget?.(computeUI.budget());
+ if(camera)w.applyAction('camera',camera);else if(preset)w.applyAction('camera',{preset,spin});
+ w.applyAction('layers',layers());
  const doc=w.document;
  let queued=0;
  function propagate(){
     if(queued)return;
     queued=requestAnimationFrame(()=>{
         queued=0;if(!windows().includes(w))return;
-        camera=w.tunnel.camera();workSession.schedule();spin=camera.spin;$('spin').classList.toggle('active',spin);
-        if(split&&engineeringUI.linked())for(let other of windows())if(other!==w)other.tunnel.setCamera(camera);
+        camera=w.tunnel.camera();preset=w.tunnel.preset?.()||'';spin=camera.spin;markCamera();workSession.schedule();
+        if(!preset&&split&&engineeringUI.linked())for(let other of windows())if(other!==w)other.tunnel.setCamera(camera);
     })
  }
  for(const name of ['pointermove','wheel','pointerup'])doc.addEventListener(name,e=>{if(e.buttons||name!=='pointermove'){propagate();if(name!=='pointermove')setTimeout(propagate,480)}});
  doc.addEventListener('dblclick',()=>setCamera({preset:'home'}));
  if(modern&&tab==='parts')connectDraft(w);
+ if(split){
+    const [a,b]=windows().map(view=>view.tunnel);
+    if(a&&b&&a.unit===b.unit){
+      a.fitWith?.(b.fitGeometry);b.fitWith?.(a.fitGeometry)
+    }
+ }
  if(tab==="engineering")engineeringUI.ready(w,id);
  showCounts();announce()
 };

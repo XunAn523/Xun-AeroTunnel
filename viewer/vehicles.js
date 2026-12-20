@@ -451,7 +451,8 @@ function fieldControl(k,f,b,values,enabled,v,update){
  slider.oninput=()=>{number.value=slider.value;number.oninput()};
  number.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(number.checkValidity())number.blur()}};
  paint();
- const entry=add(node('div',null,'fitEntry'),number,node('span',unit));
+ label.append(node('span',' '+unit,'fitUnit'));
+ const entry=add(node('div',null,'fitEntry'),number);
  const top=add(node('div',null,'fieldTop'),label,bounds,entry);
  row.append(top,slider);
  return row
@@ -505,6 +506,7 @@ function editConfiguration(v){
    preview.disabled=mesh.disabled=saving||!!invalid||!activeKeys.length||!v.baseline_id;
    sweep.disabled=calc.disabled=saving||!!invalid;
    if(!invalid)syncDraft(v,changed,activeKeys);
+   desk.partNote(v,activeKeys,changed,invalid);
    desk.update();workSession.schedule()
  }
  function toggle(k){
@@ -517,6 +519,8 @@ function editConfiguration(v){
  }
  for(const zone of zoneNames){
     const items=keys.filter(k=>partZone(k,draft[k])===zone);
+    // Imports without an assigned position use this section only after they exist.
+    if(zone==='待定位'&&!items.some(k=>k in draft))continue;
     const group=node('details',null,'partGroup');group.dataset.zone=zone;
     const count=items.filter(included).length;
     group.open=!m.folds.has(zone)&&(count>0||m.expanded?.has(zone)||!activeKeys.length&&zone==='车头');
@@ -540,7 +544,9 @@ function editConfiguration(v){
          if(liveEdit&&!m.closed.has(k))focusPart.click()
        },'zoneName');
        pick.dataset.edit=k;pick.title=label;pick.ariaExpanded=String(exists&&!m.closed.has(k));
-       const title=add(node('div',null,'zoneTitle'),check,pick,node('div',null,'space'));
+       const side=({both:'左右',left:'左侧',right:'右侧'})[draft[k]?.side];
+       if(side)pick.append(node('span',' · '+side));
+       const title=add(node('div',null,'zoneTitle'),check,pick);
        if(exists){
           const manage=action(locked?'已锁定':'···',()=>{editingParts.set(vid,k);return garageUI.manage(v,k)});
           manage.ariaLabel='管理 '+label;if(k===selected)manage.id='instanceManage';title.append(manage)
@@ -580,6 +586,8 @@ function editConfiguration(v){
  if(vid===stockID)buttons.append(mesh);
  if(!Object.keys(draft).length&&savedParts.has(vid))buttons.append(action('恢复上次组合',showFitted));
  footer.append(add(node('label','参照方案'),refMenu),status,buttons);
+ footer.querySelector('.zoneButtons').append(header.querySelector('#deviceOpen'));
+ list.prepend(gpuPanel.fit(v));
  root.replaceChildren(list,add(node('div',null,'zoneTop'),header),footer);
  $('partTools').replaceChildren(stl);
  root.scrollTop=prior;
