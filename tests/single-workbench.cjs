@@ -2,10 +2,11 @@
 // Use the published catalog and fake conversation endpoints. Reject queued work.
 const assert=require('node:assert/strict');
 const base=process.env.XA_URL||'http://127.0.0.1:18762/';
-const webgl=process.argv.includes('--webgl');
+const native=process.argv.includes('--gpu');
+const webgl=native||process.argv.includes('--webgl');
 const {chromium}=require('../viewer/node_modules/playwright-core');
 (async()=>{
-const b=await chromium.launch({channel:process.env.XA_BROWSER||'msedge',headless:true,args:webgl?['--enable-unsafe-swiftshader','--use-angle=swiftshader']:['--disable-webgl']});
+const b=await chromium.launch({channel:process.env.XA_BROWSER||'msedge',headless:true,args:native?['--enable-gpu','--use-angle=d3d11']:webgl?['--enable-unsafe-swiftshader','--use-angle=swiftshader']:['--disable-webgl']});
 const p=await b.newPage({deviceScaleFactor:process.argv.includes('--capture')?1:.8,viewport:{width:1600,height:960}});
 const errs=[],forbidden=[];
 p.setDefaultTimeout(14500);
@@ -46,6 +47,13 @@ await p.route('**/api/tool/conversation_*',r=>{
 });
 await p.route('**/api/tool/folder_list',r=>r.fulfill({json:{items:[]}}));
 const chatPick=async id=>{await click('[data-chat-id="sim-'+id+'"] .rowMain');await p.waitForFunction(id=>cid==='sim-'+id&&$('chatTitle').textContent===conversation.title,id);await wait(420)};
+if(native){
+ p.on('console',msg=>{if(msg.type()==='error'||msg.text().match(/WebGPU|INVALID|shader|GL_INVALID/i))console.log(msg.text().slice(0,1200))});
+ await require('./gpu-workbench.cjs')({p,click,go,wait,checks,visible,nav,forbidden,errs});return
+}
+if(process.argv.includes('--scene')){
+ await require('./tunnel-scene.cjs')({p,webgl,click,go,wait,checks,visible});return
+}
 if(process.argv.includes('--agent')){
  await require('./agent-conversation.cjs')({p,chats,click,wait,visible,go,checks,forbidden});return
 }
