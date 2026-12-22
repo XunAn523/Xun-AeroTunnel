@@ -138,6 +138,17 @@
  <header><b>计算性能</b><small id="computeState">读取中</small><button id="computeClose" aria-label="关闭性能面板">×</button></header>
  <label>新任务求解器<select id="computeChoice" data-compute-pick aria-label="新任务求解器"></select></label>
  <p id="computeNote"></p>
+ <div id="execStages" hidden aria-live="polite"></div>
+ <details id="execPolicy" hidden>
+  <summary>并行与调度 <span id="execBadge"></span></summary>
+  <label>新网格<select id="execMesh"><option value="serial">串行 · 标准</option><option value="parallel">12 进程 · 独立网格</option></select></label>
+  <label>CPU 求解<select id="execMPI"><option value="auto">按实测选择</option><option value="baseline">固定 12 进程</option><option value="tuned">实测候选</option><option value="8">手动 · 8 进程</option><option value="16">手动 · 16 进程</option><option value="20">手动 · 20 进程</option><option value="24">手动 · 24 进程</option></select></label>
+  <label>AmgX 传输<select id="execCUDA"><option value="auto">按实测选择</option><option value="sync">同步</option><option value="async">异步 · 试验</option></select></label>
+  <label>任务调度<select id="execOverlap"><option value="on">准备 / 求解 / 报告重叠</option><option value="off">逐项执行</option></select></label>
+  <div id="execDetail"></div>
+  <p>仅用于常规车速计算。并行网格单独缓存，拓扑可能变化。新车型自动使用标准配置，手动选项用于试算。</p>
+  <button type="button" id="execSave" disabled>应用设置</button><p id="execNotice" role="status"></p>
+ </details>
  <div id="scheduleInfo"><span>本地推理建议</span><b id="aiRoute">—</b><span>气流帧率上限</span><b id="renderBudget">—</b><span>排队任务</span><b id="queueDepth">—</b></div>
  <p id="queueWait" hidden></p>
  <div class="meterHead"><span>整机负载</span><span>近 90 秒 · 3 秒采样</span></div>
@@ -147,7 +158,7 @@
  </div>
  <div class="meterHead"><span id="deviceName"></span><span id="thermals"></span></div>
  <details id="computeBench" hidden>
-  <summary id="benchTitle">本机求解对照</summary>
+  <summary id="benchTitle">本机求解对照 · 12 进程</summary>
   <select id="benchScope" aria-label="选择实测算例"></select>
   <div id="computeTable"></div><p id="benchMethod"></p>
  </details>

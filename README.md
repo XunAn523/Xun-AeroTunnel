@@ -1,5 +1,7 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[CPU 与 GPU P5–P7 · 并行建网、异步 AmgX 与任务调度](docs/v2/p567.md)　[15 个算例实测](docs/v2/p56-solver.csv)　[批次对照](docs/v2/p7-batch.csv)
+
 [GPU P4 · AmgX 接入与智能调度](docs/v2/p4-amgx.md)　[四后端风洞实测](docs/v2/p4-amgx.csv)
 
 [GPU P0–P3 使用与验证](docs/v2/gpu-workbench.md)　[打开三维流场面板](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=lines)　[15 个算例积分对照](docs/v2/gpu-post.csv)　[GPU 渲染性能](docs/v2/gpu-render.csv)　[装配预检](docs/v2/gpu-fit.csv)

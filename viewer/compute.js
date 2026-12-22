@@ -110,10 +110,71 @@ const computeUI=(()=>{
    };
    menu.onchange()
  }
+ let pendingPolicy=false,saving=false,policyRevision=0;
+ const inputs=['execMesh','execMPI','execCUDA','execOverlap'];
+ for(const id of inputs)find(id).onchange=()=>{
+   pendingPolicy=true;find('execSave').disabled=false;write('execNotice','更改尚未应用')
+ };
+ find('execSave').onclick=async()=>{
+   if(saving)return;
+   saving=true;find('execSave').disabled=true;
+   inputs.forEach(k=>find(k).disabled=true);
+   try{
+     const saved=await tool('compute_tune',{parallel_mesh:find('execMesh').value==='parallel',mpi:find('execMPI').value,
+       cuda:find('execCUDA').value,overlap:find('execOverlap').value==='on'});
+     ++policyRevision;
+     if(state?.execution)state.execution.settings=saved;
+     pendingPolicy=false;write('execNotice','已保存。新批次将按当前设置预检。');
+     await poll();window.dispatchEvent(new Event('xa-compute-change'))
+   }catch(e){write('execNotice',e.message);find('execSave').disabled=false}
+   finally{saving=false;inputs.forEach(k=>find(k).disabled=false)}
+ };
+ function execution(s){
+   const p=s.execution;
+   find('execPolicy').hidden=!p;
+   if(!p)return;
+   if(!pendingPolicy&&!saving){
+     const a=p.settings;
+     const v=[a.parallel_mesh?'parallel':'serial',a.mpi,a.cuda,a.overlap?'on':'off'];
+     inputs.forEach((k,i)=>{if(document.activeElement!==find(k))find(k).value=v[i]});
+   }
+   write('execBadge','CPU '+p.cpu.ranks+' · AmgX '+(p.amgx.async?'异步':'同步'));
+   const x=p.measurements;
+   const detail=find('execDetail');
+   const report=x?[
+     ['同车型 · '+x.count+' 组均值','10 步用时 (s)'],
+     ['CPU · 12 → '+x.ranks+' 进程',x.baseline.toFixed(2)+' → '+x.tuned.toFixed(2)],
+     ['AmgX · 同步 → 异步',x.amgx.toFixed(2)+' → '+x.pipeline.toFixed(2)]
+   ]:[['此车型暂无对照','自动沿用基线']];
+   if(x&&!x.cpu_ok)report.push(['候选 MPI','未通过复核']);
+   if(x&&!x.async_ok)report.push(['异步 AmgX','暂不可用']);
+   if(p.meshes?.total)report.push(['并行网格 · '+p.meshes.total+' 套中位数',p.meshes.serial_s.toFixed(1)+' → '+p.meshes.parallel_s.toFixed(1)+' s']);
+   if(x?.confirm?.tuned){
+     report.push(['百步 CPU · 12 → '+x.ranks,x.confirm.baseline.seconds.toFixed(1)+' → '+x.confirm.tuned.seconds.toFixed(1)+' s'])
+   }
+   if(p.batch?.count)report.push(['批次回放 · '+p.batch.count+' 组',p.batch.sequential.toFixed(1)+' → '+p.batch.overlap.toFixed(1)+' s']);
+   const fingerprint=JSON.stringify(report);
+   if(detail.dataset.key!==fingerprint){
+     detail.dataset.key=fingerprint;
+     detail.replaceChildren(...report.flatMap(r=>r.map((v,i)=>{
+       const el=document.createElement(i?'b':'span');el.textContent=v;return el
+     })))
+   }
+   const list=find('execStages');list.hidden=!s.tasks?.length;
+   const next=JSON.stringify(s.tasks);
+   if(list.dataset.current===next)return;
+   list.dataset.current=next;list.replaceChildren();
+   for(const t of s.tasks||[]){
+     const b=document.createElement('button');b.type='button';
+     b.textContent=({prep:'准备',solver:'求解',report:'报告'}[t.lane]||'执行')+' · '+t.name+' · '+(t.wait||(t.stage==='solving'?t.step+' 步':typeof jobLabel==='function'?jobLabel(t):t.stage));
+     b.onclick=async()=>{try{const j=await tool('job_get',{job_id:t.job_id});desk.hideCompute();await logs(j)}catch(e){showError(e)}};
+     list.append(b)
+   }
+ }
  function render(s){
     const gpu=s.gpu,ram=s.ram,t=s.task;
     const before=options.join(',');
-    options=['auto',...s.options];state=s;ready=true;compare(s.comparison);
+    options=['auto',...s.options];state=s;ready=true;compare(s.comparison);execution(s);
     const dispatch=s.schedule||{};if(typeof desk!=='undefined')desk.statusUpdate(t,dispatch);
     write('aiRoute',dispatch.inference==='cuda'?'GPU · CUDA':'CPU');
     write('renderBudget',(dispatch.render_fps||60)+' fps');
@@ -142,12 +203,15 @@ const computeUI=(()=>{
  async function poll(){
    if(waiting||document.hidden)return;
    waiting=true;
+   const revision=policyRevision;
    try{
      let car='';
      try{car=vehicleOf(active)?.vehicle_id||''}catch{}
      const r=await fetch('/api/compute'+(car?'?vehicle_id='+encodeURIComponent(car):''),{cache:'no-store',signal:AbortSignal.timeout(6500)});
      if(!r.ok)throw Error();
-     render(await r.json())
+     const body=await r.json();
+     if(revision===policyRevision)render(body);
+     else queueMicrotask(poll)
    }catch{
      options=['auto','cpu'];ready=false;state=null;sync();
      for(const id of ['computeLive','cpuNow','gpuNow','runningEngine','runningRate','cpuMem','gpuMem','thermals'])write(id,'—');
@@ -320,6 +384,12 @@ const computeUI=(()=>{
  window.addEventListener('resize',()=>{if(!panel.hidden)position()});
  document.addEventListener('visibilitychange',poll);
  setInterval(poll,3000);sync();poll();
- const useStudy=()=>backend()==='auto'?(speedUI.enabled()&&!!state?.schedule?.auto&&state.schedule.auto!=='cpu'):backend()!=='cpu';
+ const useStudy=()=>{
+    const engine=backend(),policy=state?.execution;
+    if(!['auto','cpu'].includes(engine))return true;
+    if(!speedUI.enabled())return false;
+    if(engine==='auto'&&state?.schedule?.auto&&state.schedule.auto!=='cpu')return true;
+    return !!policy&&(policy.settings.parallel_mesh||policy.cpu.ranks!==12||policy.cpu.bind!=='default')
+ };
  return {refresh,backend,label,picker,sync,useStudy,budget:()=>state?.schedule?.render_fps||60}
 })();

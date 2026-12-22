@@ -73,7 +73,13 @@ def encode(path,obj):
     publish(path,json.dumps(obj,ensure_ascii=False,indent=2,allow_nan=False).encode('utf8'))
 def recipe():
     files=['cayman_case.py','floor_mesh.py','stock_mesh.py','variant_mesh.py','stock_run.py','cayman_solve.py','join_cells.py']
-    return digest([VERSION,PROFILE,'v2412',*[sha(ROOT/'tools'/k) for k in files]])
+    # The two exact opt-in entry points retain the original serial/12-rank recipe.
+    # Alternative mesh/MPI settings key their own results in app.accel.
+    equivalent={
+        '0bbac510388ad428faaa12e7188cb204b16c011bb5ee83fe1e2c3fa573e0707f':'1f4c0ff4c7b75334fff93d0333b40919df2723b5583cd46ce001e0fde7e3dd18',
+        '5a2169e35cd88205adc76b96424d80a54391f347fa1340b7d3e3961f9fcb44e8':'761a6cb4190fea8527d883a66019ab05a2a2aa8cf2512da4e9e74d904fb60cc5'}
+    hashes=[sha(ROOT/'tools'/k) for k in files]
+    return digest([VERSION,PROFILE,'v2412',*[equivalent.get(h,h) for h in hashes]])
 def digest(o):
     return hashlib.sha256(json.dumps(o,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 def sha(path):

@@ -131,7 +131,8 @@ def main():
                 if PG and lease:
                     try:
                         with sql(True) as c:
-                            for jid in list(lease):renew(c,jid)
+                            for jid in list(lease):
+                                if get('job',jid,c)['stage'] not in END:renew(c,jid)
                     except Exception:traceback.print_exc()
                 time.sleep(8)
         threading.Thread(target=heartbeat,daemon=True).start()
@@ -152,23 +153,40 @@ def main():
                     if not (f/'wsl-stage.json').exists():break
                     time.sleep(.5)
                 job_update(job['job_id'],stage='interrupted',error='执行进程已重启，原任务停止后可重试')
+        if PG:
+            from concurrent.futures import ThreadPoolExecutor
+            workers=ThreadPoolExecutor(max_workers=3,thread_name_prefix='aero')
+            futures={}
         while True:
             try:halt=stopping()
             except Exception:
                 if not PG:raise
                 time.sleep(4);continue
             if halt:
+                if PG:workers.shutdown(wait=True)
                 (DATA/'heartbeat').unlink(missing_ok=True)
                 return
             (DATA/'heartbeat').touch()
             if PG:
                 try:
                     from app.vehicles import resume_fit
-                    if resume_fit():continue
+                    for jid,future in list(futures.items()):
+                        if not future.done():continue
+                        try:future.result()
+                        except Exception as error:
+                            traceback.print_exc()
+                            if get('job',jid)['stage'] not in END:
+                                job_update(jid,stage='failed',error=str(error)[-500:])
+                        futures.pop(jid)
+                        lease.pop(jid,None)
+                    if not futures and resume_fit():continue
+                    if len(futures)>=3:
+                        time.sleep(.8);continue
                     job=claim(owner)
                     if job:
-                        try:run_job(job)
-                        finally:lease.pop(job['job_id'],None)
+                        jid=job['job_id']
+                        futures[jid]=workers.submit(run_job,job)
+                    elif futures:time.sleep(1)
                     else:
                         from app.campaign import dispatch
                         if not dispatch():time.sleep(1.6)

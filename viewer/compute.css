@@ -82,3 +82,15 @@
 #computePanel #p6View button:hover{background:var(--ui-tint,#eef6f6)}
 #computePanel #p6View [hidden]{display:none}
 #computePanel #p6View button:disabled{opacity:.45;cursor:default}
+#execPolicy summary{padding:9px 14px;cursor:pointer;border-block:1px solid var(--ui-edge);font-weight:600}
+#execBadge{font:11px system-ui;color:var(--ui-muted);margin-left:6px}
+#execPolicy select{padding:4px;min-width:0;max-width:68%;border-radius:0;background:var(--ui-panel);color:inherit;font:12px system-ui;border:1px solid var(--ui-edge)}
+#computePanel #execSave{padding:6px 12px;margin:0 14px;background:var(--ui-tint);border:1px solid var(--ui-edge);color:var(--ui-link)}
+#execStages>button{display:block;width:100%;padding:6px 14px;border-top:1px solid var(--ui-edge);text-align:left;line-height:1.5;overflow-wrap:anywhere}
+#execPolicy p,#execNotice{line-height:1.6}
+#execDetail{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 6px;margin:4px 14px;padding:8px 0;border-block:1px solid var(--ui-edge);font:12px/1.5 system-ui;font-variant-numeric:tabular-nums}
+#execDetail b{text-align:right;font-weight:500}
+#execDetail :nth-child(-n+2){color:var(--ui-muted)}
+#computePanel #execSave:disabled{opacity:.55;cursor:default}
+#execNotice:empty{display:none}
+#execPolicy[open]{padding-bottom:10px}

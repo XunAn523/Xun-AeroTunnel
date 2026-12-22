@@ -52,6 +52,9 @@ def source_key(key,tick,backend_hash=None):
 def check_backend(j):
     from app.compute import profile
     selected=profile(j.get('backend','cpu'))
+    if j.get('perf'):
+        from app.accel import bind_profile
+        selected=bind_profile(selected,j['perf'])
     if selected.get('backend_hash')!=j.get('backend_hash') or selected['mpi_ranks']!=j.get('mpi_ranks',12):
         raise ValueError('求解后端已更改，请重新创建批次')
     return selected
@@ -59,13 +62,13 @@ def check_backend(j):
 def point_source(c,series_item,tick,engine):
     key=source_key(series_item['key'],tick,engine.get('backend_hash'))
     cached=get('speed_cache',key,c,True)
-    run_id=(cached or {}).get('run_id') or (series_item['legacy_run'] if tick==1080 and engine['backend']=='cpu' else None)
+    run_id=(cached or {}).get('run_id') or (series_item['legacy_run'] if tick==1080 and engine['backend']=='cpu' and not engine.get('backend_hash') else None)
     if run_id and not c.execute("select 1 from run where id=%s and status='verified'",(run_id,)).fetchone():run_id=None
     shared=None if run_id else c.execute("""select id from job where dedupe_key=%s
         and kind='solve' and state in ('queued','leased','running')""",(key,)).fetchone()
     return key,run_id,shared
 
-def plan(vehicle_id,speeds_kmh,parts,disabled,reference,submit=False,idempotency_key='',backend='cpu'):
+def plan(vehicle_id,speeds_kmh,parts,disabled,reference,submit=False,idempotency_key='',backend='cpu',expected_profile=None,execution_id=''):
     if not PG:raise ValueError('多车速计算需要本机 V2 服务')
     from app.compute import profile
     requested=backend
@@ -78,11 +81,13 @@ def plan(vehicle_id,speeds_kmh,parts,disabled,reference,submit=False,idempotency
         ensure_all(active)
     name,g=car_spec(vehicle_id)
     if requested=='auto':
-        from app.schedule import choose
+        from app.schedule import recommend
         from app.compute import sample
-        backend,reason=choose(sample(),name,vehicle_id)
+        backend,reason=recommend(sample(),name,vehicle_id)
     else:reason='手动指定求解器'
-    preferred=profile(backend)
+    from app import accel
+    preferred=accel.picked(profile(backend),vehicle_id)
+    reuse_base=requested=='auto' or (requested=='cpu' and preferred.get('perf') and accel.settings()['mpi']=='auto')
     recipe_hash=speed_recipe()
     def build(c):
         engine,backend=preferred,preferred['backend']
@@ -109,15 +114,23 @@ def plan(vehicle_id,speeds_kmh,parts,disabled,reference,submit=False,idempotency
         def locate(profile):
             return {(tick,i):point_source(c,item,tick,profile) for tick in speeds for i,item in enumerate(series)}
         sources=locate(engine)
-        if requested=='auto' and backend!='cpu':
+        if reuse_base and preferred.get('backend_hash') and (preferred.get('perf') or {}).get('mesh')!=12:
             cpu=profile('cpu')
             existing=locate(cpu)
             def fresh(points):return sum(not (tag or jid) for _,tag,jid in points.values())
             if fresh(existing)<fresh(sources):
                 backend,engine,sources='cpu',cpu,existing
                 policy=dict(requested_backend=requested,reason='优先复用同车型 CPU 已有结果或排队任务，减少新算点')
+        token=digest([vehicle_id,recipe_hash,engine])
+        if execution_id and token!=execution_id:raise ValueError('求解配置已发生变化，请重新预检')
+        if expected_profile is not None and any(engine.get(k)!=expected_profile.get(k) for k in ('backend','backend_hash','mpi_ranks','perf')):
+            raise ValueError('求解配置已发生变化，请重新预检')
         sid=uid('study')
-        study=dict(**engine,scheduling=policy,study_id=sid,vehicle_id=vehicle_id,name=name,created=now(),series=series,
+        perf=engine.get('perf',{})
+        summary=f"{engine['mpi_ranks']} 进程"
+        if backend=='amgx':summary+=' · 异步' if perf.get('async') else ' · 同步'
+        summary+=' · 并行网格' if perf.get('mesh')==12 else ' · 标准网格'
+        study=dict(**engine,execution_id=token,execution_text=summary,scheduling=policy,study_id=sid,vehicle_id=vehicle_id,name=name,created=now(),series=series,
             reference_index=configs.index(compare),candidate_index=configs.index(active),
             speeds_kmh=[n/10 for n in speeds],points=[],recipe=recipe_hash,disabled=disabled,parts=cfg)
         counts=dict(cached=0,shared=0,new=0)
@@ -133,6 +146,7 @@ def plan(vehicle_id,speeds_kmh,parts,disabled,reference,submit=False,idempotency
                     job=dict(**engine,scheduling=policy,job_id=jid,study_id=sid,vehicle_id=vehicle_id,mode='solve',stage='queued',step=0,
                         revision_id=None,assembly_id=None,compare_to=None,run_id=None,created=ts,updated=ts,
                         speed_key=key,kmh10=tick,setup=series_item,base_point=base,speed_recipe=recipe_hash,
+                        mesh_key=accel.mesh_key(series_item,engine),
                         name=('GPU '+backend.upper()+' · ' if backend!='cpu' else '')+name+' · '+series_item['name']+' · '+format(tick/10,'g')+' km/h')
                     put('job',jid,job,c)
                 if i==0:base=run_id or jid
@@ -146,7 +160,7 @@ def plan(vehicle_id,speeds_kmh,parts,disabled,reference,submit=False,idempotency
                     if j.get('cancel'):raise ValueError('同工况正在取消，稍后请重新提交')
                     if j.get('speed_paused'):dispatch(c,j)
         return study
-    if submit:return once(idempotency_key,['speed',vehicle_id,speeds,cfg,sorted(disabled),reference]+(['auto'] if requested=='auto' else [preferred] if backend!='cpu' else []),build)
+    if submit:return once(idempotency_key,['speed',vehicle_id,speeds,cfg,sorted(disabled),reference]+(['auto'] if requested=='auto' else [preferred] if preferred.get('backend_hash') else []),build)
     with sql() as c:return build(c)
 
 def point_values(c,tag):
@@ -272,7 +286,7 @@ def retry_in(c,job_id):
     users=references(c,job_id)
     if not users:raise ValueError('该工况已退出批次，请从车速曲线补算')
     if not active:
-        for field in ('error','cancel','failed_at','case_tag','detail','code','mesh_source','speed_paused','queue_hold','priority'):j.pop(field,None)
+        for field in ('error','cancel','failed_at','case_tag','detail','code','mesh_source','speed_paused','queue_hold','priority','lane_wait'):j.pop(field,None)
         j.update(job_id=jid,study_id=users[0]['study_id'],stage='completed' if cached else 'queued',step=1000 if cached else 0,
             created=time.time(),updated=now(),run_id=cached['run_id'] if cached else None)
         put('job',jid,j,c)
@@ -330,6 +344,18 @@ def inspect_evidence(j,cond):
         if len(recorded)!=4 or any(not math.isclose(a,b,rel_tol=1e-8) for a,b in zip(recorded,expected)):
             raise ValueError('车轮转速与车速不匹配')
         if m['wheelbase_m']!=g['wheelbase_m'] or m['area_m2']!=g['area_m2']:raise ValueError('参考几何不匹配')
+    if j.get('perf'):
+        if any(cond.get(k)!=v for k,v in check_backend(j).items()):raise ValueError('执行策略与任务不匹配')
+        with zipfile.ZipFile(p/'case.zip') as z:
+            log=z.read('vehicle/log.simpleFoam').decode(errors='replace')
+            if not re.search(r'numberOfSubdomains\s+'+str(j['mpi_ranks'])+r';',z.read('vehicle/system/decomposeParDict').decode()):
+                raise ValueError('MPI 分区数量不符')
+            if j['perf']['async']:
+                from tools.p567.runtime import evidence
+                evidence(log,1000)
+            elif j['backend']=='cpu':
+                from tools.gpu_solver import check_log
+                check_log('cpu',log,1000)
     if j.get('backend','cpu')!='cpu':
         if j['backend']=='amgx':
             from tools.amgx_solver import check_log,verify_device
@@ -373,7 +399,7 @@ def publish_point(j,cond):
             for i,r in enumerate(rows,1):cp.write_row((jid,i,*[r[k] for k in ['lift_N','front_down_N','rear_down_N','drag_N','pitch_Nm','Cd','Cl','res_p']],J(r)))
         publish_stations(c,jid,m,p)
         put('speed_cache',j['speed_key'],dict(run_id=jid),c)
-        put('speed_mesh',j['setup']['key'],dict(run_id=jid),c)
+        put('speed_mesh',j.get('mesh_key',j['setup']['key']),dict(run_id=jid),c)
         d=get('job',jid,c);d.update(stage='completed',step=1000,run_id=jid,updated=now())
         put('job',jid,d,c)
     from app.knowledge import executor,seed_results
@@ -388,6 +414,9 @@ def run_point(j):
         if get('job',jid).get('cancel'):raise InterruptedError()
     def advance(stage,**extra):
         cancelled()
+        if stage in ('solving','postprocessing'):
+            from app.pipeline import enter
+            return enter(jid,stage,**extra)
         job_update(jid,stage=stage,**extra)
     def launch(action,key):
         gpu=action=='speed_run' and j.get('backend','cpu')!='cpu'
@@ -425,8 +454,11 @@ def run_point(j):
         encode(folder/'assembling.log',dict(vehicle=vid,kmh10=j['kmh10'],parts=s['parts'],assembly=s['asset']))
         g=geometry(j)
         cond=dict(vehicle_name=name,kmh10=j['kmh10'],yaw_deg=0,stl=g['stl_sha256'],parts=s['parts'],key=j['speed_key'])
-        if engine['backend']!='cpu':cond.update(engine)
-        src=(get('speed_mesh',s['key'],missing=True) or {}).get('run_id') or s['legacy_run']
+        if engine.get('backend_hash'):cond.update(engine)
+        from app.accel import mesh_key
+        mesh=mesh_key(s,engine)
+        if j.get('mesh_key',s['key'])!=mesh:raise ValueError('网格配置已经变化')
+        src=(get('speed_mesh',mesh,missing=True) or {}).get('run_id') or (s['legacy_run'] if mesh==s['key'] else None)
         if src:
             archive=objects.cache(res.path(src)/'case.zip')
             cond.update(mesh_source=src,archive_sha=sha(archive))

@@ -68,12 +68,42 @@ def choose(metrics,vehicle,vehicle_id=''):
         return winner,'同车型压力求解对照具有至少 5% 的耗时优势'
     return 'cpu','本机同车型对照中 GPU 未节省 5% 以上时间'
 
+def recommend(metrics,vehicle,vehicle_id=''):
+    selected,reason=choose(metrics,vehicle,vehicle_id)
+    if not PG or not vehicle_id or selected not in ('cpu','amgx'):return selected,reason
+    from app.accel import public
+    return refine(selected,reason,public(vehicle_id))
+
+def refine(selected,reason,profile):
+    row=profile['measurements']
+    if not row or not row['cpu_auto'] or profile['settings']['mpi'] not in ('tuned','auto'):
+        return selected,reason
+    ranks=profile['cpu']['ranks']
+    if ranks!=row['ranks']:return selected,reason
+    checks=row.get('confirm',{})
+    if selected=='cpu':
+        if reason.startswith('同车型') and checks.get('tuned') and checks.get('baseline'):
+            base=checks['baseline']['seconds']
+            candidate=checks['tuned']['seconds']
+            return selected,f'百步复核 · CPU 12 进程 {base:.1f} s，{ranks} 进程 {candidate:.1f} s，节时 {(1-candidate/base)*100:.1f}%'
+        return selected,reason+f'，使用已复核的 {ranks} 进程'
+    gpu=checks.get('pipeline' if profile['amgx']['async'] else 'amgx')
+    cpu=checks.get('tuned')
+    if not cpu or not gpu or not cpu['passed']:return selected,reason
+    if not gpu['passed']:return 'cpu','百步对照超出载荷容差，保留调优 CPU'
+    why=f"百步复核 · CPU {ranks} 进程 {cpu['seconds']:.1f} s，AmgX {gpu['seconds']:.1f} s"
+    if gpu['seconds']>.95*cpu['seconds']:return 'cpu',why+'，GPU 未再节时 5%'
+    return selected,why
+
 def inference(metrics,reserved=False):
     gpu=metrics.get('gpu') or {}
     pressure=reserved or (metrics.get('task') or {}).get('backend','cpu')!='cpu'
+    pressure=pressure or any(t.get('backend','cpu')!='cpu' and t.get('lane')!='report' for t in metrics.get('tasks',[]))
     return 'cpu' if pressure or (free(gpu) or 0)<AI_MIN or (gpu.get('percent') or 0)>=BUSY else 'cuda'
 
 def guard(job,metrics,waited):
+    guest=free(metrics.get('wsl'))
+    if guest is not None and guest<RAM_MIN:return 'WSL 可用内存低于 6 GiB'
     ram=free(metrics.get('ram'))
     if ram is not None and ram<RAM_MIN:return '可用内存低于 6 GiB'
     if job.get('backend','cpu')!='cpu':
@@ -90,12 +120,16 @@ def admit():
     from app.database import sql
     from app.compute import sample
     with sql() as c:
-        entry=head(c)
+        from app.pipeline import candidate,resources,live
+        from app.accel import settings
+        running=live(c)
+        entry,lane_reason=candidate(c,running,settings(c)['overlap'])
         if not entry:return None
         before=get('scheduler','wait',c,True) or {}
     jid,job=entry
     start=before.get('since') if before.get('id')==jid else time.time()
-    reason=guard(job,sample(),time.time()-start)
+    metrics=sample()
+    reason=lane_reason or resources(job,running,metrics) or guard(job,metrics,time.time()-start)
     update=dict(id=jid,since=start,reason=reason) if reason else {}
     if before!=update:put('scheduler','wait',update)
     return None if reason else jid
@@ -104,11 +138,13 @@ def status(metrics,vehicle=''):
     if not PG:return dict(queued=0,reason='',inference='cpu',auto='cpu',why='离线模式')
     from app.database import sql
     with sql() as c:
-        pending=head(c)
+        from app.accel import settings
+        from app.pipeline import candidate,live
+        pending,_=candidate(c,live(c),settings(c)['overlap'])
         queued=c.execute("select count(*) from job where kind in ('mesh','solve') and state='queued'").fetchone()[0]
         wait=(get('scheduler','wait',c,True) or {}) if pending else {}
         model=c.execute('select name from vehicle where id=%s',(vehicle,)).fetchone() if vehicle else None
-    engine,why=choose(metrics,model[0] if model else '',vehicle)
+    engine,why=recommend(metrics,model[0] if model else '',vehicle)
     return dict(queued=queued,reason=wait.get('reason','') if pending and pending[0]==wait.get('id') else '',
         next=(pending[1].get('backend','cpu') if pending else None),auto=engine,why=why,
         inference=inference(metrics,pending and pending[1].get('backend','cpu')!='cpu'),
@@ -121,4 +157,5 @@ def monitor(vehicle=''):
     if PG and not metrics['task']:
         from app.campaign import monitor as training_monitor
         metrics={**metrics,'task':training_monitor()}
-    return {**metrics,'schedule':status(metrics,vehicle)}
+    from app.accel import public
+    return {**metrics,'schedule':status(metrics,vehicle),'execution':public(vehicle)}

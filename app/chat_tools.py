@@ -11,7 +11,7 @@ study_plan study_get study_list result_get result_quality load_series surface_pr
 comparison_get comparison_explain report_export artifact_list artifact_get help_get plan_preview knowledge_list
 knowledge_get citation_get knowledge_search vehicle_get vehicle_list vehicle_compare view_get""".split())
 VIEW=set('view_compare_pressure view_set_mode view_set_camera view_set_layers view_set_station view_set_layout'.split())
-CONFIRM=set("""performance_submit device_submit project_snapshot_save project_snapshot_archive project_report assembly_kit_save custom_part_import training_submit training_control design_create design_restore part_add part_update part_remove part_set_enabled assembly_preview
+CONFIRM=set("""compute_tune performance_submit device_submit project_snapshot_save project_snapshot_archive project_report assembly_kit_save custom_part_import training_submit training_control design_create design_restore part_add part_update part_remove part_set_enabled assembly_preview
 job_control assembly_check run_submit job_cancel job_retry study_control study_submit comparison_create
 knowledge_import knowledge_reindex knowledge_retire vehicle_import vehicle_solve vehicle_batch configuration_apply
 view_set_case view_capture""".split())

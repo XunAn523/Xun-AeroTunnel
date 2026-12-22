@@ -47,6 +47,9 @@ await p.route('**/api/tool/conversation_*',r=>{
 });
 await p.route('**/api/tool/folder_list',r=>r.fulfill({json:{items:[]}}));
 const chatPick=async id=>{await click('[data-chat-id="sim-'+id+'"] .rowMain');await p.waitForFunction(id=>cid==='sim-'+id&&$('chatTitle').textContent===conversation.title,id);await wait(420)};
+if(process.argv.includes('--p567')){
+ await require('./p567-workbench.cjs')({p,click,go,checks,visible});return
+}
 if(process.argv.includes('--amgx')){
  await require('./amgx-workbench.cjs')({p,click,go,checks,visible});return
 }

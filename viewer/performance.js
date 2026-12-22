@@ -389,7 +389,7 @@ const performanceUI=(()=>{
             return speedUI.workbench({batch:b.batch_id})
          }finally{ok.disabled=false}
        },'black');ok.id='pfCommit';
-       const facts=[node('p',meta.name+' · '+p.labels.join(' / ')),node('p',p.speeds_kmh.join('、')+' km/h · '+p.backend.toUpperCase()+' · 每轮 '+p.steps+' 步'),
+       const facts=[node('p',meta.name+' · '+p.labels.join(' / ')),node('p',p.speeds_kmh.join('、')+' km/h · '+p.backend.toUpperCase()+(p.execution_text?' · '+p.execution_text:'')+' · 每轮 '+p.steps+' 步'),
          node('p','新算 '+p.counts.new+'　复用 '+p.counts.cached+'　共享 '+p.counts.shared+'　合计 '+p.total+' 个工况'),
          node('p',args.conditions?'各速度分别检查网格与轮拱间隙。姿态试验仅供筛选，不进入训练集。':p.cells?'各方案单元数 '+p.cells.join(' / ')+'。联合试验采用阶梯网格和固定压升，试验数据不进入训练集。':'按常规批次计算，含必要的同车原车参照。估算点不会作为实算复用。')];
        if(args.conditions)facts.push(rideUI.budget(p));

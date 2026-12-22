@@ -31,6 +31,21 @@ def system():
     ram=dict(total=round(m.total/2**30,1),used=round((m.total-m.available)/2**30,1)) if kernel.GlobalMemoryStatusEx(ctypes.byref(m)) else None
     return cpu,ram
 
+def guest():
+    # WSL memory may be capped far below Windows RAM. Read both budgets.
+    if os.name!='nt' or not PG:return None
+    try:
+        root=WSROOT.parents[2]
+        with (root/'proc/meminfo').open() as f:info=f.read(4096)
+        values={k:int(v)/2**20 for k,v in re.findall(r'^(MemTotal|MemAvailable):\s+(\d+) kB',info,re.M)}
+        threads=0
+        with (root/'sys/devices/system/cpu/online').open() as f:
+            for group in f.read(256).strip().split(','):
+                ends=list(map(int,group.split('-')))
+                threads+=ends[-1]-ends[0]+1
+        return dict(total=round(values['MemTotal'],2),used=round(values['MemTotal']-values['MemAvailable'],2),threads=threads)
+    except (OSError,KeyError,ValueError,IndexError):return None
+
 def nvidia():
     exe=shutil.which('nvidia-smi')
     if not exe:return None
@@ -112,9 +127,15 @@ def sample():
                 except ValueError:continue
                 options.append(engine)
         task=None
+        tasks=[]
         if PG:
             active=[j for j in all_of('job') if j['stage'] not in END and j['stage']!='queued']
             if active:
+                from app.pipeline import lane
+                active.sort(key=lambda a:({'solver':0,'prep':1,'report':2}[lane(a)],a['job_id']))
+                tasks=[dict(job_id=a['job_id'],name=a.get('name') or a['job_id'],stage=a['stage'],lane=lane(a),
+                    backend=a.get('backend','cpu'),ranks=a.get('mpi_ranks',12),step=a.get('step',0),
+                    perf=a.get('perf'),wait=a.get('lane_wait','')) for a in active]
                 j=active[0]
                 task={k:j.get(k) for k in ('name','job_id','stage','step')}
                 task.update(backend=j.get('backend','cpu'),mpi_ranks=j.get('mpi_ranks',12),rate=None)
@@ -124,6 +145,6 @@ def sample():
                     task['rate']=round((step-_last[2])/(t-_last[1]),2)
                 _last=(key,t,step)
         if not task:_last=None
-        _sample=dict(cpu=cpu,ram=mem,gpu=gpu,options=options,labels=ENGINES,comparison=comparisons(options,gpu),task=task,sampled_at=time.time())
+        _sample=dict(cpu=cpu,ram=mem,wsl=guest(),gpu=gpu,options=options,labels=ENGINES,comparison=comparisons(options,gpu),task=task,tasks=tasks,sampled_at=time.time())
         _when=t
         return _sample
