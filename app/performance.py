@@ -213,9 +213,9 @@ def plan(vid,speeds,parts,disabled=None,reference='',act=None,ref_state='stock',
         token=digest(fingerprint+[preview['recipe'],preview['backend'],preview.get('backend_hash')])
         if submit and expected!=token:raise ValueError('配置或后端已改变，请重新预检')
         if submit:
-            preview=speed.plan(vid,target,parts,disabled or [],reference,True,key,preview['backend'])
+            preview=speed.plan(vid,target,parts,disabled or [],reference,True,key,backend,expected_profile=preview)
         return dict(plan_id=token,vehicle_id=vid,counts=preview['counts'],total=preview['total'],
-                    study_id=preview['study_id'] if submit else None,steps=1000,backend=preview['backend'],
+                    study_id=preview['study_id'] if submit else None,steps=1000,backend=preview['backend'],execution_text=preview['execution_text'],
                     speeds_kmh=target,submitted=submit,labels=[x['name'] for x in preview['series']])
     if backend!='cpu':raise ValueError('姿态与联合装配仅支持 CPU')
     unique=[]

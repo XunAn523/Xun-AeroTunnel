@@ -37,7 +37,11 @@ const desk=(()=>{
    const layers=own('layerChecks');
    layers.append(...tools.querySelectorAll('label'));$('lines').prepend(layers);
    const views=select('cameraPick','相机视角',[['home','复位'],['front','车头'],['side','侧视'],['rear','车尾'],['top','俯视'],['base','底盘气流']],key=>setCamera({preset:key,spin:false}));
-   tools.prepend(chooser,views);modes.append($('full'));
+   const free=new Option('自由','');free.disabled=true;views.append(free);
+   const closer=box('zoomIn','＋',()=>stepZoom(1.18)),farther=box('zoomOut','−',()=>stepZoom(1/1.18));
+   closer.title=closer.ariaLabel='放大车模';farther.title=farther.ariaLabel='缩小车模';
+   tools.append(farther,closer);
+   tools.prepend(chooser,views);modes.append($('full'));markCamera();
    $('full').onclick=maximize;$('full').title='展开或还原中央视图';
    const vp=own('workBody');vp.append(group,$('regDialog'),$('speeds'),$('fleetLab'),$('engineering'),$('jobs'),own('emptyAnalysis'));
    stage.append(own('viewBar'),vp,$('modal'));
@@ -51,7 +55,7 @@ const desk=(()=>{
    columns.title='显示或收起 A、B 绝对值及气动功率列';selected(columns,false);
    const dataTabs=own('dataTabs');dataTabs.append(own('dataMenu'),columns,box('restoreStage','收起视图',toggleStage),$('toggleResults'));
    dock.prepend(grip,dataTabs);
-   dock.append(own('rgBottom'),own('deskInfo'),own('logSlot'),own('sheetSlot'));
+   dock.append(own('rgBottom'),own('deskInfo'),own('logSlot'),own('sheetSlot'),own('pointSlot'));
    const footer=q('.right>footer'),status=btn('准备就绪',()=>showLog(),'taskState');
    footer.replaceChildren(status,own('deskProgress','progress'),btn('查看日志',()=>showLog(),'quickLog'),node('div',null,'space'),own('queueInfo','span'),$('computeButton'),box('resetPane','恢复布局',reset));
 
@@ -216,7 +220,7 @@ const desk=(()=>{
    if(!ready)return;
    overview=null;
    if(t!=='parts')$('assemblyNote')?.remove();
-   $('modal').close();closeRegions(false);stash();$('sheetSlot').replaceChildren();
+   $('modal').close();closeRegions(false);stash();$('sheetSlot').replaceChildren();$('pointSlot').replaceChildren();
    right.classList.remove('expanded');
    const key=({vehiclePane:'vehicle',under:'vehicle',lines:'analysis',loads:'analysis',engineering:'fleetLab',history:'parts'})[t]||t;
    pick(labels[key]?key:'analysis');
@@ -269,7 +273,8 @@ const desk=(()=>{
       group('流场',btn('车尾流场',()=>analysis('wake')),btn('分离迹象',()=>analysis('separation')),btn('流场与图层',openLayers)),
       group('性能',btn('空力效率图',()=>analysis('efficiency')),btn('轴荷平衡',()=>analysis('balance')),btn('多车速曲线',()=>speedUI.workbench())));
     const row=$('viewBar');
-    row.append(btn('三维',()=>selectTab('loads')),btn('分区',()=>analysis()),btn('效率图',()=>analysis('efficiency')),btn('轴荷平衡',()=>analysis('balance')),btn('车速曲线',()=>speedUI.workbench()))
+    const sceneButton=btn('三维',()=>selectTab('loads'));selected(sceneButton,true);
+    row.append(sceneButton,btn('流场',openLayers,'gpuLayers'),btn('分区',()=>analysis()),btn('效率图',()=>analysis('efficiency')),btn('轴荷平衡',()=>analysis('balance')),btn('车速曲线',()=>speedUI.workbench()))
  }
  function drag(){if(archive)return dragUI.open(archive.run_id,$('rgA').value);if(!result||dirty())return empty();return dragUI.open(active,comparison&&ref!==active?ref:'')}
  function openLayers(){inspect('lines');collapseSide(false,false)}
@@ -404,8 +409,8 @@ const desk=(()=>{
    }
    if(key==='logs')return showLog();
    dataKey=key;
-   const panel=['loads','under','history','rgBottom','logSlot','sheetSlot'].includes(key)?key:'deskInfo';
-   for(const id of ['loads','under','history','rgBottom','deskInfo','logSlot','sheetSlot'])$(id).hidden=panel!==id;
+   const panel=['loads','under','history','rgBottom','logSlot','sheetSlot','pointSlot'].includes(key)?key:'deskInfo';
+   for(const id of ['loads','under','history','rgBottom','deskInfo','logSlot','sheetSlot','pointSlot'])$(id).hidden=panel!==id;
    if(panel==='deskInfo')infoPanel();
    if(key==='history')renderHistory().catch(showError);
    for(const el of all('#dataMenu button'))selected(el,el.dataset.data===key||el.dataset.data==='logs'&&key==='logSlot');
@@ -461,7 +466,7 @@ const desk=(()=>{
  function sheet(title,el){
     $('sheetSlot').replaceChildren(el);menu([['sheetSlot',title],['logs','日志']])
  }
- function speedView(kind,form,details){
+ function speedView(kind,form,details,points){
     if(tab!=='speeds')return;
     const prior=$('studyHistory')?.closest('.sweepHead');
     if(prior)$('speeds').prepend(prior);
@@ -476,7 +481,11 @@ const desk=(()=>{
     const more=$('inspectTools').lastElementChild;
     more.querySelector('[data-compute-pick]')?.remove();
     if(kind!=='new')more.querySelector('b').after(computeUI.picker());
-    if(details)sheet(kind==='new'?'工况清单':'性能明细',details);
+    $('pointSlot').replaceChildren();
+    if(details&&points){
+       $('sheetSlot').replaceChildren(details);$('pointSlot').append(points);
+       menu([['sheetSlot','性能明细'],['pointSlot','实算点'],['logs','日志']])
+    }else if(details)sheet(kind==='new'?'工况清单':'性能明细',details);
     else menu([['info','工况说明'],['loads','已载入算例'],['logs','日志']]);
     if(kind==='new'){
        const head=$('speeds').querySelector('.sweepHead');
@@ -486,7 +495,8 @@ const desk=(()=>{
     }else{
        const head=$('studyHistory')?.closest('.sweepHead');
        if(head)$('speeds').prepend(head);
-       content('speeds');$('viewBar').replaceChildren(btn('三维',()=>swapScene()),btn('车速曲线',()=>content('speeds')),node('div',null,'space'),btn('展开 / 还原',maximize))
+       const curves=btn('车速曲线',()=>content('speeds'));selected(curves,true);
+       content('speeds');$('viewBar').replaceChildren(btn('三维',()=>swapScene()),curves,node('div',null,'space'),btn('展开 / 还原',maximize))
     }
  }
  function swapScene(){

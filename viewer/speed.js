@@ -272,11 +272,11 @@ const speedUI=(()=>{
        args.speeds_kmh.join('、')+' km/h','零偏航',computeUI.label(args.backend),help.textContent].join(' · '),launch)
    },'black');submit.id='submitSweep';
    const cmd=add(node('div',null,'sweepCmd'),help,submit);
-   const desc=node('div','输入一个车速可单独求解，多个车速用逗号分隔。每个新工况独立求解 1,000 步，按顺序运行。','minor');
+   const desc=node('div','输入一个车速可单独求解，多个车速用逗号分隔。每个新工况独立求解 1,000 步，网格准备和报告可与其他工况的求解重叠。','minor');
    speeds.placeholder='多个车速用逗号分隔';speeds.title=desc.textContent;
    root.append(c,row,range,add(node('label',null,'studySolver'),'求解器',computeUI.picker()),cmd,add(node('details'),node('summary','输入与求解说明'),desc));
    const config=()=>({backend:computeUI.backend(),vehicle_id:vid,speeds_kmh:parseSpeeds(speeds.value),parts:structuredClone(draft),disabled:[...disabledParts],reference:refSelect.value});
-   let timer,approved='';
+   let timer,approved='',executionId='';
    function estimate(){
      const n=++preview;submit.disabled=true;help.textContent='正在检查可用结果…';help.className='minor';
      rows.replaceChildren(node('p','正在检查工况…'));clearTimeout(timer);
@@ -284,7 +284,7 @@ const speedUI=(()=>{
        try{
          const payload=config(),s=await tool('study_plan',payload);
          if(n!==preview||!root.isConnected)return;
-         approved=JSON.stringify(payload);
+         approved=JSON.stringify(payload);executionId=s.execution_id||'';
          const counts=s.counts;
          help.textContent=s.speeds_kmh.length+' 个车速 · '+s.total+' 个工况　新算 '+counts.new+'　复用 '+counts.cached+'　共用任务 '+counts.shared;
          const routes={new:'待计算',cached:'可复用',shared:'共享任务'};
@@ -301,6 +301,7 @@ const speedUI=(()=>{
          rows.replaceChildren(desk.readout(['方案 / km/h',...s.speeds_kmh],matrix,'工况预检 · 未提交',
            [['计划工况',s.total],['待计算',counts.new],['可复用',counts.cached],['共享任务',counts.shared]]));
          if(payload.backend==='auto'&&s.backend)help.textContent+=' · 智能选用 '+computeUI.label(s.backend);
+         if(s.execution_text)help.textContent+=' · '+s.execution_text;
          if(s.series.length===3)help.textContent+='（含原车）';
          submit.textContent=counts.new?'计算预检':'复用预检';submit.disabled=busy
        }catch(err){if(n===preview){help.className='warn';help.textContent=rows.textContent=err.message}}
@@ -310,7 +311,7 @@ const speedUI=(()=>{
      const args=config();if(approved!==JSON.stringify(args)||busy)return estimate();
      busy=true;submit.disabled=true;submit.textContent='提交中…';
      try{
-       const study=await tool('study_submit',{...args,idempotency_key:crypto.randomUUID()});
+       const study=await tool('study_submit',{...args,execution_id:executionId,idempotency_key:crypto.randomUUID()});
        localStorage.setItem(keyFor(vid),study.speeds_kmh.join(', '));await refresh();
        if(root.isConnected&&tab==='speeds'){pending=study.study_id;await init()}
      }finally{busy=false;if(root.isConnected)estimate()}
@@ -587,12 +588,12 @@ const speedUI=(()=>{
         if(computeUI.backend()!==args.backend)throw Error('求解器已更改，请重新检查方案');
         busy=true;button.disabled=true;
         try{
-           const study=await tool('study_submit',{...args,idempotency_key:token});
+           const study=await tool('study_submit',{...args,execution_id:plan.execution_id,idempotency_key:token});
            $('modal').close();await refresh();await openStudy(study)
         }finally{busy=false;button.disabled=false}
     },'black');
     modal('单车速对比 · '+(args.backend==='auto'?'智能 / ':'')+computeUI.label(plan.backend||args.backend),
-        node('p',v.name+' · 108 km/h · 0°'),
+        node('p',v.name+' · 108 km/h · 0°'+(plan.execution_text?' · '+plan.execution_text:'')),
         node('p',plan.series.map(s=>s.name).join(' / ')),
         node('p','新算 '+plan.counts.new+'　复用 '+plan.counts.cached+'　队列共用 '+plan.counts.shared+'。新工况独立求解 1,000 步。'),
         node('p',plan.backend==='cpu'?(plan.scheduling?.reason||'使用 CPU 基准'):'GPU 后端仍在试验中，结果请与 CPU 基准复核。','minor'),button)

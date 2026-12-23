@@ -164,7 +164,12 @@ def job_list()->dict:
 def job_log(job_id:str,cursor:int=-1,stage:str='')->dict:
     from app.progress import logs
     return logs(job_get(job_id),stage,cursor)
-@op('读取硬件负载、排队原因与本车型智能调度建议')
+@op('修改本机后续风洞批次的并行网格、MPI、AmgX 异步与任务重叠策略。不会重启求解或创建任务')
+def compute_tune(parallel_mesh:bool,mpi:Literal['auto','baseline','tuned','8','16','20','24'],cuda:Literal['auto','sync','async'],overlap:bool)->dict:
+    from app.accel import update
+    return update(parallel_mesh,mpi,cuda,overlap)
+
+@op('读取硬件负载、排队原因、各并行通道与本车型智能调度建议')
 def compute_get(vehicle_id:str='')->dict:
     from app.schedule import monitor
     return monitor(vehicle_id)
@@ -401,14 +406,14 @@ if PG:
         from app.surrogate import predict
         return predict(vehicle_id,parts,speed_kmh,version)
 
-@op('预检零偏航车速序列，返回复用、共享和新算点数')
-def study_plan(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',backend:Literal['auto','cpu','petsc','ogl']='auto')->dict:
+@op('预检零偏航车速序列与压力后端（智能、GAMG、OGL、PETSc4FOAM、AmgX），返回复用、共享和新算点数')
+def study_plan(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',backend:Literal['auto','cpu','petsc','ogl','amgx']='auto')->dict:
     from app.speed import plan
     return plan(vehicle_id,speeds_kmh,parts,disabled or [],reference,backend=backend)
 @op('为同一套装配提交零偏航多车速 OpenFOAM 作业。每个车速独立求解，含同速原车基线')
-def study_submit(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',idempotency_key:str='',backend:Literal['auto','cpu','petsc','ogl']='auto')->dict:
+def study_submit(vehicle_id:str,speeds_kmh:list[float],parts:dict,disabled:list[str]|None=None,reference:str='',idempotency_key:str='',backend:Literal['auto','cpu','petsc','ogl','amgx']='auto',execution_id:str='')->dict:
     from app.speed import plan
-    return plan(vehicle_id,speeds_kmh,parts,disabled or [],reference,True,idempotency_key,backend)
+    return plan(vehicle_id,speeds_kmh,parts,disabled or [],reference,True,idempotency_key,backend,execution_id=execution_id)
 @op('按车速读取批次状态和末百步前后轴下压力、风阻、质量提示')
 def study_get(study_id:str)->dict:
     from app.speed import detail

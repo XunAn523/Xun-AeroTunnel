@@ -85,12 +85,47 @@ export function initialize(){
 export function indicators(mode,view){
   document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode===mode);b.setAttribute('aria-pressed',b.dataset.mode===mode)});
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-  const cp=mode==='cp';
-  $('scale').innerHTML=cp?'<b>压力系数 Cp</b><div class="ramp" style="background:linear-gradient(90deg,'+scales.cp.join(',')+')"></div><div class="row"><span>−1.5</span><span>−1</span><span>−0.5</span><span>0</span><span>0.5</span><span>1</span></div>':'<b>壁面原始网格</b><div>'+m.wall_faces.toLocaleString('en-US')+' 个多边形面</div>';
-  const d=Number($('scale').dataset.delta);
-  if(cp&&d)$('scale').innerHTML='<b>ΔCp B−A · 灰色未匹配</b><div class="ramp" style="background:linear-gradient(90deg,'+scales.cp.join(',')+')"></div><div class="row"><span>−'+d+'</span><span style="margin-left:20%">0</span><span>+'+d+'</span></div>';
-  if(m.preview)$('scale').textContent=m.preview;
+  const scale=$('scale'),d=Number(scale.dataset.delta);
+  scale.replaceChildren();
+  scale.classList.toggle('cpScale',mode==='cp'&&!m.preview);
+  if(m.preview)scale.textContent=typeof m.preview==='string'?m.preview:'几何预览 · 未求解';
+  else if(mode!=='cp')scale.textContent='表面网格　'+m.wall_faces.toLocaleString('en-US')+' 个面';
+  else{
+    const label=document.createElement('b'),ramp=document.createElement('div');
+    label.textContent=d?'ΔCp · B − A':'压力系数 Cp';
+    ramp.className='ramp';
+    // The renderer maps zero to the fourth stop for both Cp and ΔCp.
+    const factor=Number(scale.dataset.factor)||1;
+    const ticks=(d?[-d,-d*2/3,-d/3,0,d/2,d]:[-1.5,-1,-.5,0,.5,1]).map(v=>v*factor);
+    const percent=v=>d?50+50*v/d/factor:100*(1.5+v/factor)/2.5;
+    ramp.style.background='linear-gradient(90deg,'+scales.cp.map((c,i)=>c+' '+percent(ticks[i])+'%').join(',')+')';
+    for(const n of d?[-d,-d/2,0,d/2,d].map(v=>v*factor):ticks){
+      const tick=document.createElement('span');
+      tick.textContent=(d&&n>0?'+':'')+String(+n.toFixed(4)).replace('-','−');
+      tick.style.left=percent(n)+'%';if(!n)tick.className='zero';
+      ramp.append(tick)
+    }
+    const marker=document.createElement('i');marker.hidden=true;ramp.append(marker);
+    scale.append(label,ramp);
+    if(d){const key=document.createElement('small');key.textContent='灰色未匹配';scale.append(key)}
+  }
   $('tip').style.display='none';
+}
+export function pressureProbe(value,x,y,span){
+  const tip=$('tip'),marker=$('scale').querySelector('.ramp i');
+  if(marker){
+    marker.hidden=!Number.isFinite(value);
+    if(!marker.hidden)marker.style.left=Math.min(100,Math.max(0,span?50+50*value/span/(+$('scale').dataset.factor||1):40*(1.5+value/(+$('scale').dataset.factor||1))))+'%'
+  }
+  if(value==null){tip.style.display='none';return}
+  const q=m.dynamic_pressure_Pa??(m.density_kg_m3*m.speed_mps**2/2);
+  tip.textContent=Number.isFinite(value)?(span?'ΔCp ':'Cp ')+value.toFixed(3)+(Number.isFinite(q)?'  /  '+Math.round(q*value)+' Pa':''):'未匹配';
+  tip.style.display='block';
+  tip.style.left=Math.max(2,Math.min($('stage').clientWidth-tip.offsetWidth-3,x+12))+'px';
+  tip.style.top=Math.max(2,Math.min($('stage').clientHeight-tip.offsetHeight-3,y+10))+'px'
+}
+export function sceneCondition(){
+  return [Number.isFinite(m.speed_mps)?+(3.6*m.speed_mps).toFixed(1)+' km/h':'',Number.isFinite(m.yaw_deg)?m.yaw_deg+'° 偏航':''].filter(Boolean).join('　·　')
 }
 export function chooseFlows(view){
   if(view==='base'){

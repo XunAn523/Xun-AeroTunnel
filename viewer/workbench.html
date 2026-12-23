@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XunAeroTunnel · 改装风洞</title><meta name="color-scheme" content="light dark"><script src="/ui/appearance.js"></script><link rel="stylesheet" href="/ui/studio.css"><link rel="stylesheet" href="/ui/agent.css"><link rel="stylesheet" href="/ui/vehicles.css"><link rel="stylesheet" href="/ui/speed.css"><link rel="stylesheet" href="/ui/agent-tools.css"><link rel="stylesheet" href="/ui/compute.css"><link rel="stylesheet" href="/ui/fleet.css"><link rel="stylesheet" href="/ui/engineering.css"><link rel="stylesheet" href="/ui/review.css"><link rel="stylesheet" href="/ui/appearance.css"><link rel="stylesheet" href="/ui/device.css"><link rel="stylesheet" href="/ui/performance.css"><link rel="stylesheet" href="/ui/ride.css"><link rel="stylesheet" href="/ui/drag.css"><link rel="stylesheet" href="/ui/regions.css"><link rel="stylesheet" href="/ui/efficiency.css"><link rel="stylesheet" href="/ui/workbench-shell.css"></head><body class="workbench unified">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XunAeroTunnel · 改装风洞</title><meta name="color-scheme" content="light dark"><script src="/ui/appearance.js"></script><link rel="stylesheet" href="/ui/studio.css"><link rel="stylesheet" href="/ui/agent.css"><link rel="stylesheet" href="/ui/vehicles.css"><link rel="stylesheet" href="/ui/speed.css"><link rel="stylesheet" href="/ui/agent-tools.css"><link rel="stylesheet" href="/ui/compute.css"><link rel="stylesheet" href="/ui/fleet.css"><link rel="stylesheet" href="/ui/engineering.css"><link rel="stylesheet" href="/ui/review.css"><link rel="stylesheet" href="/ui/appearance.css"><link rel="stylesheet" href="/ui/device.css"><link rel="stylesheet" href="/ui/performance.css"><link rel="stylesheet" href="/ui/ride.css"><link rel="stylesheet" href="/ui/drag.css"><link rel="stylesheet" href="/ui/regions.css"><link rel="stylesheet" href="/ui/efficiency.css"><link rel="stylesheet" href="/ui/workbench-shell.css"><link rel="stylesheet" href="/ui/gpu-panel.css"></head><body class="workbench unified">
 <main>
 <aside id="left" aria-label="Agent 对话">
  <nav id="chatNav" aria-label="会话导航">
@@ -9,7 +9,7 @@
   <button id="newChat" title="新对话" aria-label="新对话"><i data-glyph="new"></i><span>新对话</span></button>
   <button id="railSearch" title="搜索对话" aria-label="搜索对话" aria-controls="library"><i data-glyph="search"></i></button>
  <section id="library" aria-label="历史会话" hidden>
-   <div class="searchBox"><i data-glyph="search"></i><input id="chatSearch" type="search" maxlength="120" placeholder="搜索对话" aria-label="搜索标题或消息"></div>
+   <div class="searchBox"><i data-glyph="search"></i><input id="chatSearch" type="search" maxlength="120" placeholder="搜索对话" aria-label="搜索标题或消息" aria-keyshortcuts="Control+k Meta+k"><kbd>Ctrl K</kbd></div>
    <div id="historyScroll">
     <div id="pinnedRows"></div>
     <div id="folderSection">
@@ -32,10 +32,12 @@
    <button id="moveCurrent" title="移动到文件夹" hidden><i data-glyph="folder"></i><span id="folderLabel">未分类</span></button>
   </div>
   <strong id="panelLabel" hidden>本地资料库</strong>
+  <button type="button" id="threadActions" aria-label="管理当前会话" title="管理当前会话" aria-expanded="false" aria-controls="rowMenu" hidden><i data-glyph="dots"></i></button>
   <button type="button" id="chatThemeToggle" data-theme-toggle aria-label="深色模式" aria-pressed="false" title="切换深浅色"></button><button id="mobileBack" title="返回风洞" aria-label="返回风洞"><span>返回风洞</span><i data-glyph="next"></i></button>
  </header>
  <div id="dialogue">
   <div class="scroll" id="chat" role="log" aria-live="polite" aria-label="对话消息"></div>
+  <div id="returnLine" hidden><button type="button" id="toLatest"><i data-glyph="down"></i>回到最新</button></div>
   <form id="prompt">
    <div class="composer">
     <textarea id="sentence" aria-label="输入消息" rows="2" maxlength="1500" placeholder="发送消息…"></textarea>
@@ -60,8 +62,9 @@
        <div class="toolHelp">点选后可编辑参数，* 为必填项。/mcp 命令在本机执行，工作台专用接口仅供查看。</div>
      </div>
      <div class="space"></div>
+     <small id="draftLength" hidden></small>
      <button type="button" id="remote" title="预览并确认本次外部问答" aria-label="外部问答" hidden><i data-glyph="cloud"></i></button>
-     <button id="submit" aria-label="发送" title="发送"><i data-glyph="send"></i></button>
+     <button id="submit" aria-label="发送" title="发送 · Enter，Shift + Enter 换行" aria-keyshortcuts="Enter"><i data-glyph="send"></i></button>
     </div>
    </div>
   </form>
@@ -71,7 +74,7 @@
 <p class="minor" id="fileNote">PDF 或 UTF-8 Markdown，单份不超过 50 MiB。</p><div id="sources"></div></section>
  </section>
 <input type="file" id="upload" accept=".pdf,.md,.markdown" hidden>
-<section hidden id="editor" aria-labelledby="editHeading"><form id="editForm"><strong id="editHeading"></strong><input id="editName" aria-labelledby="editHeading" aria-label="名称" autocomplete="off"><select id="editFolder" aria-label="选择文件夹"></select><div id="editNote"></div><div class="agentBar"><div class="space"></div><button type="button" id="dismiss">取消</button><button class="confirm" id="confirmEdit">保存</button></div></form></section>
+<section hidden id="editor" aria-labelledby="editHeading"><form id="editForm"><strong id="editHeading"></strong><input id="editName" aria-describedby="editError" aria-labelledby="editHeading" aria-label="名称" autocomplete="off"><select id="editFolder" aria-label="选择文件夹"></select><span id="editError" class="inputError" role="alert" hidden></span><div id="editNote"></div><div class="agentBar"><div class="space"></div><button type="button" id="dismiss">取消</button><button class="confirm" id="confirmEdit">保存</button></div></form></section>
 
  <div id="rowMenu" class="popMenu" hidden></div>
  <div id="resize" role="separator" aria-label="调整对话栏宽度" aria-orientation="vertical" tabindex="0" title="拖动调整宽度，双击恢复 30%"></div>
@@ -135,6 +138,17 @@
  <header><b>计算性能</b><small id="computeState">读取中</small><button id="computeClose" aria-label="关闭性能面板">×</button></header>
  <label>新任务求解器<select id="computeChoice" data-compute-pick aria-label="新任务求解器"></select></label>
  <p id="computeNote"></p>
+ <div id="execStages" hidden aria-live="polite"></div>
+ <details id="execPolicy" hidden>
+  <summary>并行与调度 <span id="execBadge"></span></summary>
+  <label>新网格<select id="execMesh"><option value="serial">串行 · 标准</option><option value="parallel">12 进程 · 独立网格</option></select></label>
+  <label>CPU 求解<select id="execMPI"><option value="auto">按实测选择</option><option value="baseline">固定 12 进程</option><option value="tuned">实测候选</option><option value="8">手动 · 8 进程</option><option value="16">手动 · 16 进程</option><option value="20">手动 · 20 进程</option><option value="24">手动 · 24 进程</option></select></label>
+  <label>AmgX 传输<select id="execCUDA"><option value="auto">按实测选择</option><option value="sync">同步</option><option value="async">异步 · 试验</option></select></label>
+  <label>任务调度<select id="execOverlap"><option value="on">准备 / 求解 / 报告重叠</option><option value="off">逐项执行</option></select></label>
+  <div id="execDetail"></div>
+  <p>仅用于常规车速计算。并行网格单独缓存，拓扑可能变化。新车型自动使用标准配置，手动选项用于试算。</p>
+  <button type="button" id="execSave" disabled>应用设置</button><p id="execNotice" role="status"></p>
+ </details>
  <div id="scheduleInfo"><span>本地推理建议</span><b id="aiRoute">—</b><span>气流帧率上限</span><b id="renderBudget">—</b><span>排队任务</span><b id="queueDepth">—</b></div>
  <p id="queueWait" hidden></p>
  <div class="meterHead"><span>整机负载</span><span>近 90 秒 · 3 秒采样</span></div>
@@ -143,7 +157,11 @@
   <div><span>GPU<b id="gpuNow">—</b></span><svg viewBox="0 0 145 36" aria-hidden="true"><path id="gpuTrace"/></svg><span>显存<small id="gpuMem">—</small></span></div>
  </div>
  <div class="meterHead"><span id="deviceName"></span><span id="thermals"></span></div>
- <details id="computeBench" hidden><summary>双车实测 · 90 km/h</summary><div id="computeTable"></div><p>相同初始流场续算 100 步，含启动和写盘。最大差值取两车平均风阻、前轴及后轴下压力与 CPU 的最大绝对偏差。</p></details>
+ <details id="computeBench" hidden>
+  <summary id="benchTitle">本机求解对照 · 12 进程</summary>
+  <select id="benchScope" aria-label="选择实测算例"></select>
+  <div id="computeTable"></div><p id="benchMethod"></p>
+ </details>
  <details id="datasetPanel"><summary>训练数据集 <span id="sampleCount"></span></summary>
   <div id="datasetView"><div id="dsStats"></div><div id="dsCars"></div>
    <small id="dsState">正在读取已发布版本…</small>
@@ -181,4 +199,4 @@
  <footer><div id="runningTask"></div><span id="runningEngine"></span><div id="runningRate"></div><button id="computeJobs" disabled>查看实时日志 ↗</button></footer>
  <p>切换只作用于新提交的手动单车速和批量计算。资源占用包含桌面及其他应用。</p>
 </section>
-<script src="/ui/compute.js"></script><script src="/ui/agent.js"></script><script src="/ui/vehicles.js"></script><script src="/ui/speed.js"></script><script src="/ui/agent-tools.js"></script><script src="/ui/fleet.js"></script><script src="/ui/review.js"></script><script src="/ui/garage.js"></script><script src="/ui/custom.js"></script><script src="/ui/engineering.js"></script><script src="/ui/device.js"></script><script src="/ui/region-view.js"></script><script src="/ui/efficiency.js"></script><script src="/ui/regions.js"></script><script src="/ui/drag.js"></script><script src="/ui/ride.js"></script><script src="/ui/performance.js"></script><script src="/ui/center.js"></script><script src="/ui/workbench-session.js"></script><script src="/ui/workbench-shell.js"></script><script src="/ui/studio.js"></script></body></html>
+<script src="/ui/compute.js"></script><script src="/ui/agent.js"></script><script src="/ui/vehicles.js"></script><script src="/ui/speed.js"></script><script src="/ui/agent-tools.js"></script><script src="/ui/fleet.js"></script><script src="/ui/review.js"></script><script src="/ui/garage.js"></script><script src="/ui/custom.js"></script><script src="/ui/engineering.js"></script><script src="/ui/device.js"></script><script src="/ui/gpu-regions.js"></script><script src="/ui/region-view.js"></script><script src="/ui/efficiency.js"></script><script src="/ui/regions.js"></script><script src="/ui/drag.js"></script><script src="/ui/ride.js"></script><script src="/ui/performance.js"></script><script src="/ui/center.js"></script><script src="/ui/workbench-session.js"></script><script src="/ui/workbench-shell.js"></script><script src="/ui/gpu-panel.js"></script><script src="/ui/studio.js"></script></body></html>
