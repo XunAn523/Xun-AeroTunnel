@@ -150,6 +150,7 @@ const desk=(()=>{
    if(id===scene)requestAnimationFrame(()=>windows().forEach(w=>w.dispatchEvent(new Event('resize'))))
  }
  function inspect(id='inspectTools'){
+   if(id!=='lines'&&roadLab.active())roadLab.stop();
    for(const k of sideKeys)$(k).hidden=k!==id;
    $('inspector').dataset.panel=id;
    $('sideTitle').textContent=id==='computePanel'?'计算性能':id==='lines'?'流场与图层':mode==='parts'?'改装装配':labels[mode]
@@ -434,6 +435,7 @@ const desk=(()=>{
       }
       const text=dirty()?'当前草稿 · 待计算':result?'当前方案':'装配待检查';
       dest.append(add(node('div',null,'kitReport'),Object.keys(draft).length?table:node('p','当前为原车，从右侧勾选零件开始装配。'),add(node('section'),node('b',text),node('p',Object.keys(draft).filter(k=>!disabledParts.has(k)).map(k=>garageUI.label(vehicleOf(active),k)).join(' + ')||'原车'),node('small',dirty()?'当前仅预览几何，计算后更新载荷。':'修改参数会保留原方案，可另存为新方案。'))));
+      roadLab.rapid();
    }else if(dataKey==='checks'){
       dest.append(node('b','安装与间隙检查'),node('p','正式校验将生成装配几何，请先核对尺寸。'),btn('校验装配',()=>$('fitPreview')?.click()),btn('方案迁移与检查',()=>$('fitTransfer')?.click()))
    }else if(dataKey==='quality'){
@@ -505,12 +507,14 @@ const desk=(()=>{
    if(!$('scenePane').hidden)return;
    content(scene);
    bar.replaceChildren(btn(parent==='speeds'?'‹ 返回曲线':'‹ 返回对比',()=>{
+     inspect();
      if(parent==='fleetLab'){resumeFleet();fleetUI.redraw();return}
      content(parent);bar.replaceChildren(...prev)
-   }))
+   }),btn('流场',openLayers,'gpuLayers'))
  }
  function resumeFleet(){
     if(mode!=='fleetLab'||tab!=='fleetLab')return;
+    inspect();
     if(fleetUI.scene())speedUI.resetView();
     content('fleetLab');$('viewBar').replaceChildren()
  }

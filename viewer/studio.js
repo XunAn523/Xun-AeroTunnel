@@ -109,7 +109,7 @@ function setResultsOpen(open){
  b.setAttribute('aria-label',b.title);sizeDock()
 }
 $('toggleResults').onclick=()=>setResultsOpen(q('.results').classList.contains('folded'));
-function selectTab(t){const before=tab;tab=t;all('.tabs button[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===t);b.setAttribute('aria-pressed',String(b.dataset.tab===t))});all('.pane').forEach(b=>b.hidden=b.id!==t);
+function selectTab(t){const before=tab;if(t!==tab)roadLab.stop();tab=t;all('.tabs button[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===t);b.setAttribute('aria-pressed',String(b.dataset.tab===t))});all('.pane').forEach(b=>b.hidden=b.id!==t);
  if(modern&&t!=='parts'&&liveEdit)showLiveEdit(null);
  if(before==='engineering'&&t!==before)engineeringUI.close();
  desk.layout(t);speedUI.tabChanged(before,t);workSession.schedule();
@@ -312,7 +312,7 @@ function draw(){
 }
 window.frameReady=(w,id)=>{
  if(!windows().includes(w))return;
- gpuPanel.connect(w);
+ gpuPanel.connect(w);roadLab.connected();
  w.applyAction('mode',mode);w.tunnel.budget?.(computeUI.budget());
  if(camera)w.applyAction('camera',camera);else if(preset)w.applyAction('camera',{preset,spin});
  w.applyAction('layers',layers());
@@ -894,6 +894,7 @@ async function receive(cmd){
  const a=cmd.args,reply={view_id:viewId,id:cmd.id,status:'applied'};
  try{
    switch(cmd.action){
+     case 'lab':await roadLab.command(a);break;
      case 'case':if(modern&&!runs.some(r=>r.run_id===a.run_id)){await fleetUI.focus(a.run_id);break}if(modern)ref=stockTag(a.run_id);await caseSelect(a.run_id);break;
      case 'pressure':await engineeringUI.select([a.reference,a.candidate],a.difference);break;
      case 'mode':setMode(a.mode);break;
@@ -953,6 +954,14 @@ async function init(){
     }
     await caseSelect(id)
   }
+ else if(modern&&id&&isRun(id)){
+    // Speed-study runs live in the published directory, outside vehicle_list's baseline selector.
+    const record=(await tool('engineering_cases')).items.find(r=>r.run_id===id);
+    const stock=record&&vehicleOf(record.vehicle_id)?.baseline_id;
+    ref=stock||BASE;await caseSelect(ref);
+    if(record)await fleetUI.focus(id);
+    else showError(Error('指定算例未发布，已显示默认算例'))
+ }
  else if(saved){try{await openChat(saved)}catch{await caseSelect(BASE)}}else await caseSelect(BASE);
  q('[data-tab=engineering]').hidden=!modern;
  const initial=saved&&!id&&cid?null:new URLSearchParams(location.search).get('tab');if(['parts','jobs','speeds','fleetLab','engineering'].includes(initial)&&!q('[data-tab='+initial+']').hidden)selectTab(initial);
@@ -968,6 +977,7 @@ async function init(){
     const proof=params.get('proof');
     if(/^proof-[0-9a-f]{14}$/.test(proof||''))devices.report(proof).catch(showError)
  }
+ if(initial==='lines'&&modern)desk.openLayers();
  if(initial==='analysis'&&modern)await desk.analysis();
  if(initial==='vehicle')selectTab('vehiclePane');
  if(initial==='projects'&&modern){

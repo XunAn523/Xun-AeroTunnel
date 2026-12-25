@@ -70,6 +70,7 @@
         if(ticket!==version)return;
         const state=window.tunnel.setAssembly(parts,next.selected);
         window.liveAssembly={...state,version:ticket,source};
+        window.parent.dispatchEvent(new Event('xa-assembly-ready'));
         viewport.classList.remove('preparing');
         const message=state.warnings[0]||(state.parts.length>1&&window.tunnel.difference?'橙色为选中件 · 点击切换':state.parts.length?'橙色为改装件':'已移除所有改装件');
         heading.textContent=next.pristine?'装配预览':'装配草稿 · 待计算';

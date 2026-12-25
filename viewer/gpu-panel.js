@@ -5,14 +5,26 @@ const gpuPanel=(()=>{
  box.className='gpuLab';box.id='gpuLab';
  box.innerHTML=`<h4>三维流场 <small id="gpuRenderer"></small></h4>
  <label>场图层<select id="gpuField">
- <option value="off">关闭</option><option value="slice">速度切面</option><option value="speed">速度体渲染</option>
+ <option value="off">关闭</option><option value="smoke">实时烟雾 · WebGPU</option><option value="tracers">实时粒子 · WebGPU</option><option value="slice">速度切面</option><option value="speed">速度体渲染</option>
  <option value="slow">低速等值边界</option><option value="reverse">回流区 · Ux &lt; 0</option>
- <option value="curl">涡量等值边界</option><option value="q">Q 等值边界</option><option value="particles">WebGPU 粒子</option></select></label>
+ <option value="curl">涡量等值边界</option><option value="q">Q 等值边界</option><option value="particles">固定轨迹回放</option></select></label>
  <label hidden>切面方向<select id="gpuAxis"><option value="0">X · 横截面</option><option value="1">Y · 纵截面</option><option value="2">Z · 水平面</option></select></label>
  <label hidden>位置<input id="gpuPosition" type="range" min="1" max="99" value="56"></label>
  <label hidden><span id="gpuIsoLabel">阈值</span><input id="gpuThreshold" type="range"></label>
  <label hidden>不透明度<input id="gpuAlpha" type="range" min="10" max="100" value="72"></label>
  <label hidden>粒子密度<input id="gpuDensity" type="range" min="5" max="100" value="45"></label>
+ <div id="jetControls" hidden>
+  <label>喷口<select id="jetPreset"><option value="rake">车头 · 五束烟线</option><option value="floor">底盘 · 低位</option><option value="tail">车尾 · 上沿</option><option value="sheet">全宽 · 烟幕</option><option value="point">自定义 · 单束</option></select></label>
+  <label>纵向 X<input type="range" id="jetX" min="1" max="99" value="6"></label>
+  <label>横向 Y<input type="range" id="jetY" min="1" max="99" value="45"></label>
+  <label>高度 Z<input type="range" id="jetZ" min="1" max="99" value="37"></label>
+  <label>半径 <span id="jetMm"></span><input type="range" id="jetR" min="30" max="500" step="5" value="75"></label>
+  <label>粒子上限<select id="jetCount"><option value="32768">32,768</option><option value="131072" selected>131,072</option><option value="262144">262,144</option><option value="524288">524,288</option><option value="1048576">1,048,576</option></select></label>
+  <label>烟雾衰减<input type="range" id="jetDecay" min="0" max="90" value="18"></label>
+  <label>播放速度<select id="jetRate"><option value="0.25">0.25 ×</option><option value="0.5">0.5 ×</option><option selected value="1">1 ×</option><option value="2">2 ×</option><option value="3">3 ×</option></select></label>
+  <div class="labPair"><button id="jetPause" aria-pressed="false">暂停</button><button id="jetReset">重新释放</button></div>
+  <output id="jetStatus"></output>
+ </div>
  <button id="gpuOverview" hidden>查看完整流场</button>
  <div id="gpuGradient" hidden></div><output id="gpuLegend"></output>
  <output id="gpuReadout" role="status"></output>
@@ -46,9 +58,32 @@ const gpuPanel=(()=>{
  get('gpuReset').onclick=()=>{
    get('gpuContours').checked=false;get('gpuSign').value='0';get('gpuRange').value=get('gpuOpacity').value=100;pressure()
  };
+ const jets={rake:[6,45,37,75],floor:[7,49,4,55],tail:[50,50,67,115],sheet:[6,50,38,340],point:[6,46,45,125]};
+ const jet=()=>['smoke','tracers'].includes(field.value);
+ let frozen=false;
+ function nozzle(preset,origin,radius){
+   get('jetPreset').value=preset;
+   const settings=jets[preset].slice();
+   if(origin)origin.forEach((v,i)=>settings[i]=Math.round(v*100));
+   if(radius!=null)settings[3]=1000*radius;
+   ['X','Y','Z','R'].forEach((k,i)=>get('jet'+k).value=settings[i])
+ }
+ function jetOptions(){
+   const preset=get('jetPreset').value;
+   return {origin:['X','Y','Z'].map(k=>+get('jet'+k).value/100),shape:preset==='rake'?'rake':preset==='sheet'?'sheet':'point',
+     radius:+get('jetR').value/1000,count:+get('jetCount').value,decay:+get('jetDecay').value/10,paused:frozen,rate:+get('jetRate').value}
+ }
+ function freeze(value){
+   frozen=value;get('jetPause').textContent=frozen?'继续':'暂停';get('jetPause').setAttribute('aria-pressed',String(value))
+ }
+ get('jetPause').onclick=()=>{freeze(!frozen);display()};
+ get('jetReset').onclick=()=>{freeze(false);views().forEach(t=>t.field?.reset());display()};
  const iso={slow:[.05,1.25,.05,.75,'U∞'],curl:[1,500,1,60,'s⁻¹'],q:[10,10000,10,500,'s⁻²']};
  function controls(mode){
    const t=iso[mode];
+   get('jetControls').hidden=!jet();
+   get('jetCount').parentElement.hidden=mode!=='tracers';
+   get('jetDecay').parentElement.hidden=mode!=='smoke';
    for(const id of ['gpuAxis','gpuPosition'])get(id).parentElement.hidden=mode!=='slice';
    get('gpuAlpha').parentElement.hidden=['off','particles'].includes(mode);
    get('gpuDensity').parentElement.hidden=mode!=='particles';
@@ -61,14 +96,15 @@ const gpuPanel=(()=>{
    const seq=++ticket,mode=field.value,threshold=val('Threshold'),read=get('gpuReadout');
    const txt=iso[mode]?threshold+' '+iso[mode][4]:'';
    get('gpuIsoLabel').textContent=txt;
-   get('gpuLegend').textContent=mode==='off'?'':mode==='particles'?'蓝色较慢，橙色较快 · 稳态回放 1× 为实际速度的 1/20':
+   get('jetMm').textContent=get('jetR').value+' mm';
+   get('gpuLegend').textContent=mode==='off'?'':jet()?'稳态速度场 · 蓝慢橙快 · 1× 约为实际流速的 1/20，自动限制步长。仅示踪，不改变气动力。':mode==='particles'?'蓝色较慢，橙色较快 · 稳态回放 1× 为实际速度的 1/20':
      mode==='reverse'?'红色为纵向速度小于零的区域':mode==='q'||mode==='curl'?'高值 → 阈值 '+txt:
      '0　　　 0.6　　　1.0　　 1.35 U∞'+(mode==='slow'?' · ≤ '+txt:'');
    read.textContent=mode==='off'?'':'正在读取末步场，首次需从归档提取…';
    const entries=views();
    const info=await Promise.all(entries.map(async t=>{
      if(!t.field)return mode==='off'?'':'三维场需要 WebGL 2';
-     try{return await t.field.show({mode,axis:val('Axis'),position:val('Position')/100,threshold,opacity:val('Alpha')/100,density:val('Density')/100})}
+     try{return await t.field.show({mode,axis:val('Axis'),position:val('Position')/100,threshold,opacity:val('Alpha')/100,density:val('Density')/100,...jetOptions()})}
      catch(e){return e.message}
    }));
    if(seq===ticket)showCounts();
@@ -85,10 +121,12 @@ const gpuPanel=(()=>{
  window.addEventListener('xa-hide-field',()=>{field.value='off';controls('off');display()});
  box.oninput=e=>{
    if(e.target.closest('details'))return pressure();
-   if(e.target===field)controls(field.value);
+   if(e.target===field){if(field.value!=='off')roadLab.stop();freeze(false);controls(field.value)}
+   if(e.target.id==='jetPreset')nozzle(e.target.value);
    display()
  };
  function monitor(){
+   if(jet())get('jetStatus').textContent=views().map(t=>t.field?.live?.()).filter(Boolean).map(r=>r.error||('输运 '+r.clock.toFixed(3)+' s · '+(r.count?r.count.toLocaleString()+' 粒子':'体积烟雾')+' · 分辨率 '+Math.round(r.quality*100)+'%')).join(' / ');
    const states=views().map(t=>t.stats?.());
    const text=states.map(s=>!s?'软件绘制':(s.software?'软件 WebGL 2':'WebGL 2')+' · '+(s.fps?Math.round(s.fps)+' FPS':'静止')).join(' / ');
    get('gpuRenderer').textContent=text;
@@ -198,5 +236,11 @@ const gpuPanel=(()=>{
    };
    return d
  }
- return {fit,connect}
+ async function command(args){
+   field.value=args.mode;
+   if(jet()){nozzle(args.emitter||'rake',args.origin,args.radius_m);get('jetCount').value=args.count||131072}
+   freeze(!!args.paused);controls(field.value);await display();
+   if(jet()&&!views().some(t=>t.field?.state()===args.mode))throw Error(get('gpuReadout').textContent||'请先加载算例')
+ }
+ return {fit,connect,command}
 })();
