@@ -47,6 +47,13 @@ await p.route('**/api/tool/conversation_*',r=>{
 });
 await p.route('**/api/tool/folder_list',r=>r.fulfill({json:{items:[]}}));
 const chatPick=async id=>{await click('[data-chat-id="sim-'+id+'"] .rowMain');await p.waitForFunction(id=>cid==='sim-'+id&&$('chatTitle').textContent===conversation.title,id);await wait(420)};
+if(process.argv.includes('--flow-stress')){
+ await require('./gpu-flow-stress.cjs')({p,click,go,wait,checks,visible,nav,forbidden,errs});return
+}
+if(process.argv.includes('--p111213')){
+ p.on('console',m=>{if(/validation|Shader Error|WGSL/i.test(m.text()))errs.push(m.text().slice(0,300))});
+ await require('./gpu-road-comparison.cjs')({p,click,go,wait,checks,visible,nav,forbidden,errs});return
+}
 if(process.argv.includes('--road')){
  p.on('console',msg=>{if(msg.type()==='error'||/WGSL|VALIDATION|Shader Error/.test(msg.text()))console.log(msg.text().slice(0,600))});
  await require('./road-workbench.cjs')({p,click,go,wait,checks,visible,nav,forbidden,errs});return
