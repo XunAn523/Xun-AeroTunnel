@@ -167,7 +167,7 @@ async def agent_tools():
 
 @app.get('/ui/{name}')
 def asset(name:str):
-    if name not in ('road-lab.js','gpu-regions.js','gpu-panel.js','gpu-panel.css','workbench-shell.js','workbench-shell.css','workbench-session.js','efficiency.js','efficiency.css','regions.js','regions.css','region-view.js','drag.js','drag.css','ride.js','ride.css','performance.js','performance.css','device.js','device.css','appearance.css','appearance.js','review.js','garage.js','review.css','engineering.js','engineering.css','custom.js','center.js','fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
+    if name not in ('road-lab.js','road-dock.js','gpu-regions.js','gpu-panel.js','gpu-panel.css','workbench-shell.js','workbench-shell.css','workbench-session.js','efficiency.js','efficiency.css','regions.js','regions.css','region-view.js','drag.js','drag.css','ride.js','ride.css','performance.js','performance.css','device.js','device.css','appearance.css','appearance.js','review.js','garage.js','review.css','engineering.js','engineering.css','custom.js','center.js','fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
     f=ROOT/'viewer'/('build' if name in ('app.js','preview.js') else '')/name
     return FileResponse(f)
 @app.get('/api/region-field/{field_id}')

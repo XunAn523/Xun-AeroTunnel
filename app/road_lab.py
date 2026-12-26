@@ -5,7 +5,8 @@ import numpy as np
 from pydantic import BaseModel,Field,ConfigDict
 from app import fleet,speed
 from app.spec import normalize,template_key
-from app.store import sql,get,put
+from app.store import sql,get,put,digest
+from app.road_loads import Curve,signature
 
 ORDER=('fl','fr','rl','rr')
 KEYS=('front_down_N','rear_down_N','drag_N')
@@ -16,6 +17,8 @@ class Inputs(BaseModel):
     front_pct:float=Field(50,ge=25,le=75)
     cg_mm:float=Field(500,ge=150,le=1400)
     unsprung_kg:float=Field(38,ge=10,le=100)
+    pitch_inertia:float=Field(0,ge=0,le=50000)
+    roll_inertia:float=Field(0,ge=0,le=30000)
     front_rate:float=Field(38,ge=5,le=180)
     rear_rate:float=Field(45,ge=5,le=180)
     front_damper:float=Field(2600,ge=200,le=9000)
@@ -38,11 +41,21 @@ def params(d):
     c=Inputs.model_validate(d or {})
     if min(c.front_pct,100-c.front_pct)*c.mass_kg/100<2*c.unsprung_kg+45:
         raise ValueError('非簧载质量过大，请检查前后配重和单轮质量')
+    if (0<c.pitch_inertia<50) or (0<c.roll_inertia<25):raise ValueError('转动惯量过小，请填 0 自动估计或填写有效值')
     return c
 
 @lru_cache(maxsize=16)
 def records(vid,version):
-    return fleet.directory(vehicle_ids=[vid])
+    rows=fleet.directory(vehicle_ids=[vid])
+    # Other, richer condition families (ride, yaw, air sources) need their own dynamic response maps.
+    allowed={'archive_sha','key','kmh10','mesh_source','parts','stl','vehicle_name','yaw_deg'}
+    with sql() as c:
+        conditions=dict(c.execute("""select r.id,r.diagnostics->'condition' from run r join case_catalog k on k.id=r.id
+            where r.vehicle_id=%s""",(vid,)).fetchall())
+    def passive(r):
+        cond=conditions.get(r['run_id']) or {}
+        return not (set(cond)-allowed) and cond.get('yaw_deg',0)==0
+    return [r for r in rows if passive(r)]
 
 def revision(vid):
     with sql() as c:
@@ -129,8 +142,15 @@ def rig(vid,settings=None):
     speed.car_spec(vid)
     if settings is not None:
         c=params(settings)
-        return put('vehicle_rig',vid,dict(vehicle_id=vid,settings=c.model_dump(),saved=True))
-    return get('vehicle_rig',vid,missing=True) or dict(vehicle_id=vid,settings=Inputs().model_dump(),saved=False)
+        d=c.model_dump()
+        obj=dict(vehicle_id=vid,settings=d,saved=True,version=digest([vid,d])[:16],source='user')
+        from app.pgstore import sql as write_transaction
+        with write_transaction(True) as conn:
+            put('vehicle_rig_revision',vid+'-'+obj['version'],obj,conn)
+            return put('vehicle_rig',vid,obj,conn)
+    saved=get('vehicle_rig',vid,missing=True)
+    d=params(saved['settings'] if saved else {}).model_dump()
+    return dict(vehicle_id=vid,settings=d,saved=bool(saved),version=digest([vid,d])[:16],source='user' if saved else 'demo')
 
 def preview(vid,run_id='',parts=None,kmh=None,settings=None):
     c=params(settings if settings is not None else rig(vid)['settings'])
@@ -138,20 +158,26 @@ def preview(vid,run_id='',parts=None,kmh=None,settings=None):
     version=revision(vid)
     rows=records(vid,version)
     pin=next((r for r in rows if r['run_id']==run_id),None)
-    if run_id and not pin:raise ValueError('请选择同车型已发布的零偏航算例')
+    if run_id and not pin:raise ValueError('请选择同车型已发布的标准姿态、零偏航被动算例')
     if kmh is None:kmh=pin['speed_kmh'] if pin else 108
     if not math.isfinite(kmh) or not 0<=kmh<=240:raise ValueError('车速应为 0–240 km/h')
     parts=normalize(parts) if parts is not None else pin['parameters'] if pin else {}
-    selected=nearest(rows,parts,kmh,run_id)
+    candidates=[r for r in rows if r['source_sha256']==g['source_sha256']]
+    if pin and pin['source_sha256']!=g['source_sha256']:raise ValueError('归档与当前几何签名不同')
+    if pin and pin['parameters']==parts:
+        candidates=[r for r in candidates if signature(r)==signature(pin)]
+    selected=nearest(candidates,parts,kmh,run_id)
     # Match the original solver, recipe, density and geometry even when scaling speed.
     eligible=[b for b in rows if not b['parameters'] and b['source_sha256']==g['source_sha256']]
     if selected:
         eligible=[b for b in eligible if not fleet.incompatibility(dict(b,speed_kmh=selected['speed_kmh']),selected)]
     base=nearest(eligible,{},kmh,run_id)
     if selected and selected['source_sha256']!=g['source_sha256']:raise ValueError('模型与归档标定不一致')
-    original=scaled(base,kmh) if base else None
-    loads=scaled(selected,kmh) if selected else list(original) if original else None
-    kind=('archive' if selected['speed_kmh']==kmh else 'square') if selected else 'estimate' if base else 'unavailable'
+    curve=Curve(rows,selected)
+    baseline=Curve(rows,base)
+    original,base_basis,base_sources=baseline.at(kmh)
+    loads,kind,sources=curve.at(kmh)
+    if not selected and original is not None:kind='estimate';loads=list(original)
     partial=[];wings={}
     q=.5*(selected or base or {}).get('density_kg_m3',1.2)*(kmh/3.6)**2
     for k,p in parts.items():
@@ -178,14 +204,18 @@ def preview(vid,run_id='',parts=None,kmh=None,settings=None):
         except ValueError:partial.append(k)
     if partial and not selected:kind='unavailable';loads=None
     delta=[v-w for v,w in zip(loads,original)] if loads is not None and original is not None else None
+    if not all(k in g.get('wheels',{}) and all(field in g['wheels'][k] for field in ('center_m','width_m','radius_m')) for k in ORDER):
+        raise ValueError('需补齐本车四轮轮心、轮胎宽度和半径标定')
     wheels=[g['wheels'][k] for k in ORDER]
     return dict(vehicle_id=vid,name=name,source=kind,run_id=selected and selected['run_id'],base_id=base and base['run_id'],
         speed_kmh=kmh,source_kmh=selected and selected['speed_kmh'],base_kmh=base and base['speed_kmh'],
-        quality=(selected or base or {}).get('quality'),rating='preview',submitted=False,training_eligible=False,
+        load_group=curve.group,anchors=curve.anchors(),source_ids=list(sources),base_sources=list(base_sources),base_basis=base_basis,
+        rig_version=digest([vid,c.model_dump()])[:16],parts=parts,assembly_id=(selected or {}).get('assembly_id'),
+        quality=('QUALITY_WARNING' if any(r.get('quality')=='QUALITY_WARNING' for r in [*curve.rows,*baseline.rows]) else (selected or base or {}).get('quality')),rating='preview',submitted=False,training_eligible=False,
         values=dict(zip(KEYS,loads)) if loads is not None else None,delta=dict(zip(KEYS,delta)) if delta is not None else None,
         unsupported=partial,wings=wings,wheelbase_m=g['wheelbase_m'],wheels=[[*w['center_m'],w['radius_m'],w['width_m']] for w in wheels],
         body_bounds_m=g['body_bounds_m'],settings=c.model_dump(),
-        note='载荷为归档末百步均值、同方案速度平方估算或孤立平板近似。结构为末步分区载荷或平板载荷驱动的等效梁，不作为强度认证。')
+        note='载荷为归档末百步均值、同配置系数插值、速度平方估算或孤立平板近似。结构为末步分区载荷或平板载荷驱动的等效梁，不作为强度认证。')
 
 @lru_cache(maxsize=16)
 def underside(vid,body_sha):
@@ -204,114 +234,30 @@ def lowest(p):
     ids=order[np.r_[True,np.diff(code[order])!=0]]
     return p[ids].T
 
-@lru_cache(maxsize=32)
-def part_floor(vid,version,tag):
-    """Only face centres from a verified assembly. Do not substitute the stock mesh."""
-    from app import gpu_archive
-    row=next((r for r in records(vid,version) if r['run_id']==tag),None)
-    if not row or not row['parameters']:return None
-    meta,w,ids=gpu_archive.read(row,existing=True)
-    zones=meta['zones']
-    if not set(row['parameters']).issubset(zones):return None
-    faces=w[np.isin(ids,[zones.index(k) for k in row['parameters']]),3:6]
-    return lowest(faces) if faces.size else None
-
-def response(vid,run_id='',parts=None,kmh=None,settings=None,scenario='brake',frames=True):
-    if scenario not in ('steady','brake','launch','bump','left'):raise ValueError('未知行驶工况')
+def response(vid,run_id='',parts=None,kmh=None,settings=None,scenario='brake',frames=True,
+             *,backend='auto',strict=False,contact='point',hz=None,live=None):
+    from app.road_motion import integrate
     p=preview(vid,run_id,parts,kmh,settings)
-    cfg=params(p['settings'])
-    target=p['speed_kmh']/3.6
-    # Unsprung masses and body coordinates are perturbations about static gravity equilibrium.
-    wb=p['wheelbase_m'];wheels=p['wheels']
-    mf=cfg.mass_kg*cfg.front_pct*.01;mr=cfg.mass_kg-mf
-    mu=cfg.unsprung_kg;mass=cfg.mass_kg-4*mu
-    cg=wb*((mr-2*mu)/mass-.5)
-    mid=[w[0]-cg for w in wheels];ys=[w[1] for w in wheels]
-    if not 1<=wb<=8 or min(map(abs,ys))<.25:raise ValueError('需校准轴距与轮距')
-    pitch_I=mass*(.46*wb)**2
-    roll_I=mass*(.68*sum(map(abs,ys))/4)**2
-    q=p['values'] or dict.fromkeys(KEYS,0.)
-    fa,ra,drag=[q[k] for k in KEYS]
-    side=[fa*.5]*2+[ra*.5]*2
-    norm=[mf*4.905]*2+[mr*4.905]*2
-    k=[cfg.front_rate*1000]*2+[cfg.rear_rate*1000]*2
-    damping=[cfg.front_damper]*2+[cfg.rear_damper]*2
-    tyre=cfg.tyre_rate*1000;arb=cfg.arb_rate*1000
-    peak=min(cfg.acceleration,target*math.pi/6) if scenario in ('brake','launch') else 0.
-    direction=-1 if scenario=='brake' else 1
-    v0=max(0.,target-peak*6/math.pi) if scenario=='launch' else target
-    initial=(v0/target)**2 if target else 0.
-    u=[f*initial/tyre for f in side];du=[0.]*4
-    travel=[a*initial/b for a,b in zip(side,k)]
-    angle=(u[2]+travel[2]-u[0]-travel[0])/wb
-    h=u[0]+travel[0]-mid[0]*angle
-    tilt=dh=da=dr=0.
-    result=[];events=set();smallest=math.inf;worst=0;min_normal=math.inf;max_pitch=0
+    rows=records(vid,revision(vid))
+    row=next((r for r in rows if r['run_id']==p['run_id']),None)
+    if p['run_id'] and not row:raise ValueError('归档状态已变化，请刷新')
     body=underside(vid,speed.car_spec(vid)[1]['stl_sha256']['body'])
-    kit=None
-    if p['run_id']:
-        try:kit=part_floor(vid,revision(vid),p['run_id'])
-        except (ValueError,KeyError,OSError):pass
-    min_part=None
-    underside_x,underside_y,underside_z=np.hstack([body,kit]) if kit is not None else body
-    active=scenario in ('bump','left') and target>0
-    amplitude=cfg.road_mm*.001 if active else 0.
-    bump=cfg.bump_mm/1000;droop=cfg.droop_mm/1000
-    if not p['values']:events.add('缺少可比气动载荷，仅演示惯性与路面响应')
-    dt=1/1600
-    for n in range(6*1600+1):
-        t=n*dt
-        phase=min(1.,max(0.,(t-.75)/3))*math.pi
-        accel=direction*peak*math.sin(phase)
-        velocity=v0+direction*peak*3/math.pi*(1-math.cos(phase))
-        scale=(velocity/target)**2 if target else 0.
-        # z positive downward, pitch positive nose up. Longitudinal acceleration is prescribed.
-        centre=target*(t-1.25)-wb*.5
-        def road(x):
-            return amplitude*.5*(1+math.cos((x-centre)*math.pi/.95)) if abs(x-centre)<.95 else 0.
-        rf=road(-wb/2);rr=road(wb/2)
-        roads=(rf,0.,rr,0.) if scenario=='left' else (rf,rf,rr,rr)
-        for i in range(4):travel[i]=h+mid[i]*angle+ys[i]*tilt-u[i]
-        heave=(fa+ra)*scale
-        moment=(fa*mid[0]+ra*mid[2])*scale+cfg.mass_kg*accel*cfg.cg_mm/1000
-        roll=0.
-        contact=[]
-        for i in range(4):
-            x=mid[i];y=ys[i];s=travel[i]
-            stop=max(s-bump,0.)+min(s+droop,0.)
-            spring=k[i]*s+damping[i]*(dh+x*da+y*dr-du[i])+arb*(s-travel[i^1])+350000*stop
-            normal=max(0.,norm[i]+tyre*(u[i]+roads[i]))
-            contact.append(normal)
-            heave-=spring;moment-=spring*x;roll-=spring*y
-            du[i]+=dt*(spring-normal+norm[i])/mu
-            if stop:events.add('悬架进入限位块区间')
-            if normal==0.:events.add('轮胎出现离地趋势')
-        min_normal=min(min_normal,*contact)
-        worst=max(worst,*map(abs,travel))
-        max_pitch=max(max_pitch,abs(math.degrees(angle)))
-        if n%40==0:
-            floor=underside_z-h-angle*(underside_x-cg)-tilt*underside_y
-            if active:
-                delta=np.clip((underside_x-centre)/.95,-1.,1.)
-                elevation=amplitude*.5*(1+np.cos(math.pi*delta))
-                if scenario=='left':elevation*=underside_y<0
-                floor-=elevation
-            gap=float(np.min(floor[:body.shape[1]]))*1000
-            if kit is not None:
-                g=float(np.min(floor[body.shape[1]:]))*1000
-                min_part=g if min_part is None else min(g,min_part)
-                if g<=0:events.add('改装件分区存在触地风险')
-            smallest=min(smallest,gap)
-            if gap<=0:events.add('原车底部存在触地风险')
-            if frames:result.append(dict(t=t,kmh=velocity*3.6,accel=accel,h_mm=h*1000,pitch_deg=math.degrees(angle),
-                roll_deg=math.degrees(tilt),travel_mm=[v*1000 for v in travel],wheel_mm=[v*1000 for v in u],
-                normal_N=contact,road_mm=[v*1000 for v in roads],gap_mm=gap,centre_m=centre,
-                front_N=fa*scale,rear_N=ra*scale,drag_N=drag*scale))
-        dh+=dt*heave/mass;da+=dt*moment/pitch_I;dr+=dt*roll/roll_I
-        h+=dt*dh;angle+=dt*da;tilt+=dt*dr
-        for i in range(4):u[i]+=dt*du[i]
-        if not (abs(h)<.75 and abs(angle)<.6 and abs(tilt)<.6):raise ValueError('姿态超出线性模型范围，请调整输入')
-    return dict(**p,scenario=scenario,frames=result,cg_x_m=cg,events=sorted(events),duration_s=6,
-        min_body_gap_mm=smallest,min_part_gap_mm=min_part,min_tyre_load_N=min_normal,max_pitch_deg=max_pitch,peak_travel_mm=worst*1000,
-        model='七自由度垂向响应 · 轮心等效弹簧阻尼 · 固定气动系数 · 示意参数 · 原车底部预检')
+    curve=Curve(rows,row)
+    def run(rate):
+        return integrate(dict(p),curve,params(p['settings']),body,scenario,frames,backend,strict,contact,rate,live)
+    result=run(hz or 1600)
+    if hz is not None:return result
+    def zeros(d):return [e for e in d['timeline'] if e['kind']=='zero']
+    def evidence(d):
+        return dict(hz=d['hz'],minima_N=[w['min_N'] for w in d['corners']],zero= [
+            [e['wheel'],e['start_s'],e['end_s']] for e in zeros(d)])
+    if any(0<w['min_N']<25 for w in result['corners']) or any(e['duration_ms']<6 for e in zeros(result)):
+        history=[evidence(result)]
+        for rate in (3200,6400):
+            result=run(rate)
+            history.append(evidence(result))
+        result['refinement']=history
+        result['events'].append('接触临界，已加密至 6400 Hz · 零轮载区间数 '+' → '.join(str(len(x['zero'])) for x in history))
+    return result
+
 
