@@ -10,15 +10,15 @@ module.exports=async({p,click,go,wait,visible,checks,nav,forbidden,errs})=>{
  const c=p.frameLocator('#viewer iframe').first().locator('#stage canvas').first();
  await c.hover();await wait(200);
  console.log('probe',await p.evaluate(()=>windows()[0].document.getElementById('tip').textContent));
- await click('#gpuLab summary');await p.check('#gpuContours');await p.selectOption('#gpuSign','1');await click('#gpuReset');
- for(const mode of ['slice','speed','slow','reverse','curl','q','particles']){
+ await click('#gpuLab>details>summary');await p.check('#gpuContours');await p.selectOption('#gpuSign','1');await click('#gpuReset');
+ for(const mode of ['slice','speed','slow','reverse','curl','q','smoke']){
     await p.selectOption('#gpuField',mode);
     await p.waitForFunction(()=>document.getElementById('gpuReadout').textContent&&!document.getElementById('gpuReadout').textContent.includes('正在读取'));
     await wait(480);
     const info=await p.evaluate(()=>[document.getElementById('gpuReadout').textContent,windows()[0].tunnel.field.state(),windows()[0].tunnel.stats()]);
     console.log(mode,info[0],info[1],info[2].fps);
     assert.equal(info[1],mode);
-    if(mode==='particles'||mode==='slice'||mode==='q')await p.locator('.right').screenshot({path:'work/gpu-'+mode+'.png'})
+    if(mode==='smoke'||mode==='slice'||mode==='q')await p.locator('.right').screenshot({path:'work/gpu-'+mode+'.png'})
  }
  await p.selectOption('#gpuField','off');
  await click('#computeButton');await visible('#gpuVerify');await p.selectOption('#gpuBackend','cuda');await click('#gpuVerify');

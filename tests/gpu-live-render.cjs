@@ -13,15 +13,16 @@ const base=process.env.XA_URL||'http://127.0.0.1:18762/';
  await p.route('**/*',r=>r.request().method()==='GET'?r.continue():r.abort());
  await p.addInitScript(()=>{window.frameReady=()=>{window.testReady=true}});
  const runs=fs.readFileSync('docs/v2/gpu-post.csv','utf8').trim().split(/\r?\n/).slice(1).map(row=>row.split(',')[0]);
- const rows=['run,mode,device,active_tracers,frames,transport_s,fps,p95_ms,scale,coverage_px,changes_px'];
+ const rows=['run,mode,device,frames,transport_s,fps,p95_ms,scale,coverage_px,changes_px'];
  const quick=process.argv.includes('--quick');
  for(const run of quick?runs.slice(0,1):runs){
    await p.goto(base+'ui/scene.html?id='+encodeURIComponent(run));
    await p.waitForFunction(()=>window.testReady);
-   for(const mode of ['tracers','smoke']){
-     const result=await p.evaluate(async ({mode,large})=>{
+   {
+     const mode='smoke';
+     const result=await p.evaluate(async mode=>{
         const t=window.tunnel;
-        const options={mode,count:large?1048576:131072,origin:[.064,.45,.368],shape:'rake',radius:.075,opacity:.58};
+        const options={mode,origin:[.064,.45,.368],shape:'rake',radius:.075,opacity:.58};
         applyAction('layers',{flow:false,lowFlow:false,measure:false,motion:false,floor:true,playback:2});
         await t.field.show(options);
         const frame=()=>new Promise(requestAnimationFrame);
@@ -45,10 +46,10 @@ const base=process.env.XA_URL||'http://127.0.0.1:18762/';
         await watch(3);
         if(t.field.live().step!==paused)throw Error('Pause failed');
         return {...current,fps:stat.fps,p95:stat.p95,size,changed}
-     },{mode,large:process.argv.includes('--million')});
+     },mode);
      if(rows.length<=2||quick)await p.screenshot({path:'work/p8910/'+mode+'.png'});
      const r=result;
-     const line=[run,mode,r.device,r.count,r.step,r.clock.toFixed(5),r.fps?.toFixed(2),r.p95?.toFixed(2),r.quality,r.size,r.changed].join(',');
+     const line=[run,mode,r.device,r.step,r.clock.toFixed(5),r.fps?.toFixed(2),r.p95?.toFixed(2),r.quality,r.size,r.changed].join(',');
      console.log(line);rows.push(line);
      assert.ok(r.running&&r.step>=30&&r.size>10&&r.changed>1,line);
      assert.deepEqual(errors,[]);

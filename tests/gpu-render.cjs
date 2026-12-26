@@ -11,7 +11,7 @@ const base=process.env.XA_URL||'http://127.0.0.1:18762/';
  p.on('pageerror',e=>errors.push(e.message));
  p.on('console',msg=>{if(msg.type()==='error'||/GL_INVALID|Shader Error/.test(msg.text()))errors.push(msg.text().slice(0,700))});
  const rows=fs.readFileSync('docs/v2/gpu-post.csv','utf8').trim().split(/\r?\n/).slice(1);
- const out=['run,triangles,draws,first_slice_ms,particles_ready_ms,fps,p95_ms,renderer'];
+ const out=['run,triangles,draws,first_slice_ms,volume_ready_ms,fps,p95_ms,renderer'];
  await p.request.get(base);
  await p.route('**/*',r=>r.request().method()==='GET'?r.continue():r.abort());
  await p.addInitScript(()=>{window.frameReady=()=>{window.testReady=true}});
@@ -34,15 +34,15 @@ const base=process.env.XA_URL||'http://127.0.0.1:18762/';
      await t.field.show({mode:'slice',axis:1,position:.5});await frame();
      const slice=hash(),first=performance.now()-start;
      const next=performance.now();
-     await t.field.show({mode:'particles'});await frame();
-     const particles=hash(),init=performance.now()-next;
+     await t.field.show({mode:'speed'});await frame();
+     const volume=hash(),init=performance.now()-next;
      const begin=performance.now();
      while(performance.now()-begin<1550)await frame();
-     return {before,slice,first,particles,init,error:gl.getError(),...t.stats()}
+     return {before,slice,first,volume,init,error:gl.getError(),...t.stats()}
    });
    assert.deepEqual(errors,[]);
    assert.ok(!result.software&&result.triangles>0&&result.before>0&&result.fps>0);
-   assert.notEqual(result.before,result.slice);assert.notEqual(result.before,result.particles);
+   assert.notEqual(result.before,result.slice);assert.notEqual(result.before,result.volume);
    assert.equal(result.error,0);
    const line=[run,result.triangles,result.draws,...[result.first,result.init,result.fps,result.p95].map(x=>x.toFixed(2)),'"'+result.name+'"'].join(',');
    console.log(line);out.push(line);
