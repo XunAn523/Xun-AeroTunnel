@@ -5,7 +5,7 @@ const computeUI=(()=>{
  const select=panel.querySelector('#computeChoice'),key='xa.pressureBackend';
  const find=id=>document.getElementById(id);
  const write=(id,value)=>find(id).textContent=value;
- const names={auto:'智能调度',cpu:'CPU · GAMG',ogl:'GPU · OGL',petsc:'GPU · PETSc4FOAM'};
+ const names={auto:'智能调度',cpu:'CPU · GAMG',ogl:'GPU · OGL',petsc:'GPU · PETSc4FOAM',amgx:'GPU · AmgX'};
  const series={cpu:[],gpu:[]};
  let options=['auto','cpu'],state=null,waiting=false,selected='auto',last=0,ready=false;
  try{const saved=localStorage.getItem(key);if(Object.hasOwn(names,saved))selected=saved}catch{}
@@ -36,21 +36,15 @@ const computeUI=(()=>{
    }
    const valid=options.includes(selected);
    button.classList.toggle('offline',!valid);
-   write('computeTag',valid?(selected==='auto'?'智能':selected==='cpu'?'CPU':'GPU · '+selected.toUpperCase()):'GPU 未就绪');
+   write('computeTag',valid?(selected==='auto'?'智能':selected==='cpu'?'CPU':label(selected)):'GPU 未就绪');
    const run=find('fitRun');
    if(run&&!run.dataset.srcLabel)run.dataset.srcLabel=run.textContent;
    if(run&&run.dataset.srcLabel!=='查看任务')run.textContent=run.dataset.srcLabel+(selected==='auto'||selected==='cpu'?'':' · GPU');
-   write('computeNote',!ready?'正在检测本机求解器…':!valid?'所选后端不可用，请改选 CPU。':selected==='auto'?'推荐 '+label(state?.schedule?.auto)+' · '+(state?.schedule?.why||'按车型与可用资源选择。'):options.length===2?'GPU 后端未通过本机双车测试或暂不可用。':'GPU 仅求解压力方程。网格和其余方程使用 CPU。');
+   write('computeNote',!ready?'正在检测本机求解器…':!valid?'所选后端不可用，请改选 CPU。':selected==='auto'?'推荐 '+label(state?.schedule?.auto)+' · '+(state?.schedule?.why||'按车型与可用资源选择。'):options.length===2?'GPU 后端未通过本机对照测试或暂不可用。':'GPU 仅求解压力方程。网格和其余方程使用 CPU。');
  }
- function position(){
-    const b=button.getBoundingClientRect(),w=panel.offsetWidth,h=panel.offsetHeight;
-    panel.style.left=Math.min(innerWidth-w-8,Math.max(8,b.right-w))+'px';
-    panel.style.top=Math.max(6,Math.min(innerHeight-h-6,b.top-h-5))+'px';
- }
- function show(){
-    if(panel.matches(':popover-open'))return panel.hidePopover();
-    panel.showPopover();position();poll();dataset();refresh6()
- }
+ function position(){}
+ function refresh(){poll();dataset();refresh6()}
+ function show(){if(!panel.hidden)return desk.hideCompute();desk.showCompute()}
  function picker(){
     const menu=document.createElement('select');
     menu.dataset.computePick='';menu.setAttribute('aria-label','本次求解后端');
@@ -64,38 +58,131 @@ const computeUI=(()=>{
    find('computeBench').hidden=!rows.length;
    const table=find('computeTable');table.replaceChildren();
    if(!rows.length)return;
-   for(const t of ['求解器','Cayman S','GR86','最大差值']){
-     const cell=document.createElement('b');cell.textContent=t;table.append(cell)
+   const modern=rows.some(x=>x.steps===10);
+   const menu=find('benchScope'),prior=menu.value;
+   const cases=rows.filter(r=>r.steps===10&&r.backend==='cpu');
+   const confirm=rows.some(r=>r.steps===100);
+   write('benchTitle',modern?'本机实测 · '+cases.length+' 个算例':'本机实测 · 90 km/h');
+   menu.hidden=!modern;menu.replaceChildren(new Option('全部车型 · 10 步均值','all'));
+   if(confirm)menu.add(new Option('100 步复核 · 原车 90 km/h','long'));
+   const parts={front_canard:'前风刃',rear_wing:'尾翼',rear_diffuser:'扩散器',stock:'原车'};
+   for(const x of cases){
+     const kit=x.parts.split('+').map(k=>parts[k]||k).join(' + ');
+     menu.add(new Option([x.model,x.kmh+' km/h',kit,x.run].join(' · '),x.run))
    }
-   for(const key of Object.keys(names)){
-      const scores=rows.filter(x=>x.backend===key);
-      if(!scores.length)continue;
-      const cell=document.createElement('span');cell.textContent=key==='cpu'?'CPU':key==='ogl'?'OGL':'PETSc4FOAM';table.append(cell);
-      for(const car of ['Cayman S','GR86']){
-        const seconds=scores.find(x=>x.vehicle===car)?.seconds;
-        const value=document.createElement('span');
-        value.textContent=seconds?seconds.toFixed(1)+' s':'—';
-        if(seconds===Math.min(...rows.filter(x=>x.vehicle===car).map(x=>x.seconds)))value.className='quickest';
-        table.append(value)
-      }
-      const delta=document.createElement('span');
-      const max=Math.max(...scores.map(x=>x.max_delta_N));
-      delta.textContent=key==='cpu'?'基准':Number.isFinite(max)?max.toFixed(3)+' N':'—';
-      table.append(delta)
+   if([...menu.options].some(x=>x.value===prior))menu.value=prior;
+   menu.onchange=()=>{
+     const scope=menu.value,detail=modern&&!['all','long'].includes(scope);
+     const values=!modern?rows:rows.filter(x=>scope==='long'?x.steps===100:x.steps===10&&(!detail||x.run===scope));
+     table.replaceChildren();
+     const add=(str,css='',tag='span')=>{
+       const cell=document.createElement(tag);cell.textContent=str;cell.className=css;table.append(cell)
+     };
+     for(const car of new Set(values.map(x=>x.vehicle))){
+       const group=values.filter(x=>x.vehicle===car);
+       const n=group.filter(x=>x.backend==='cpu').length;
+       add(group[0].model+' · '+n+' 组','benchModel','b');
+       for(const h of ['后端','耗时 s','加速比','偏差 N'])add(h,h==='后端'?'benchFirst':'','b');
+       const scores=[];
+       for(const key of ['cpu','amgx','ogl','petsc']){
+         const runs=group.filter(x=>x.backend===key);
+         if(runs.length!==n||!n)continue;
+         scores.push({key,time:runs.reduce((a,x)=>a+x.seconds,0)/n,
+           delta:Math.max(...runs.map(x=>x.max_delta_N)),ok:runs.every(x=>x.passed!==false&&x.steps_passed!==false)})
+       }
+       const best=Math.min(...scores.filter(x=>x.ok).map(x=>x.time));
+       for(const {key,time,delta,ok} of scores){
+         add(key==='cpu'?'GAMG':names[key].split(' · ')[1],'benchFirst');
+         add(time.toFixed(2),ok&&time===best?'quickest':'');
+         add((scores[0].time/time).toFixed(2)+'×');
+         add(key==='cpu'?'基准':delta.toFixed(3)+(ok?'':' *'))
+       }
+       if(detail||scope==='long'){
+         for(const h of ['差值 N','风阻','前轴','后轴'])add(h,h==='差值 N'?'benchFirst':'','b');
+         for(const r of group.filter(r=>r.backend!=='cpu')){
+           add(names[r.backend].split(' · ')[1],'benchFirst');
+           for(const k of ['drag','front','rear'])add(r['delta_'+k+'_N'].toFixed(3))
+         }
+       }
+     }
+     const count=modern&&scope!=='long'?10:100;
+     write('benchMethod','同场续算 '+count+' 步，含启动。加速比为 CPU 与该后端的平均耗时之比。偏差取各组平均风阻、前后轴载荷相对 CPU 的最大绝对差。'+(values.some(x=>x.steps_passed===false||x.passed===false)?' * 超出容差，暂停自动选用。':''))
+   };
+   menu.onchange()
+ }
+ let pendingPolicy=false,saving=false,policyRevision=0;
+ const inputs=['execMesh','execMPI','execCUDA','execOverlap'];
+ for(const id of inputs)find(id).onchange=()=>{
+   pendingPolicy=true;find('execSave').disabled=false;write('execNotice','更改尚未应用')
+ };
+ find('execSave').onclick=async()=>{
+   if(saving)return;
+   saving=true;find('execSave').disabled=true;
+   inputs.forEach(k=>find(k).disabled=true);
+   try{
+     const saved=await tool('compute_tune',{parallel_mesh:find('execMesh').value==='parallel',mpi:find('execMPI').value,
+       cuda:find('execCUDA').value,overlap:find('execOverlap').value==='on'});
+     ++policyRevision;
+     if(state?.execution)state.execution.settings=saved;
+     pendingPolicy=false;write('execNotice','已保存。新批次将按当前设置预检。');
+     await poll();window.dispatchEvent(new Event('xa-compute-change'))
+   }catch(e){write('execNotice',e.message);find('execSave').disabled=false}
+   finally{saving=false;inputs.forEach(k=>find(k).disabled=false)}
+ };
+ function execution(s){
+   const p=s.execution;
+   find('execPolicy').hidden=!p;
+   if(!p)return;
+   if(!pendingPolicy&&!saving){
+     const a=p.settings;
+     const v=[a.parallel_mesh?'parallel':'serial',a.mpi,a.cuda,a.overlap?'on':'off'];
+     inputs.forEach((k,i)=>{if(document.activeElement!==find(k))find(k).value=v[i]});
+   }
+   write('execBadge','CPU '+p.cpu.ranks+' · AmgX '+(p.amgx.async?'异步':'同步'));
+   const x=p.measurements;
+   const detail=find('execDetail');
+   const report=x?[
+     ['同车型 · '+x.count+' 组均值','10 步用时 (s)'],
+     ['CPU · 12 → '+x.ranks+' 进程',x.baseline.toFixed(2)+' → '+x.tuned.toFixed(2)],
+     ['AmgX · 同步 → 异步',x.amgx.toFixed(2)+' → '+x.pipeline.toFixed(2)]
+   ]:[['此车型暂无对照','自动沿用基线']];
+   if(x&&!x.cpu_ok)report.push(['候选 MPI','未通过复核']);
+   if(x&&!x.async_ok)report.push(['异步 AmgX','暂不可用']);
+   if(p.meshes?.total)report.push(['并行网格 · '+p.meshes.total+' 套中位数',p.meshes.serial_s.toFixed(1)+' → '+p.meshes.parallel_s.toFixed(1)+' s']);
+   if(x?.confirm?.tuned){
+     report.push(['百步 CPU · 12 → '+x.ranks,x.confirm.baseline.seconds.toFixed(1)+' → '+x.confirm.tuned.seconds.toFixed(1)+' s'])
+   }
+   if(p.batch?.count)report.push(['批次回放 · '+p.batch.count+' 组',p.batch.sequential.toFixed(1)+' → '+p.batch.overlap.toFixed(1)+' s']);
+   const fingerprint=JSON.stringify(report);
+   if(detail.dataset.key!==fingerprint){
+     detail.dataset.key=fingerprint;
+     detail.replaceChildren(...report.flatMap(r=>r.map((v,i)=>{
+       const el=document.createElement(i?'b':'span');el.textContent=v;return el
+     })))
+   }
+   const list=find('execStages');list.hidden=!s.tasks?.length;
+   const next=JSON.stringify(s.tasks);
+   if(list.dataset.current===next)return;
+   list.dataset.current=next;list.replaceChildren();
+   for(const t of s.tasks||[]){
+     const b=document.createElement('button');b.type='button';
+     b.textContent=({prep:'准备',solver:'求解',report:'报告'}[t.lane]||'执行')+' · '+t.name+' · '+(t.wait||(t.stage==='solving'?t.step+' 步':typeof jobLabel==='function'?jobLabel(t):t.stage));
+     b.onclick=async()=>{try{const j=await tool('job_get',{job_id:t.job_id});desk.hideCompute();await logs(j)}catch(e){showError(e)}};
+     list.append(b)
    }
  }
  function render(s){
     const gpu=s.gpu,ram=s.ram,t=s.task;
     const before=options.join(',');
-    options=['auto',...s.options];state=s;ready=true;compare(s.comparison);
-    const dispatch=s.schedule||{};
+    options=['auto',...s.options];state=s;ready=true;compare(s.comparison);execution(s);
+    const dispatch=s.schedule||{};if(typeof desk!=='undefined')desk.statusUpdate(t,dispatch);
     write('aiRoute',dispatch.inference==='cuda'?'GPU · CUDA':'CPU');
     write('renderBudget',(dispatch.render_fps||60)+' fps');
     write('queueDepth',String(dispatch.queued||0)+(dispatch.next?' · 下一个 '+dispatch.next.toUpperCase():''));
     write('queueWait',dispatch.reason?'等待资源 · '+dispatch.reason:'');
     find('queueWait').hidden=!dispatch.reason;
     for(const f of document.querySelectorAll('#viewer iframe'))f.contentWindow?.tunnel?.budget?.(dispatch.render_fps||60);
-    if(panel.matches(':popover-open')&&find('datasetPanel').open&&Date.now()-dsTime>10000)dataset();
+    if(!panel.hidden&&find('datasetPanel').open&&Date.now()-dsTime>10000)dataset();
     if(last!==s.sampled_at){plot('cpu',s.cpu);plot('gpu',gpu?.percent);last=s.sampled_at}
     write('computeState',t?(t.stage==='solving'?'求解中':'任务运行中'):'空闲');
     write('computeLive',text(s.cpu,'%')+' / '+text(gpu?.percent,'%'));
@@ -111,17 +198,20 @@ const computeUI=(()=>{
     button.title='性能监控 · 整机 CPU / GPU 占用率 · 新任务使用 '+label(selected);
     sync();
     if(before!==options.join(','))window.dispatchEvent(new Event('xa-compute-change'));
-    if(panel.matches(':popover-open'))position()
+    if(!panel.hidden)position()
  }
  async function poll(){
    if(waiting||document.hidden)return;
    waiting=true;
+   const revision=policyRevision;
    try{
      let car='';
      try{car=vehicleOf(active)?.vehicle_id||''}catch{}
      const r=await fetch('/api/compute'+(car?'?vehicle_id='+encodeURIComponent(car):''),{cache:'no-store',signal:AbortSignal.timeout(6500)});
      if(!r.ok)throw Error();
-     render(await r.json())
+     const body=await r.json();
+     if(revision===policyRevision)render(body);
+     else queueMicrotask(poll)
    }catch{
      options=['auto','cpu'];ready=false;state=null;sync();
      for(const id of ['computeLive','cpuNow','gpuNow','runningEngine','runningRate','cpuMem','gpuMem','thermals'])write(id,'—');
@@ -168,9 +258,9 @@ const computeUI=(()=>{
        link.onclick=()=>exportSample(link,d.version,type,id==='dsManifest'?'json':'csv')
      }
    }catch{write('dsState','训练数据暂不可用，等待重试。')}
-   if(panel.matches(':popover-open'))position()
+   if(!panel.hidden)position()
  }
- find('datasetPanel').ontoggle=()=>{if(panel.matches(':popover-open')){position();if(find('datasetPanel').open)dataset()}};
+ find('datasetPanel').ontoggle=()=>{if(!panel.hidden){position();if(find('datasetPanel').open)dataset()}};
  const phaseNames={pending:'待处理',restart_ready:'等待续算',wall_repair:'贴壁复核',preparing:'准备几何',ready:'等待建网',meshing:'网格与检查',meshed:'等待求解',solving:'求解中',solved:'等待复核',checking:'核验与归档',accepted:'数值合格',rejected:'隔离',running:'运行中',paused:'已暂停',idle:'尚未开始',completed:'已结束',cancelled:'已取消'};
  const ruleNames={checkMesh_fv:'有限体积网格',checkMesh_allGeometry:'扩展几何',residual_pass:'残差',loads:'载荷',filter_correction:'速度修正',drag_positive:'风阻方向',flux:'流量平衡',force_balance:'力与力矩'};
  const issues=v=>v.map(x=>ruleNames[x]||x).join('、')||'无';
@@ -213,7 +303,7 @@ const computeUI=(()=>{
    }
  }
  async function refresh6(){
-   if(!p6.open||!panel.matches(':popover-open')||busy6)return;
+   if(!p6.open||!!panel.hidden||busy6)return;
    busy6=true;
    try{
      const d=await trainingAPI('training_get');active6=d;
@@ -265,12 +355,11 @@ const computeUI=(()=>{
    const args={vehicles:car?[car]:fleet.map(x=>x.vehicle_id),kind:find('p6Design').value,count:Number(find('p6N').value),speeds,include_history:find('p6Old').checked};
    try{
      const p=await trainingAPI('training_plan',args);
-     if(confirm(p.names.join('、')+' · '+p.speeds_kmh.join(' / ')+' km/h\n共 '+p.size+' 组，复用 '+p.reused+'，新算 '+p.new+'，不自动补点。确认提交？'))
-       await change6('training_submit',{...args,plan_id:p.plan_id})
+     desk.confirmHere('确认采样计划',p.names.join('、')+' · '+p.speeds_kmh.join(' / ')+' km/h\n共 '+p.size+' 组，复用 '+p.reused+'，新算 '+p.new+'，不自动补点。',()=>change6('training_submit',{...args,plan_id:p.plan_id}))
    }catch(e){write('p6Error',e.message)}
  };
  find('p6Pause').onclick=()=>change6('training_control',{action:active6?.state==='paused'?'resume':'pause'});
- find('p6Stop').onclick=()=>{if(confirm('取消未开始的采样和复算？正在运行的阶段会正常结束。'))change6('training_control',{action:'cancel'})};
+ find('p6Stop').onclick=()=>{desk.confirmHere('取消未开始的采样和复算','正在运行的阶段会正常结束。',()=>change6('training_control',{action:'cancel'}))};
  find('p6Download').onclick=async()=>{
    try{
      const version=active6.version,r=await fetch('/api/training/'+version);if(!r.ok)throw Error('训练集导出失败');
@@ -283,18 +372,24 @@ const computeUI=(()=>{
     if(!options.includes(selected))throw Error('GPU 求解器不可用，请在性能监控中切回 CPU');
     return selected
  }
- find('computeBench').ontoggle=()=>{if(panel.matches(':popover-open'))position()};
- button.onclick=show;panel.ontoggle=()=>button.setAttribute('aria-expanded',String(panel.matches(':popover-open')));
- find('computeClose').onclick=()=>panel.hidePopover();
+ find('computeBench').ontoggle=()=>{if(!panel.hidden)position()};
+ button.onclick=show;panel.ontoggle=()=>button.setAttribute('aria-expanded',String(!panel.hidden));
+ find('computeClose').onclick=()=>desk.hideCompute();
  find('computeJobs').onclick=async()=>{
     const task=state?.task;
     if(task?.training){selectedTag=task.job_id;p6.open=true;find('p6Logs').open=true;await refresh6();find('p6Logs').scrollIntoView({block:'nearest'});return}
-    panel.hidePopover();if(!task)return;
+    desk.hideCompute();if(!task)return;
     try{await logs(await tool('job_get',{job_id:task.job_id}))}catch(err){showError(err)}
  };
- window.addEventListener('resize',()=>{if(panel.matches(':popover-open'))position()});
+ window.addEventListener('resize',()=>{if(!panel.hidden)position()});
  document.addEventListener('visibilitychange',poll);
  setInterval(poll,3000);sync();poll();
- const useStudy=()=>backend()==='auto'?(speedUI.enabled()&&!!state?.schedule?.auto&&state.schedule.auto!=='cpu'):backend()!=='cpu';
- return {backend,label,picker,sync,useStudy,budget:()=>state?.schedule?.render_fps||60}
+ const useStudy=()=>{
+    const engine=backend(),policy=state?.execution;
+    if(!['auto','cpu'].includes(engine))return true;
+    if(!speedUI.enabled())return false;
+    if(engine==='auto'&&state?.schedule?.auto&&state.schedule.auto!=='cpu')return true;
+    return !!policy&&(policy.settings.parallel_mesh||policy.cpu.ranks!==12||policy.cpu.bind!=='default')
+ };
+ return {refresh,backend,label,picker,sync,useStudy,budget:()=>state?.schedule?.render_fps||60}
 })();

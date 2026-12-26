@@ -31,7 +31,7 @@ def executable():
         wsl('cd "$1" && nice -n 15 wmake',folder.name)
     return folder.name
 
-def extract(path,folder,r,g):
+def extract(path,folder,r,g,*,volume_tool=None):
     """Only read the published mesh and fields. Never run case scripts or function objects."""
     files=['system/fvSolution','system/fvSchemes','constant/turbulenceProperties','constant/transportProperties']
     files+=['constant/polyMesh/'+n for n in ('points','faces','owner','neighbour','boundary')]
@@ -68,7 +68,7 @@ runTimeModifiable false;
 """,encoding='ascii')
     low,high=g['body_bounds_m']
     (folder/'region.in').write_text(f"{r['density_kg_m3']} {high[0]} {high[0]-low[0]}",encoding='ascii')
-    tool=executable()
+    tool=volume_tool or executable()
     wsl('cd "$1" && nice -n 15 "../$2/regionFoam"',folder.name,tool)
     def load(key,n):
         a=np.fromfile(folder/(key+'.bin'),dtype='<f8').reshape(-1,n)
@@ -212,17 +212,19 @@ def analyse(r):
             labels[k]=PARTS.get(kind,kind)+(' · '+k.split('__')[1] if '__' in k else '')
         tau,flag=shear(w,area,q)
         vertical=loads.face_loads(w)
+        from app.gpu_post import integrate,values
+        sums,post_stats=integrate(r,w,ids,len(labels))
         rows=[];notes=[]
         for i,(code,label) in enumerate(labels.items()):
             mask=ids==i
-            p,f=float(pressure[mask].sum()),float(viscous[mask].sum())
+            metrics=values(sums[i],r)
+            down,force=metrics['down_N'],metrics['drag_N']
             if code in kit and not mask.any():notes.append(label+' 未能在合并网格中独立定位')
-            rows.append(dict(key=code,name=label,faces=int(mask.sum()),area_m2=float(area[mask].sum()),
-                drag_N=p+f,pressure_N=p,viscous_N=f,Cd=(p+f)/refN,reverse_m2=float(area[mask&(flag==3)].sum()),
-                eligible_m2=float(area[mask&(flag>0)].sum()),
-                **loads.integrals(vertical,r['wheelbase_m'],refN,r['speed_mps'],p+f,mask)))
+            rows.append(dict(key=code,name=label,faces=int(mask.sum()),**metrics,
+                drag_W=force*r['speed_mps'],efficiency=loads.measures(down,force),
+                down_coeff=-metrics['Cl'],height_transfer_N=metrics['drag_pitch_Nm']/r['wheelbase_m']))
         if abs(sum(x['drag_N'] for x in rows)-ref[1])>1.e-4:raise ValueError('分区重叠或遗漏')
-        summary=dict(run_id=r['run_id'],vehicle_id=r['vehicle_id'],name=r['name'],speed_kmh=r['speed_kmh'],
+        summary=dict(post_backend=post_stats['backend'],run_id=r['run_id'],vehicle_id=r['vehicle_id'],name=r['name'],speed_kmh=r['speed_kmh'],
             end_step=r['steps'],mean_drag_N=r['values']['drag_N'],drag_N=float(ref[1]),q_Pa=q,area_m2=r['area_m2'],
             quality=r['quality'],bounds=g['body_bounds_m'],closure_N=max(errors),faces=len(w),regions=rows,
             wake=planes(u,g,r['speed_mps']),notes=notes,case_sha=proof['sha256'],field_id=key)

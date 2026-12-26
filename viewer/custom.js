@@ -1,6 +1,6 @@
 const stlUI=(()=>{
  const zones={deck:'尾箱',roof:'车顶',front:'前杠',rear:'后杠',left:'左侧',right:'右侧',direct:'直接接触',integrated:'一体连接',auto:'自动',manual:'手动',true:'是',false:'否'};
- let timer,serial=0,inflight=false,last,pending;
+ let timer,serial=0,inflight=false,last,pending,settle,checked=Promise.resolve();
  function chooser(label,values,current,change){
     const wrap=node('label',label),s=node('select');
     s.setAttribute('aria-label',label);
@@ -56,6 +56,7 @@ const stlUI=(()=>{
  }
  function preview(request,v){
    const ticket=++serial;clearTimeout(timer);pending=null;
+   settle?.();settle=null;checked=Promise.resolve();
    if(!request||(Object.keys(request.parts).length<2&&!Object.keys(request.parts).some(k=>garageUI.custom(k)||k.includes('__')))){showLiveEdit(request);return}
    const params={...request.parts};
    const key=JSON.stringify([v.vehicle_id,params]);
@@ -68,7 +69,7 @@ const stlUI=(()=>{
         const bounds=c?.bounds_m,origin=r?.mounts?.[request.selected]?.origin_m;
         const dims=bounds?' · 尺寸 '+bounds[1].map((x,i)=>mm(x-bounds[0][i])).join(' × ')+' mm':'';
         txt('stlState',message+dims+(origin?' · 中心 '+origin.map(mm).join(' / ')+' mm':''));$('stlState').className=r?.error?'warn':'minor'}
-      const status=q('#parts .draftState');if(status){status.textContent=c?'装配检查通过 · 未计算':message;status.title=message}
+      const status=q('#parts .draftState');if(status){status.textContent=c?(request.pristine?'已载入历史装配':'装配检查通过 · 未计算'):message;status.title=message}
       for(const el of all('#fitRun,#fitSweep,#fitPreview,#fitMesh'))el.disabled=saving||!c||!!q('#parts .invalid input');
       const parts=Object.fromEntries(Object.entries(params).map(([k,p])=>[k,{...p,geometry:r?.pieces?.[k]||(k==='custom_stl'?r?.triangles:null),warning:c?'':message}]));
       for(const row of all('#parts .kitItem[data-part]')){
@@ -79,6 +80,7 @@ const stlUI=(()=>{
    }
    if(last?.key===key){paint(last.value);return}
    paint(null);
+   checked=new Promise(done=>{settle=done});
    timer=setTimeout(()=>{
      pending=async()=>{
        if(ticket!==serial)return;
@@ -86,7 +88,7 @@ const stlUI=(()=>{
          const value=await post('/api/part-preview?vehicle_id='+encodeURIComponent(v.vehicle_id),params);
          if(value.valid)last={key,value};
          paint(value)
-       }catch(e){paint({error:e.message})}
+       }catch(e){paint({error:e.message})}finally{if(ticket===serial){settle?.();settle=null}}
      };
      flush()
    },320)
@@ -96,5 +98,5 @@ const stlUI=(()=>{
     inflight=true;const run=pending;pending=null;
     try{await run()}finally{inflight=false;flush()}
  }
- return {library,controls,sketch,preview,zones}
+ return {library,controls,sketch,preview,zones,whenChecked:()=>checked}
 })();

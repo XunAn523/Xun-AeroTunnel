@@ -51,7 +51,12 @@ const engineeringUI=(()=>{
    a.id='engA';b.id='engB';
    for(const s of [a,b]){
      s.setAttribute('aria-label',s===a?'参照 A':'候选 B');
-     for(const r of rows)option(s,r.run_id,r.name+' · '+r.speed_kmh+' km/h · '+r.run_id.slice(-5))
+     for(const r of rows){
+        const item=r.speed_kmh+' km/h · '+r.name;
+        const same=rows.some(other=>other!==r&&other.name===r.name&&other.speed_kmh===r.speed_kmh);
+        option(s,r.run_id,item+(same?' · '+r.run_id.slice(-5):''));
+        s.lastElementChild.title=item+' · '+r.run_id
+     }
    }
    const url=new URLSearchParams(location.search),ids=chosen||[url.get('a'),url.get('b')];chosen=null;
    if(ids.some(id=>id&&!lookup(id))){root().replaceChildren(node('p','指定算例已不可用，请核对原件与清单。','warn'));return}
@@ -67,7 +72,8 @@ const engineeringUI=(()=>{
    for(const x of [.02,.05,.1,.25,.5,1])option(range,x,'± '+x);
    range.value=String(span);range.onchange=()=>{span=+range.value;color()};
    const html=action('导出工程报告',()=>download(true),'on'),json=action('JSON',()=>download(false));html.id='engReport';
-   bar.append(node('b','A'),a,action('⇄',()=>{const temp=a.value;a.value=b.value;b.value=temp;return run()}),node('b','B'),b);
+   const flip=action('交换 A / B',()=>{const temp=a.value;a.value=b.value;b.value=temp;return run()});
+   bar.append(node('b','A　参照方案'),flip,a,node('b','B　当前方案'),b);
    const pin=action('固定到复盘',async()=>{
      if(!report)return;
      pin.disabled=true;
@@ -76,9 +82,10 @@ const engineeringUI=(()=>{
    });
    pin.title='保存当前视角与两张截图至本机对象存储，返回后保存项目版本';pin.id='pinReview';
    buttons.append(sync,toggle,range,pin,node('span','', 'engStatus'),node('div',null,'space'),html,json);
-   root().replaceChildren(bar,buttons,body);
+   root().replaceChildren(bar,buttons);desk.sheet('压力与轴荷明细',body);
    async function run(){
       const i=++epoch,one=lookup(a.value),two=lookup(b.value);
+      for(const pick of [a,b])pick.title=pick.selectedOptions[0]?.title||'';
       buttons.querySelector('.qaWhy')?.remove();report=field=null;diff=false;toggle.disabled=html.disabled=json.disabled=range.disabled=true;
       toggle.textContent='B · Cp';toggle.classList.remove('on');
       const status=buttons.querySelector('.engStatus');status.textContent='';
@@ -92,13 +99,13 @@ const engineeringUI=(()=>{
       try{
         const early=await tool('comparison_diagnostics',{reference:a.value,candidate:b.value});if(i!==epoch)return;
         body.replaceChildren(add(node('div',null,'engTables'),loads({...early,delta:early.diagnostic.delta}),node('p','已读取载荷，正在核验压力场…','minor')),node('div',early.diagnostic.conclusion,'engNote'));
-        const response=await fetch('/api/pressure?'+new URLSearchParams({reference:a.value,candidate:b.value}));
+        const response=await fetch('/api/pressure?'+new URLSearchParams({reference:a.value,candidate:b.value,backend:$('gpuBackend').value}));
         const r=await response.json();if(i!==epoch)return;
         if(!response.ok)throw Error(r.error||'壁面不可用');
         if(r.pressure){
           const raw=atob(r.pressure.field);delete r.pressure.field;
           field=new Float32Array(Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer);
-          status.textContent='匹配 '+number(100*r.pressure.regions['整车'].coverage,1)+'% · 灰色未匹配';
+          status.textContent=(r.pressure.interpolation==='cuda'?'CUDA':'CPU')+' · 匹配 '+number(100*r.pressure.regions['整车'].coverage,1)+'% · 灰色未匹配';
           toggle.disabled=false
         }else status.textContent='仅并列';
         report=r;pin.disabled=html.disabled=json.disabled=false;

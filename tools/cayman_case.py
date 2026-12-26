@@ -122,7 +122,11 @@ mergeTolerance 1e-6;
             'minFaceWeight 0.035; maxNonOrtho 63;'))
     if configure is not None: configure()
     run('blockMesh','blockMesh')
-    run('snappyHexMesh','snappyHexMesh','-overwrite')
+    if os.environ.get('XUN_MESH_RANKS')=='12':
+        from parallel_mesh import generate
+        generate(run,write,12)
+    else:
+        run('snappyHexMesh','snappyHexMesh','-overwrite')
     m=run('checkMesh','checkMesh','-allTopology','-allGeometry')
     print(m[-1600:],flush=True)
     return d

@@ -10,19 +10,28 @@
     dark:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>'
   };
   function apply(){
-    const theme=['light','dark'].includes(choice)?choice:system.matches?'dark':'light';
+    const override=window!==parent?localStorage.getItem('xa.canvas'):null;
+    const theme=['light','dark'].includes(override)?override:choice==='dark'?'dark':'light';
     const dark=theme==='dark';
     element.dataset.theme=theme;
+    const canvas=localStorage.getItem('xa.canvas');
+    element.dataset.canvas=['light','dark'].includes(canvas)?canvas:theme;
     element.style.colorScheme=theme;
     for(const button of document.querySelectorAll('[data-theme-toggle]')){
       button.title=dark?'切换浅色模式':'切换深色模式';
       button.setAttribute('aria-pressed',String(dark));
+      button.setAttribute('aria-label',button.title);
       button.innerHTML='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">'+icon[theme]+'</svg>';
+      if(button.id==='themeToggle'){
+        const label=document.createElement('span');
+        label.textContent=dark?'深色主题':'浅色主题';button.append(label)
+      }
     }
   }
+  window.paintAppearance=apply;
   apply();
   system.addEventListener('change',apply);
-  window.addEventListener('storage',e=>{if(e.key===key||e.key===null){choice=e.newValue;apply()}});
+  window.addEventListener('storage',e=>{if(e.key===key||e.key===null){choice=e.newValue;apply()}else if(e.key==='xa.canvas')apply()});
   document.addEventListener('DOMContentLoaded',()=>{
     apply();
     document.querySelectorAll('[data-theme-toggle]').forEach(button=>button.addEventListener('click',()=>{

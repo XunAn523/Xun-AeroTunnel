@@ -38,7 +38,7 @@ const regionUI=(()=>{
    const a=menu('rgA','参照方案 A',[]),b=menu('rgB','当前方案 B',[]);
    top.append(node('b','整车流场分析'),node('span','A'),a,node('span','B'),b,download,close);
    dlg.replaceChildren(top,status,panel);
-   if(!dlg.open)dlg.showModal();
+   desk.beginRegions();desk.placeRegions(top,a,b,download,close);
    const defaultMode=regionEfficiency.modes.includes(start)?'region':start;
    let seq=0,clear=()=>{},report;
    dispose=()=>{++seq;clear();dlg.onclose=null;panel.replaceChildren();dispose=null};
@@ -46,27 +46,43 @@ const regionUI=(()=>{
    let list;
    try{list=(await tool('engineering_cases')).items}catch(e){status.textContent=e.message;return}
    if(seq)return;
-   for(const r of list)option(b,r.run_id,r.name+' · '+r.speed_kmh+' km/h · '+r.run_id.slice(-4));
+   const byVehicle=new Map();
+   function caseOption(el,r,withSpeed){
+      const same=list.some(x=>x!==r&&x.vehicle_id===r.vehicle_id&&x.scheme===r.scheme&&x.speed_kmh===r.speed_kmh);
+      option(el,r.run_id,r.scheme+(withSpeed?' · '+r.speed_kmh+' km/h':'')+(same?' / '+r.run_id.slice(-4):''));
+      el.lastElementChild.title=r.name+' · '+r.speed_kmh+' km/h · '+r.run_id;
+   }
+   for(const r of list){
+      if(!byVehicle.has(r.vehicle_id)){
+         const group=node('optgroup');
+         group.label=fleet.find(v=>v.vehicle_id===r.vehicle_id)?.name||r.vehicle_id;
+         b.append(group);byVehicle.set(r.vehicle_id,group)
+      }
+      caseOption(byVehicle.get(r.vehicle_id),r,true)
+   }
    b.value=tag;
    if(!b.value){status.textContent='找不到已发布的完整末场。';return}
    function sync(reference){
      const row=list.find(x=>x.run_id===b.value);
      a.replaceChildren();option(a,'','单方案');
      const matches=list.filter(x=>x.vehicle_id===row.vehicle_id&&x.speed_kmh===row.speed_kmh&&x.backend===row.backend&&x.run_id!==row.run_id);
-     for(const x of matches)option(a,x.run_id,x.scheme+' · '+x.run_id.slice(-4));
-     a.value=matches.find(x=>x.run_id===reference)?.run_id||matches.find(x=>x.run_id===row.baseline_id)?.run_id||'';
+     for(const x of matches)caseOption(a,x,false);
+     a.value=reference==='__single'?'':matches.find(x=>x.run_id===reference)?.run_id||matches.find(x=>x.run_id===row.baseline_id)?.run_id||'';
    }
    async function load(){
+      for(const el of [a,b])el.title=el.selectedOptions[0]?.title||el.ariaLabel;
       clear();clear=()=>{};const n=++seq;panel.replaceChildren();download.disabled=true;status.hidden=false;
       status.textContent='核验归档并读取末步壁面力与尾流… 首次打开需要离线后处理，不会启动求解。';
       try{
+        await desk.bindCase(list.find(r=>r.run_id===b.value),a.value);
+        if(n!==seq)return;
         const d=await tool('region_report',{run_id:b.value,reference:a.value});
         if(seq!==n)return;
         const data=[d.reference,d.candidate].filter(Boolean).map(r=>({r}));
         report=d;
         clear=mount(panel,d,data,start,k=>{start=regionEfficiency.modes.includes(k)?k:defaultMode},download);
         status.hidden=true;dlg.scrollTop=0
-      }catch(e){if(seq===n){status.textContent=e.message;panel.replaceChildren()}}
+      }catch(e){if(seq===n){status.replaceChildren(node('p',e.message),action('重试',load));panel.replaceChildren();$('rgBottom').replaceChildren(node('p','该组数据不可用，请更换方案或重试。'))}}
    }
    b.onchange=()=>{sync('');load()};a.onchange=load;sync(ref);await load()
  }
@@ -77,7 +93,9 @@ const regionUI=(()=>{
     const metric=menu('rgMetric','阻力分量',metrics),plane=menu('rgPlane','尾流位置',stations);
     const arrows=action('方向箭头',()=>{vectors=!vectors;update()}),diff=action('速度差 B − A',()=>{difference=!difference;update()});
     const views=menu('rgCamera','三维视角',[['home','斜视'],['back','正后'],['side','侧面'],['base','底盘'],['top','顶面'],['front','正前']]);
-    const reset=action('复位',()=>{views.value='home';views.onchange();focus('')});
+    const free=new Option('自由','');free.disabled=true;views.append(free);
+    const reset=action('↺',()=>{views.value='home';views.onchange();focus('')});
+    reset.id='rgReset';reset.title=reset.ariaLabel='复位视角';
     const summary=node('div',null,'rgSummary'),legend=node('div',null,'rgLegend'),lower=node('div',null,'rgLower');
     const grid=node('div',null,'rgTable'),insight=node('div',null,'rgInsight');
     let vectors=true,difference=false,frame=0,dead=false;
@@ -88,7 +106,7 @@ const regionUI=(()=>{
     deck.classList.toggle('pairView',pair);lower.append(grid,insight);
     const chart=node('div',null,'efChart');
     const message=node('div',null,'rgStatus'),controller=new AbortController();
-    host.append(modeBar,summary,message,deck,chart,legend,lower);
+    host.append(summary,message,deck,chart,legend);
     let ready=false,busy=false,failed=false;
     const slots=fields.map((data,i)=>{
        const pane=node('div',null,'rgView'),head=node('div',null,'rgName'),canvas=node('canvas'),cut=node('canvas'),note=node('div',null,'rgNote');
@@ -101,16 +119,17 @@ const regionUI=(()=>{
        canvas.onpointerdown=e=>{down=[e.clientX,e.clientY,state.az,state.el];canvas.setPointerCapture(e.pointerId)};
        canvas.onpointermove=e=>{
           if(!down)return;
-          state.az=down[2]-(e.clientX-down[0])*.009;
+          if(Math.hypot(e.clientX-down[0],e.clientY-down[1])<3)return;
+          views.value='';state.az=down[2]-(e.clientX-down[0])*.009;
           state.el=Math.max(-1.57,Math.min(1.57,down[3]+(e.clientY-down[1])*.009));
-          paint(true)
+          workSession.schedule();paint(true)
        };
        canvas.onpointerup=e=>{
-          if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<4)focus(slot.renderer.pick(e));
+          if($('pickRegion')?.checked!==false&&down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<4)focus(slot.renderer.pick(e));
           down=null;paint()
        };
        canvas.onpointercancel=()=>{down=null;paint()};
-       canvas.onwheel=e=>{e.preventDefault();state.scale=Math.max(.6,Math.min(4,state.scale*Math.exp(-.001*e.deltaY)));paint()};
+       canvas.onwheel=e=>{e.preventDefault();state.scale=Math.max(.6,Math.min(4,state.scale*Math.exp(-.001*e.deltaY)));workSession.schedule();paint()};
        return slot
     });
     async function fetchGeometry(){
@@ -146,11 +165,15 @@ const regionUI=(()=>{
             for(const [i,s] of slots.entries()){
               prev=regionView.wake(s.cut,s.data,+plane.value,vectors,difference&&i?prev:null)
             }
-          }else for(const s of slots)s.renderer.draw(state,fast)
+          }else{
+            const points=slots.filter(s=>s.canvas.clientWidth).map(s=>s.data.pos);
+            for(const s of slots)if(s.canvas.clientWidth)s.renderer.draw(state,fast,points)
+          }
        })
     }
-    const observer=new ResizeObserver(()=>{if(!deck.hidden)paint();else if(state.mode==='efficiency'&&!dead)loads.resize()});observer.observe(deck);observer.observe(chart);
+    const observer=new ResizeObserver(()=>{if(!deck.hidden)paint();else if(state.mode==='efficiency'&&!dead)loads.resize()});observer.observe(deck);observer.observe(chart);for(const slot of slots)observer.observe(slot.canvas);
     views.onchange=()=>{
+       if(!views.value)return;
        [state.az,state.el]=({home:[.6,.32],side:[0,0],base:[0,-1.57],top:[0,1.57],front:[-Math.PI/2,0],back:[Math.PI/2,0]})[views.value];
        state.scale=1;paint()
     };
@@ -159,14 +182,16 @@ const regionUI=(()=>{
        const row=grid.querySelector('.isPicked');
        if(row)grid.scrollTop=Math.max(0,row.getBoundingClientRect().top-grid.getBoundingClientRect().top+grid.scrollTop-grid.clientHeight*.45)
     }
-    const loads=regionEfficiency.setup({d,pair,state,actions,chart,slots,summary,legend,grid,insight,menu,focus,paint,update});
+    const loads=regionEfficiency.setup({d,pair,deck,state,actions,chart,slots,summary,legend,grid,insight,menu,focus,paint,update});
     function update(){
+      summary.classList.remove('forceSummary');deck.classList.remove('loadView');
       const mode=state.mode,wake=mode==='wake',separation=mode==='separation',density=mode==='density';
       metric.hidden=separation||wake;views.hidden=reset.hidden=wake;
       plane.hidden=arrows.hidden=!wake;diff.hidden=!wake||!pair;
       arrows.setAttribute('aria-pressed',String(vectors));diff.setAttribute('aria-pressed',String(difference));
       for(const el of tabs)el.setAttribute('aria-pressed',String(mode===el.dataset.regionMode));
       state.local=false;
+      desk.regionControls(mode,tabs,actions,lower,deck,pair);
       const isLoad=regionEfficiency.modes.includes(mode);
       chart.hidden=mode!=='efficiency'&&mode!=='balance';
       deck.hidden=!chart.hidden;
@@ -276,7 +301,15 @@ const regionUI=(()=>{
     }
     plane.onchange=metric.onchange=update;
     update();
-    return ()=>{dead=true;controller.abort();cancelAnimationFrame(frame);observer.disconnect();slots.forEach(s=>s.renderer?.close())}
+    const restore=workSession.regionState(d);if(restore){
+       const {controls,...view}=restore;Object.assign(state,view);
+       for(const [id,value] of Object.entries(controls||{})){
+          const el=$(id);if(el?.matches('#rgCamera,#rgOptions select')&&[...el.options].some(o=>o.value===value))el.value=value
+       }
+       update()
+    }
+    workSession.trackRegion(state,d);desk.regionNote(d,focus);
+    return ()=>{workSession.clearRegion(state);dead=true;controller.abort();cancelAnimationFrame(frame);observer.disconnect();slots.forEach(s=>s.renderer?.close())}
  }
  return {open}
 })();

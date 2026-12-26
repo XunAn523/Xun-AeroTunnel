@@ -1,0 +1,2 @@
+EXE_INC = $(XUN_MPI_INC) -DOMPI_SKIP_MPICXX=1
+LIB_LIBS = $(PWD)/Device.o -L$(G)/amgx/lib -lamgxsh -Wl,-rpath,$(G)/amgx/lib -L$(CUDA_HOME)/lib64 -lcudart -lmpi -lOpenFOAM

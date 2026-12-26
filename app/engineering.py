@@ -12,14 +12,23 @@ except ValueError:COVERAGE=.80
 if not 0<COVERAGE<=1:COVERAGE=.80
 
 @lru_cache(maxsize=6)
-def mapping(a,b,sha_a,sha_b,q,version=MAPPING_VERSION):
+def mapping(a,b,sha_a,sha_b,q,version=MAPPING_VERSION,accelerate=False):
     from app.tools import packed
     with tempfile.TemporaryDirectory(prefix='xa-pressure-') as tmp:
         path=Path(tmp)/'walls.json'
         path.write_text(json.dumps(dict(a=packed(a)['wall'],b=packed(b)['wall'],q=q)),encoding='utf8')
-        return json.loads(run_py('app.pressure_map',str(path)))
+        raw=json.loads(run_py('app.pressure_map',str(path),*(['--plan'] if accelerate else [])))
+        raw['interpolation']='cpu'
+        if accelerate:
+            try:
+                from app.gpu_pressure import checked
+                raw['field'],raw['max_abs_error']=checked(str(path)+'.npz',raw['field'])
+                raw['interpolation']='cuda'
+            except Exception as exc:
+                raw['fallback']=type(exc).__name__
+        return raw
 
-def report(reference,candidate,dense=False):
+def report(reference,candidate,dense=False,backend='auto'):
     from app.publication import require_evidence
     from app.diagnostics import read
     result=read(reference,candidate)
@@ -29,8 +38,10 @@ def report(reference,candidate,dense=False):
     if not reason:
         try:
             require_evidence([reference,candidate],include_base=False)
+            from app.gpu_post import budget
+            accelerate=dense and backend!='cpu' and not budget()
             with _lock:
-                raw=mapping(reference,candidate,a['manifest'],b['manifest'],b['dynamic_pressure_Pa'],MAPPING_VERSION)
+                raw=mapping(reference,candidate,a['manifest'],b['manifest'],b['dynamic_pressure_Pa'],MAPPING_VERSION,accelerate)
             field={k:v for k,v in raw.items() if dense or k!='field'}
             field.update(mapping_version=MAPPING_VERSION,coverage_hint=COVERAGE)
             field['coverage_notice']=f'面积覆盖不足 {COVERAGE:.0%} 的区域仅作局部参考，阈值仅用于提示'

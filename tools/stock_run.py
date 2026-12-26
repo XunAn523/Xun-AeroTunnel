@@ -51,12 +51,15 @@ def check():
         if not re.search(r'\b'+k+r'\s*\{[^}]*nFaces\s+[1-9]',b):raise ValueError(k)
     Path('PILOT_ONLY.txt').write_text('Not validated against real-world measurements. Inspect log.extended, log.quality and convergence.\n')
 
-def solve():
+def solve(binding='default'):
     if Path('processor0').exists():raise FileExistsError('Already decomposed')
     run('decomposePar','decomposePar')
-    mpi=['mpirun','-np',str(RANKS)]
+    mpi=['mpirun','-np',str(RANKS)]+(['--use-hwthread-cpus'] if RANKS>16 else [])
     run('potentialFoam',*mpi,'potentialFoam','-parallel','-writephi','-noFunctionObjects')
-    data=run('simpleFoam',*mpi,'simpleFoam','-parallel')
+    if binding not in ('default','core','none'):raise ValueError('Invalid MPI binding')
+    options=[] if binding=='default' else ['--bind-to',binding]
+    if binding=='core':options+=['--map-by','core']
+    data=run('simpleFoam',*mpi,*options,'simpleFoam','-parallel')
     if f'Time = {N}' not in data or not re.search(r'^End\s*$',data,re.M):
         raise RuntimeError('Incomplete solver output')
     run('reconstructPar','reconstructPar','-latestTime')

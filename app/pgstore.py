@@ -77,14 +77,16 @@ def claim(owner):
     if not admitted:return
     with sql(True) as c:
         if (get('lifecycle','server',c,True) or {}).get('stop_until',0)>time.time():return
-        if c.execute("select 1 from job where kind in ('mesh','solve') and state in ('leased','running')").fetchone():return
-        from app.center import head
-        r=head(c,lock=True)
-        if not r or r[0]!=admitted:return
-        jid,d=r;d['stage']='checking'
+        from app.pipeline import candidate,live
+        from app.accel import settings
+        r,reason=candidate(c,live(c),settings(c)['overlap'],lock=True)
+        if not r or reason or r[0]!=admitted:return
+        jid,d=r
+        d['stage']='checking'
         epoch=c.execute("update job set lease_owner=%s,lease_until=now()+interval '60 seconds',lease_epoch=lease_epoch+1,attempt=attempt+1 where id=%s returning lease_epoch",(owner,jid)).fetchone()[0]
-        lease[jid]=(owner,epoch)
-        return put('job',jid,d,c)
+        result=put('job',jid,d,c)
+    lease[jid]=(owner,epoch)
+    return result
 def renew(c,jid):
     if jid not in lease:return
     if not c.execute("update job set lease_until=now()+interval '60 seconds' where id=%s and lease_owner=%s and lease_epoch=%s returning id",(jid,*lease[jid])).fetchone():raise RuntimeError('LEASE_LOST')

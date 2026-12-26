@@ -19,7 +19,7 @@ def surface(w):
     normals/=np.maximum(1e-15,np.linalg.norm(normals,axis=1,keepdims=True))
     return x,t,cp,tri,a,normals
 
-def project(a,b,q):
+def project(a,b,q,export=None):
     x,t,p,tri,area,n=surface(a)
     y,u,r,other,weight,m=surface(b)
     idx=np.flatnonzero(area>1e-12)
@@ -27,9 +27,13 @@ def project(a,b,q):
     d=np.full(len(y),np.inf)
     beyond=np.zeros(len(y),dtype=bool);misaligned=beyond.copy()
     diff=np.full(len(y),np.nan,dtype='<f4')
+    if export:
+        index=np.full((len(y),3),-1,dtype='<i4')
+        factors=np.zeros((len(y),3),dtype='<f8')
     # Identical meshes need no search. Match by geometry, never by vertex count alone.
     if np.array_equal(x,y) and np.array_equal(t,u):
         d[:]=0;diff[:]=r-p
+        if export:index[:]=np.arange(len(y))[:,None];factors[:,0]=1
     else:
         k=min(8,len(idx))
         faces=trimesh.triangles.normals(tri[idx])[0]
@@ -48,8 +52,12 @@ def project(a,b,q):
             nearest=dist[ok].argmin(axis=1)
             ref=idx[ids[ok,nearest]]
             bary=trimesh.triangles.points_to_barycentric(tri[ref],close[ok,nearest])
+            if export:
+                index[i+ok]=t[ref]
+                factors[i+ok]=bary
             d[i+ok]=dist[ok,nearest]
             diff[i+ok]=r[i+ok]-np.einsum('ij,ij->i',p[t[ref]],bary)
+    if export:np.savez(export,index=index,weights=factors,reference=p,candidate=r)
     centers=other.mean(axis=1)
     zone=(centers[:,0]-y[:,0].min())/np.ptp(y[:,0])
     val=diff[u].mean(axis=1)
@@ -72,4 +80,4 @@ def project(a,b,q):
 
 if __name__=='__main__':
     with open(sys.argv[1],encoding='utf8') as f:args=json.load(f)
-    print(json.dumps(project(**args),allow_nan=False))
+    print(json.dumps(project(**args,export=sys.argv[1]+'.npz' if '--plan' in sys.argv else None),allow_nan=False))

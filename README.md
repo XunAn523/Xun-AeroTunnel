@@ -1,5 +1,15 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[P8–P10 · WebGPU 烟雾、车辆动态与改装工程预览](docs/v2/p8910.md)　[打开流场与车辆动态](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=lines)　[打开改装工程预览](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=parts)　[75 组动态复验](docs/v2/p910-physics.csv)
+
+[CPU 与 GPU P5–P7 · 并行建网、异步 AmgX 与任务调度](docs/v2/p567.md)　[15 个算例实测](docs/v2/p56-solver.csv)　[批次对照](docs/v2/p7-batch.csv)
+
+[GPU P4 · AmgX 接入与智能调度](docs/v2/p4-amgx.md)　[四后端风洞实测](docs/v2/p4-amgx.csv)
+
+[GPU P0–P3 使用与验证](docs/v2/gpu-workbench.md)　[打开三维流场面板](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=lines)　[15 个算例积分对照](docs/v2/gpu-post.csv)　[GPU 渲染性能](docs/v2/gpu-render.csv)　[装配预检](docs/v2/gpu-fit.csv)
+
+[单工作台 P0–P3 使用与验收](docs/v2/single-workbench-implementation.md)　[暖白工作台与五区实测](docs/v2/workbench-warm-review.md)　[设计图与实测对照](docs/v2/workbench-visual-review.md)　[进入空力分析](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=loads3d)　[进入多件装配](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=parts)
+
 [分区下压力、效率与轴荷平衡](docs/v2/region-efficiency.md)　[GR86 空力效率](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=efficiency)　[Cayman S 轴荷](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=balance)　[15 个算例与 24 组对比](docs/v2/efficiency-evidence.csv)
 
 [分区阻力、尾流与分离迹象](docs/v2/region-wake.md)　[GR86 三维分区对比](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=regions)　[Cayman S 尾流对比](http://127.0.0.1:18762/?run=cayman-l_k0qul9&tab=wake)

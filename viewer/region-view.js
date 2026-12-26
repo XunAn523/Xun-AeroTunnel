@@ -38,45 +38,30 @@ const regionView=(()=>{
        if(u>=-1e-6&&v>=-1e-6&&u+v<=1.000001)visit(y*w+x,u,v)
     }
  }
- function gpu(canvas,pos){
-    const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,preserveDrawingBuffer:true});
-    if(!gl)return null;
-    const program=gl.createProgram();
-    for(const [type,src] of [[gl.VERTEX_SHADER,'layout(location=0) in vec3 xyz;layout(location=1) in vec3 rgb;uniform mat3 frame; uniform vec3 origin; uniform vec2 zoom;out vec3 pt;out vec3 color;void main(){pt=frame*(xyz-origin);color=rgb;gl_Position=vec4(pt.xy*zoom,-pt.z*.08,1.);}'],
-       [gl.FRAGMENT_SHADER,'in vec3 pt;in vec3 color;out vec4 frag;void main(){vec3 n=normalize(cross(dFdx(pt),dFdy(pt)));float s=.72+.30*abs(dot(n,normalize(vec3(.1,.6,.9))));frag=vec4(s*color,1.);}']]){
-      const sh=gl.createShader(type);gl.shaderSource(sh,'#version 300 es\nprecision highp float;\n'+src);gl.compileShader(sh);
-      if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
-      gl.attachShader(program,sh);gl.deleteShader(sh)
+ // The synchronized A/B canvases use the same projection. Share one pass
+ // per camera angle over both meshes, regardless of the selected metric.
+ const frames=new WeakMap();
+ function projection(points,f,key){
+    const entry=frames.get(points[0]);
+    if(entry?.key===key&&entry.peer===points[1])return entry;
+    let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+    for(const xyz of points)for(let j=0;j<xyz.length;j+=3){
+       const x=xyz[j],y=xyz[j+1],u=f[0]*x+f[3]*y,v=f[1]*x+f[4]*y+f[7]*xyz[j+2];
+       left=Math.min(left,u);right=Math.max(right,u);bottom=Math.min(bottom,v);top=Math.max(top,v)
     }
-    gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('显卡无法创建分区视图');
-    gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
-    const buffers=[gl.createBuffer(),gl.createBuffer()];
-    buffers.forEach((buf,i)=>{
-       gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(i);
-       gl.vertexAttribPointer(i,3,i?gl.UNSIGNED_BYTE:gl.FLOAT,!!i,0,0);
-       if(!i)gl.bufferData(gl.ARRAY_BUFFER,pos,gl.STATIC_DRAW)
-    });
-    return {
-      paint(c){gl.bindBuffer(gl.ARRAY_BUFFER,buffers[1]);gl.bufferData(gl.ARRAY_BUFFER,c,gl.DYNAMIC_DRAW)},
-      draw(f,o,s,w,h){
-        gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-        gl.uniformMatrix3fv(gl.getUniformLocation(program,'frame'),false,f);
-        gl.uniform3fv(gl.getUniformLocation(program,'origin'),o);
-        gl.uniform2f(gl.getUniformLocation(program,'zoom'),2*s/w,2*s/h);
-        gl.drawArrays(gl.TRIANGLES,0,pos.length/3)
-      },
-      close(){buffers.forEach(b=>gl.deleteBuffer(b));gl.deleteProgram(program);gl.getExtension('WEBGL_lose_context')?.loseContext()}
-    }
+    const frame={left,right,bottom,top,key,peer:points[1]};
+    frames.set(points[0],frame);return frame
  }
  function surface(canvas,data){
-    const {pos,wall,count,r}=data,gl=gpu(canvas,pos),color=new Uint8Array(count*9);
-    const [lo,hi]=r.bounds,L=hi[0]-lo[0],H=hi[2];
-    const origin=[(lo[0]+hi[0])/2,0,H*.55];
-    let last,painted='';
-    function draw(state,fast=false){
+    const {pos,wall,count,r}=data,gl=gpuRegions.surface(canvas,data),color=gl?null:new Uint8Array(count*9);
+    const origin=[0,0,0];
+    let last,painted='',frameKey='',du,dv;
+    // Project both visible meshes onto the same plane for a geometrically aligned A/B view.
+    function draw(state,fast=false,points=[pos]){
       const {mode,key,metric,values,span,az,el,scale}=state;
       const signature=[mode,key,metric,span,state.local].join('/');
-      if(painted!==signature){
+      if(gl)gl.paint(state);
+      else if(painted!==signature){
         const local=i=>{
            const p=data.vertical[3*i],v=data.vertical[3*i+1],m=data.vertical[3*i+2]/r.wheelbase_m;
            return sign((metric==='front_down_N'?(p+v)/2-m:metric==='rear_down_N'?(p+v)/2+m:
@@ -90,13 +75,20 @@ const regionView=(()=>{
            const p=i*9;
            for(let a=0;a<3;a++)color[p+a]=color[p+a+3]=color[p+a+6]=Math.round(c[a])
         }
-        gl?.paint(color);painted=signature
+        painted=signature
       }
       const c=Math.cos(az),s=Math.sin(az),a=Math.cos(el),b=Math.sin(el),f=[c,-s*b,s*a,s,c*b,-c*a,0,a,b];
       const dpr=gl?Math.min(devicePixelRatio,2):fast?.68:Math.min(1.4,devicePixelRatio);
       const w=Math.max(2,Math.round(canvas.clientWidth*dpr)),h=Math.max(2,Math.round(canvas.clientHeight*dpr));
       if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
-      const z=scale*.91*Math.min(w/(L*Math.abs(c)+2*hi[1]*Math.abs(s)),h/(H*1.19*Math.abs(a)+(L*Math.abs(s)+2*hi[1]*Math.abs(c))*Math.abs(b)));
+      const keyView=az+'/'+el+'/'+points.length;
+      if(keyView!==frameKey){
+         const {left,right,bottom,top}=projection(points,f,keyView);
+         const u=(left+right)/2,v=(bottom+top)/2;
+         origin[0]=f[0]*u+f[1]*v;origin[1]=f[3]*u+f[4]*v;origin[2]=f[7]*v;
+         du=Math.max(.001,right-left);dv=Math.max(.001,top-bottom);frameKey=keyView
+      }
+      const z=scale*Math.min(.88*w/du,.84*h/dv);
       last={w,h,z,f};
       if(gl)return gl.draw(f,origin,z,w,h);
       raster()
@@ -110,7 +102,7 @@ const regionView=(()=>{
        for(let i=0;i<count;i++){
           const j=9*i;
           for(let k=0;k<9;k+=3){
-            const x=pos[j+k]-origin[0],y=pos[j+k+1],v=pos[j+k+2]-origin[2];
+            const x=pos[j+k]-origin[0],y=pos[j+k+1]-origin[1],v=pos[j+k+2]-origin[2];
             t[k]=w/2+z*(f[0]*x+f[3]*y)-(pick?pick.x-.5:0);
             t[k+1]=h/2-z*(f[1]*x+f[4]*y+f[7]*v)-(pick?pick.y-.5:0);
             t[k+2]=z*(f[2]*x+f[5]*y+f[8]*v)
@@ -131,7 +123,7 @@ const regionView=(()=>{
        if(!pick)ctx.putImageData(img,0,0);
        return found
     }
-    return {draw,pick(e){const a=canvas.getBoundingClientRect();return last?raster({x:(e.clientX-a.left)/a.width*last.w,y:(e.clientY-a.top)/a.height*last.h}):''},
+    return {draw,pick(e){const a=canvas.getBoundingClientRect();return last?(gl?gl.pick:raster)({x:(e.clientX-a.left)/a.width*last.w,y:(e.clientY-a.top)/a.height*last.h}):''},
       close(){gl?.close()},backend:gl?'gpu':'cpu'}
  }
  const ramp=x=>x<0?[239,56,75]:x<.55?mix([255,143,31],[252,217,90],x/.55):
@@ -143,6 +135,14 @@ const regionView=(()=>{
    const w=900,h=Math.round(w*height/width),scale=w/width;
    canvas.width=w;canvas.height=h;
    const ctx=canvas.getContext('2d'),vel=new Float32Array(w*h).fill(NaN),index=new Int32Array(w*h).fill(-1);
+   const hits=gpuRegions.wake(ctx,u,w,h,x0,width,height,side,station,U,previous);
+   canvas.dataset.backend=hits?'gpu':'cpu';
+   if(hits){
+     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+       const k=((h-y-1)*w+x)*4,j=((hits[k]|hits[k+1]<<8|hits[k+2]<<16)-1)*15;
+       if(j>=0){index[y*w+x]=j;vel[y*w+x]=u[j+3]/U}
+     }
+   }else{
    const img=ctx.createImageData(w,h),buf=img.data;
    for(let j=0;j<u.length;j+=15){
       if(Math.abs(u[j]-station)>1e-4)continue;
@@ -157,6 +157,7 @@ const regionView=(()=>{
      buf.set(c,4*i);buf[4*i+3]=255
    }
    ctx.putImageData(img,0,0);
+   }
    if(vectors&&!previous){
      ctx.strokeStyle='rgba(3,19,37,.76)';ctx.lineWidth=1.65;
      for(let y=16;y<h;y+=32)for(let x=16;x<w;x+=32){

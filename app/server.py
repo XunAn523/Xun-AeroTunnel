@@ -90,6 +90,8 @@ async def life(app):
         if pending_tasks:await asyncio.gather(*pending_tasks,return_exceptions=True)
         model.stop()
 app=FastAPI(lifespan=life,docs_url=None,openapi_url=None,redoc_url=None)
+from app.gpu_api import router as gpu_router
+app.include_router(gpu_router)
 @app.middleware('http')
 async def protect(r:Request,nxt):
     if r.headers.get('host')!=f'127.0.0.1:{PORT}' or r.headers.get('origin',HOST)!=HOST:
@@ -101,7 +103,7 @@ async def protect(r:Request,nxt):
         navigation=uri=='/' and r.method=='GET' and r.headers.get('sec-fetch-mode')=='navigate'
         if not navigation and r.headers.get('sec-fetch-site','none') not in ('same-origin','none'):return JSONResponse({'error':'Local only'},403)
         if uri not in ('/','/health','/favicon.ico') and not secrets.compare_digest(r.cookies.get('xa','').encode(),SESSION.encode()):return JSONResponse({'error':'Open the local workbench first'},401)
-    if int(r.headers.get('content-length',0))>(10000000 if uri=='/api/ack' else 12582912 if uri=='/api/part-upload' else 104857600 if uri=='/api/vehicle-upload' else 52428800 if uri=='/api/upload' else 300000):return JSONResponse({'error':'Request too large'},413)
+    if int(r.headers.get('content-length',0))>(33554432 if uri.startswith('/api/gpu/fit/') else 10000000 if uri=='/api/ack' else 12582912 if uri=='/api/part-upload' else 104857600 if uri=='/api/vehicle-upload' else 52428800 if uri=='/api/upload' else 300000):return JSONResponse({'error':'Request too large'},413)
     response=await nxt(r)
     if uri=='/':response.set_cookie('xa',SESSION,httponly=True,samesite='strict',path='/')
     response.headers.update({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Cache-Control':'no-cache'})
@@ -165,7 +167,7 @@ async def agent_tools():
 
 @app.get('/ui/{name}')
 def asset(name:str):
-    if name not in ('efficiency.js','efficiency.css','regions.js','regions.css','region-view.js','drag.js','drag.css','ride.js','ride.css','performance.js','performance.css','device.js','device.css','appearance.css','appearance.js','review.js','garage.js','review.css','engineering.js','engineering.css','custom.js','center.js','fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
+    if name not in ('road-lab.js','road-dock.js','gpu-regions.js','gpu-panel.js','gpu-panel.css','workbench-shell.js','workbench-shell.css','workbench-session.js','efficiency.js','efficiency.css','regions.js','regions.css','region-view.js','drag.js','drag.css','ride.js','ride.css','performance.js','performance.css','device.js','device.css','appearance.css','appearance.js','review.js','garage.js','review.css','engineering.js','engineering.css','custom.js','center.js','fleet.js','fleet.css','compute.js','compute.css','agent-tools.js','agent-tools.css','speed.js','speed.css','studio.js','studio.css','app.js','preview.js','scene.html','scene.js','agent.css','agent.js','vehicles.js','vehicles.css'):raise HTTPException(404)
     f=ROOT/'viewer'/('build' if name in ('app.js','preview.js') else '')/name
     return FileResponse(f)
 @app.get('/api/region-field/{field_id}')
@@ -179,10 +181,10 @@ def region_file(field_id:str,vertical:bool=False):
         headers={'Content-Encoding':'gzip','Cache-Control':'private, max-age=86400, immutable'})
 
 @app.get('/api/pressure')
-def pressure(reference:str,candidate:str):
+def pressure(reference:str,candidate:str,backend:str='auto'):
     from app.engineering import report
     if not PG:raise HTTPException(404)
-    try:return report(reference,candidate,True)
+    try:return report(reference,candidate,True,backend)
     except ValueError as e:return JSONResponse({'error':str(e)},422)
 @app.get('/data/{tag}')
 def scene(tag:str):return JSONResponse(packed(tag))
@@ -229,6 +231,32 @@ async def command(name:str,args:dict):
     except Exception as e:
         conflict=str(e).startswith(('STALE_','TURN_BUSY','IDEMPOTENCY_CONFLICT'))
         return JSONResponse({'error':str(e)[:520] if isinstance(e,ValueError) else '服务暂不可用，请检查服务日志'},409 if conflict else 503 if '存储服务' in str(e) else 422)
+@app.get('/api/workbench/{chat_id}')
+def workspace_state(chat_id:str):
+    if not PG:raise HTTPException(404)
+    from app.store import get
+    return get('workbench_state',chat_id,missing=True) or {}
+
+@app.put('/api/workbench/{chat_id}')
+def save_workspace_state(chat_id:str,state:dict):
+    if not PG:raise HTTPException(404)
+    from app.store import get,put,sql
+    import json,math
+    allowed={'active','ref','tool','view','draft','disabled','selected','camera','layers','mode','split',
+             'rig','conditions','zone','data','job','revision','version','stamp','vehicle','partsState','assemblyRef'}
+    try:
+        if set(state)-allowed or not isinstance(state.get('draft'),dict) or len(json.dumps(state,allow_nan=False))>120000:
+            raise ValueError()
+        if not isinstance(state.get('stamp'),int) or not 0<state['stamp']<2**53:raise ValueError()
+    except (ValueError,TypeError):raise HTTPException(422,'Invalid workspace')
+    with sql(True) as c:
+        row=c.execute('select lock_version from conversation where id=%s for update',(chat_id,)).fetchone()
+        if not row:raise HTTPException(404)
+        old=get('workbench_state',chat_id,c,missing=True) or {}
+        if old.get('stamp',0)>state['stamp']:raise HTTPException(409,'Newer workspace exists')
+        put('workbench_state',chat_id,state,c)
+    return {'saved':True}
+
 @app.get('/api/chats')
 def list_chats():
     if PG:return history.conversation_list()

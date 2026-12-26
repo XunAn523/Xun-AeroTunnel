@@ -23,7 +23,7 @@
   if(!window.tunnel)throw Error('无法初始化三维画面');
   const btn=(key,k)=>root.querySelector('[data-'+key+'="'+k+'"]');
   id('caption').style.display=preview?'none':'block';
-  const name=cmd.get('label')||'Cayman S';
+  const name=(cmd.get('label')||data.meta.vehicle_name||'当前车型').replace(/ · [0-9.]+ km\/h$/,'');
   const badge=document.querySelector('.water span'),tag=name.match(/^([AB]) · /);
   document.querySelector('h1').textContent=tag?name.slice(tag[0].length):name;
   badge.hidden=!tag;
@@ -49,7 +49,7 @@
       if(queued)cancelAnimationFrame(queued);
       queued=0;
       if(!viewport.classList.contains('live'))return;
-      viewport.classList.remove('live','preparing');
+      viewport.classList.remove('live','preparing');delete viewport.dataset.count;
       heading.textContent=originalName;label.textContent='';
       window.tunnel.setAssembly(null);window.liveAssembly=null;
       if(preview)id('caption').textContent='几何预览 · 尚未求解';
@@ -70,9 +70,14 @@
         if(ticket!==version)return;
         const state=window.tunnel.setAssembly(parts,next.selected);
         window.liveAssembly={...state,version:ticket,source};
+        window.parent.dispatchEvent(new Event('xa-assembly-ready'));
         viewport.classList.remove('preparing');
         const message=state.warnings[0]||(state.parts.length>1&&window.tunnel.difference?'橙色为选中件 · 点击切换':state.parts.length?'橙色为改装件':'已移除所有改装件');
-        label.textContent='实时装配 · '+message+' · 未计算';
+        heading.textContent=next.pristine?'装配预览':'装配草稿 · 待计算';
+        heading.title=next.name;
+        viewport.dataset.count=state.parts.length+' 个零件　·　尺寸 mm';
+        label.textContent=message;
+        label.classList.toggle('warn',!!state.warnings.length);
         label.title=state.warnings.join(' / ');
       }catch(e){
         if(ticket!==version)return;

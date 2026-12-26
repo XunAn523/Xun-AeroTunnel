@@ -50,7 +50,7 @@ const garageUI=(()=>{
  function qScroll(name){q('[data-edit="'+name+'"]')?.scrollIntoView({block:'nearest'})}
  function pick(k){
     if(tab!=='parts'||!draft[k]||!validConfiguration())return;
-    editingParts.set(vehicleOf(active).vehicle_id,k);renderParts();qScroll(k)
+    revealPart(k)
  }
  function place([x,y,z]){
     if(tab!=='parts'||saving||!validConfiguration())return;
@@ -113,8 +113,8 @@ const garageUI=(()=>{
  }
  function toolbar(v){
     const bar=node('div',null,'kitToolbar');
-    const kits=action('套件库',()=>library(v));kits.id='kitLibrary';
-    bar.append(kits,action('撤销',()=>undo(v,'undo','redo')),action('重做',()=>undo(v,'redo','undo')));
+    const kits=action('保存方案',()=>library(v));kits.id='kitLibrary';kits.title='打开套件库，保存或载入方案';
+    bar.append(action('撤销',()=>undo(v,'undo','redo')),action('重做',()=>undo(v,'redo','undo')),kits);
     const device=action('风道',()=>devices.editor(v));device.id='deviceOpen';device.title='风机与空气密封幕 · 独立试验';bar.append(device);
     return bar
  }
