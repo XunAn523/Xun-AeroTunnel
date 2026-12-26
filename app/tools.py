@@ -541,3 +541,24 @@ def artifact_get(name:str,run_id:str=BASE)->dict:
     return dict(url=f'/artifact/{run_id}/{name}',sha256=decode(res.path(run_id)/'checksums.json')[name])
 @op('工作台帮助与单位')
 def help_get()->dict:return {'tools':list(OPS),'units':'mm · ° · m/s · N','tips':'原车为 A，选择一个版本修改。下压力为正向下，负值表示减载。图层有压力 Cp 和表面网格。'}
+
+@op('改装工程预览。按当前车型匹配已发布工况或平板近似，返回轴荷、风阻增量与尾翼双支架等效梁形变。parts 省略时沿用算例。仅预览。')
+def engineering_preview(vehicle_id:str,run_id:str='',parts:dict|None=None,speed_kmh:float|None=None,settings:dict|None=None)->dict:
+    from app.road_lab import preview
+    return preview(vehicle_id,run_id,parts,speed_kmh,settings)
+
+@op('七自由度垂向车辆响应，返回峰值与离地预检。可选 brake 制动、launch 加速、steady 匀速、bump 路面起伏、left 左侧起伏。settings 为质量、轮心刚度、阻尼等演示参数，frames=true 附 6 秒时间轴。')
+def vehicle_response(vehicle_id:str,run_id:str='',parts:dict|None=None,speed_kmh:float|None=None,
+                     scenario:Literal['steady','brake','launch','bump','left']='brake',settings:dict|None=None,frames:bool=False)->dict:
+    from app.road_lab import response
+    return response(vehicle_id,run_id,parts,speed_kmh,settings,scenario,frames)
+
+@op('读取当前车型的车辆动态和尾翼材料参数档案。未保存时返回演示值。')
+def vehicle_rig_get(vehicle_id:str)->dict:
+    from app.road_lab import rig
+    return rig(vehicle_id)
+
+@op('按车型更新并保存动力学与结构参数档案，单位沿用 vehicle_rig_get。不会创建求解任务。')
+def vehicle_rig_save(vehicle_id:str,settings:dict)->dict:
+    from app.road_lab import rig
+    return rig(vehicle_id,{**rig(vehicle_id)['settings'],**settings})

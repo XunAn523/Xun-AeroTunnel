@@ -30,7 +30,7 @@ def published(tag):
     if not rows or rows[0]['run_id']!=tag:raise ValueError('请先选择已发布的 CFD 算例')
     return rows[0]
 
-def cache(r):
+def cache(r,*,existing=False):
     if r['steps']!=1000 or r['yaw_deg']!=0:raise ValueError('目前需要有第 1000 步完整零偏航场的归档')
     _,g,stock=device.inputs(r['vehicle_id'])
     if g['source_sha256']!=r['source_sha256']:raise ValueError('车辆标定已变化')
@@ -39,8 +39,9 @@ def cache(r):
     folder=CACHE/key
     with LOCK:
         if (folder/'meta.json').is_file():
-            os.utime(folder,None)
+            if not existing:os.utime(folder,None)
             return folder
+        if existing:raise FileNotFoundError('尚无已核验的壁面缓存')
         drag.analyse(r)
         folder.mkdir(parents=True,exist_ok=True)
         lo,hi=g['body_bounds_m']
@@ -75,8 +76,8 @@ def cache(r):
             for name in ['meta.json','walls.npz','volume.gz']:(old/name).unlink(missing_ok=True)
         return folder
 
-def read(r,volume=False):
-    folder=cache(r)
+def read(r,volume=False,*,existing=False):
+    folder=cache(r,existing=True) if existing else cache(r)
     with LOCK:
         meta=json.loads((folder/'meta.json').read_text())
         if volume:

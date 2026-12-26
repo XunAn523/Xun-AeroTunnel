@@ -55,3 +55,14 @@ if PG:
 
 @op('让当前前端保存真实三维视图并返回 PNG 引用')
 def view_capture(view_id:str='')->dict:return send(view_id,'capture',{})
+
+@op('在当前工作台控制 WebGPU 实时粒子、烟雾、车辆动态或装配受力预览。origin 为流场框内归一化 XYZ 坐标。只更新显示，不提交计算。')
+def view_set_lab(mode:Literal['off','tracers','smoke','dynamics','flex'],
+                 emitter:Literal['rake','floor','tail','sheet','point']='rake',
+                 origin:list[float]|None=None,radius_m:float=.075,count:int=131072,paused:bool=False,
+                 scenario:Literal['steady','brake','launch','bump','left']='brake',
+                 speed_kmh:float|None=None,view_id:str='')->dict:
+    if origin is not None and (len(origin)!=3 or not all(.01<=v<=.99 for v in origin)):raise ValueError('请指定三个 0.01–0.99 的坐标')
+    if not .03<=radius_m<=.5 or count not in (32768,131072,262144,524288,1048576):raise ValueError('喷口半径或粒子档位无效')
+    if speed_kmh is not None and not 0<=speed_kmh<=240:raise ValueError('无效车速')
+    return send(view_id,'lab',{k:v for k,v in locals().items() if k!='view_id'})

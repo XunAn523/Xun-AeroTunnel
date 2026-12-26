@@ -3,6 +3,7 @@ import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {assemblyPreview,detailView} from './live-assembly.js';
 import {pressureSurface,frameStats,assemblyPicker} from './gpu-surface.js';
+import {roadScene} from './road-scene.js';
 import {fieldView} from './gpu-volume.js';
 import {streamMesh} from './gpu-streams.js';
 import {flowTrails} from './trails.js';
@@ -33,7 +34,7 @@ function boot(){
   const wall=new T.Mesh(surface,null),stats=frameStats(ren);
   const paintCp=pressureSurface(ren,wall,cam,cp,stops.cp),cpMat=paintCp.mat;
   wall.material=cpMat;
-  const field=fieldView(scene,ren,invalidate,m.preview);
+  const field=fieldView(scene,ren,invalidate,m.preview,stage,cam,surface);
   const edges=new T.BufferGeometry();
   edges.setAttribute('position',surface.getAttribute('position'));
   edges.setIndex(new T.BufferAttribute(array(data.wall.edges,Uint32Array),1));
@@ -95,6 +96,7 @@ function boot(){
   // originally displayed a solved or sealed assembly with parts fused into it.
   const assembly=new T.Group(),partMeshes=new Map();
   scene.add(assembly);assembly.visible=false;
+  const road=roadScene(scene,surface,partMeshes,invalidate,cam);
   const paint=new T.MeshLambertMaterial({color:0xc2cdd6,side:T.DoubleSide});
   const accent=new T.MeshLambertMaterial({color:0xff751c,emissive:0x662603,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
   const outline=new T.LineBasicMaterial({color:0x8d390d,transparent:true,opacity:.86});
@@ -112,6 +114,7 @@ function boot(){
   });
   let body;
   function renderAssembly(model){
+    road.pose(null);road.clearBeam();
     const live=!!model,changed=live!==assembly.visible;
     if(live){
       if(field.state()!=='off')window.parent.dispatchEvent(new Event('xa-hide-field'));
@@ -157,7 +160,13 @@ function boot(){
     update();
   }
   function update(){
-    original.visible=!assembly.visible;
+    original.visible=!assembly.visible&&!road.active();
+    if(road.active()){
+      paths.visible=dimensions.visible=false;trails.show(0,0,false);
+      $('tip').style.display='none';$('scale').style.visibility='hidden';
+      set('caption','车辆响应预览 · 示意参数');invalidate();return
+    }
+    $('scale').style.visibility='';
     if(assembly.visible){
       paths.visible=dimensions.visible=false;trails.show(0,0,false);
       invalidate();return;
@@ -213,15 +222,15 @@ function boot(){
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));
   stage.ondblclick=()=>view('home');
   $('spin').onclick=()=>{station=null;spin=!spin;control.autoRotate=spin;$('spin').classList.toggle('active',spin);invalidate()};
-  control.addEventListener('start',()=>{stopSpin();station=null;$('stationGuide').hidden=true;selected='';indicators(mode,selected);set('caption',sceneCondition())});
+  control.addEventListener('start',()=>{stopSpin();station=null;$('stationGuide').hidden=true;selected='';indicators(mode,selected);set('caption',road.active()?'车辆响应预览 · 示意参数':sceneCondition())});
   $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('viewport').requestFullscreen()}catch{$('full').title='浏览器不支持全屏'}};
   document.addEventListener('fullscreenchange',()=>{$('full').title=document.fullscreenElement?'退出全屏':'全屏'});
   $('save').onclick=()=>{
     const dst=document.createElement('canvas'),src=ren.domElement;
     dst.width=src.width;dst.height=src.height;
-    const c=dst.getContext('2d');c.fillStyle='#faf8f4';c.fillRect(0,0,dst.width,dst.height);c.drawImage(src,0,0);
+    const c=dst.getContext('2d');c.fillStyle='#faf8f4';c.fillRect(0,0,dst.width,dst.height);c.drawImage(field.blend(src),0,0);
     c.font='bold '+Math.round(18*ren.getPixelRatio())+'px Microsoft YaHei';c.fillStyle='#355174';
-    c.fillText((m.vehicle_name||new URLSearchParams(location.search).get('label')||'当前车型')+'   /   '+(assembly.visible?'装配草稿 · 未计算':(mode==='cp'?(pressureSpan?'ΔCp B − A':'Cp'):'Surface Mesh')+'   /   '+sceneCondition()+'   ·   试算'),25,43);
+    c.fillText((m.vehicle_name||new URLSearchParams(location.search).get('label')||'当前车型')+'   /   '+(road.active()?'车辆响应预览':field.dynamic()?'稳态场输运':assembly.visible?'装配草稿 · 未计算':(mode==='cp'?(pressureSpan?'ΔCp B − A':'Cp'):'Surface Mesh')+'   /   '+sceneCondition()+'   ·   试算'),25,43);
     const a=document.createElement('a');a.download='XunAero-'+(assembly.visible?'draft':mode)+'.png';a.href=dst.toDataURL();a.click()
   };
   let pointer=null;
@@ -241,12 +250,14 @@ function boot(){
     // should leave even the stored camera coordinates unchanged.
     if(spin||damping){damping=false;control.update()}
     floor.visible=$('floor').checked&&cam.position.z>0;
-    if(trails.points.visible||field.playing()){
+    if((!field.dynamic()&&trails.points.visible)||field.playing()){
       if(!damping&&!spin&&!pointer&&t-lastFrame<1000/maxFps-1){invalidate();return}
       lastFrame=t;trails.frame(t,Number($('playback')?.value)||1);
     }
-    if(pointer&&!assembly.visible&&mode=='cp')probe();
-    field.frame(t,Number($('playback')?.value)||1);ren.render(scene,cam);stats.tick(t);guide();if(spin||trails.points.visible||field.playing())invalidate();
+    if(pointer&&!road.active()&&!assembly.visible&&mode=='cp')probe();
+    if(field.dynamic()){paths.visible=false;trails.points.visible=false;paths.userData.muted=true}
+    else if(paths.userData.muted){paths.userData.muted=false;update()}
+    road.view();field.frame(t,Number($('playback')?.value)||1);ren.render(scene,cam);stats.tick(t);guide();if(spin||trails.points.visible||field.playing())invalidate();
   }
   control.addEventListener('change',()=>{damping=true;invalidate()});
   function resize(){
@@ -267,7 +278,12 @@ function boot(){
     $('scale').dataset.factor=paintCp.update(options);
     indicators(mode,selected);invalidate();
   }
-  window.tunnel={field,stats:stats.read,configurePressure,difference,renderAssembly,airflow:()=>({...trails.info(),maxFps}),budget:fps=>{maxFps=fps===30?30:60},
+  window.tunnel={speedKmh:m.speed_mps*3.6,field,beam:road.beam,pose(spec,sample,scale){
+    const prior=road.active();
+    if(spec&&assembly.visible)throw Error('请先切回已计算方案');
+    if(spec&&!prior)field.hide();
+    road.pose(spec,sample,scale);if(prior!==road.active())update()
+  },isMoving:road.active,stats:stats.read,configurePressure,difference,renderAssembly,airflow:()=>({...trails.info(),maxFps}),budget:fps=>{maxFps=fps===30?30:60},
     framePart:({target,direction,width,height})=>{
       const dist=Math.max(height,width/cam.aspect)*.5/Math.tan(cam.fov*Math.PI/360);
       const eye=new V(...direction).normalize().multiplyScalar(dist).add(new V(...target));
@@ -277,7 +293,7 @@ function boot(){
     preset:()=>spin?'':selected,
     camera:()=>({position:cam.position.toArray(),target:control.target.toArray(),spin}),
     setCamera:({position,target})=>{if(!position)return;selected='';station=null;control.enableDamping=false;cam.position.fromArray(position);control.target.fromArray(target);control.update();control.enableDamping=true;invalidate()},
-    capture:()=>{ren.render(scene,cam);return ren.domElement.toDataURL()}
+    capture:()=>{ren.render(scene,cam);return field.blend(ren.domElement).toDataURL()}
   };
   new ResizeObserver(resize).observe(stage);resize();view('home');update();$('status').hidden=true;
 }

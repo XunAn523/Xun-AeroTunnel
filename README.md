@@ -1,5 +1,7 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[P8–P10 · WebGPU 烟雾、车辆动态与改装工程预览](docs/v2/p8910.md)　[打开流场与车辆动态](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=lines)　[打开改装工程预览](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=parts)　[75 组动态复验](docs/v2/p910-physics.csv)
+
 [CPU 与 GPU P5–P7 · 并行建网、异步 AmgX 与任务调度](docs/v2/p567.md)　[15 个算例实测](docs/v2/p56-solver.csv)　[批次对照](docs/v2/p7-batch.csv)
 
 [GPU P4 · AmgX 接入与智能调度](docs/v2/p4-amgx.md)　[四后端风洞实测](docs/v2/p4-amgx.csv)

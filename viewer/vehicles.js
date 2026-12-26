@@ -268,6 +268,7 @@ function syncDraft(v,changed,keys){
  const parts=Object.fromEntries(keys.map(k=>[k,{...partDefaults(k),...draft[k]}]));
  const pick=editingParts.get(v.vehicle_id);
  const selected=keys.includes(pick)?pick:keys[0];
+ roadLab.changed();
  stlUI.preview(changed||keys.length?{pristine:!changed,source:fixed?BASE:v.vehicle_id,fixed,name:v.name,parts,selected}:null,v);
 }
 function partsHeader(v){
@@ -585,9 +586,9 @@ function editConfiguration(v){
  const buttons=add(node('div',null,'zoneButtons'),restore,preview,move,sweep,calc);
  if(vid===stockID)buttons.append(mesh);
  if(!Object.keys(draft).length&&savedParts.has(vid))buttons.append(action('恢复上次组合',showFitted));
- footer.append(add(node('label','参照方案'),refMenu),status,buttons);
+ footer.append(Object.assign(node('output'),{id:'rapidSummary',hidden:true}),add(node('label','参照方案'),refMenu),status,buttons);
  footer.querySelector('.zoneButtons').append(header.querySelector('#deviceOpen'));
- list.prepend(gpuPanel.fit(v));
+ list.prepend(roadLab.mount(v),gpuPanel.fit(v));
  root.replaceChildren(list,add(node('div',null,'zoneTop'),header),footer);
  $('partTools').replaceChildren(stl);
  root.scrollTop=prior;

@@ -1,0 +1,74 @@
+{
+  "viewport": [
+    1920,
+    1080
+  ],
+  "elapsed_ms": 10004,
+  "alignment": "time",
+  "mode": "smoke",
+  "rate": 2,
+  "skew_s": 0,
+  "drift": 0.00039984006397419947,
+  "views": [
+    {
+      "running": true,
+      "error": "",
+      "step": 1249,
+      "clock": 1.0408333333333335,
+      "count": 0,
+      "quality": 1,
+      "rendered": 650,
+      "redraws": 1,
+      "dt": 0.0008333333333333334,
+      "limit": 0.0024055211250000002,
+      "speed": 25,
+      "length": 4.347,
+      "checkpoints": 2,
+      "firstMs": 41.099999994039536,
+      "p50": 16.69999999999891,
+      "p95": 16.799999999999272,
+      "p99": 16.800000000000182,
+      "hangs": 0,
+      "fps": 60,
+      "gpuMs": {
+        "update": 0.065536,
+        "depth": 0,
+        "draw": 0.065536
+      },
+      "bytes": 20143588,
+      "width": 379,
+      "height": 473,
+      "device": "nvidia"
+    },
+    {
+      "running": true,
+      "error": "",
+      "step": 1249,
+      "clock": 1.0408333333333335,
+      "count": 0,
+      "quality": 1,
+      "rendered": 650,
+      "redraws": 1,
+      "dt": 0.0008333333333333334,
+      "limit": 0.0014433126750000003,
+      "speed": 41.666666666666664,
+      "length": 4.347,
+      "checkpoints": 2,
+      "firstMs": 42.5,
+      "p50": 16.69999999999891,
+      "p95": 16.799999999999272,
+      "p99": 16.800000000000182,
+      "hangs": 0,
+      "fps": 60,
+      "gpuMs": {
+        "update": 0,
+        "depth": 0,
+        "draw": 0.065536
+      },
+      "bytes": 20143588,
+      "width": 379,
+      "height": 473,
+      "device": "nvidia"
+    }
+  ]
+}

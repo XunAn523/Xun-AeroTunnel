@@ -114,7 +114,10 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         from app import agent,views
         self.assertSetEqual(set(agent.OPS),bridge.ALLOWED|bridge.HOST_ONLY)
         self.assertFalse(bridge.CONFIRM & (bridge.VIEW|bridge.READ))
-        self.assertEqual(len(bridge.ALLOWED),108)
+        self.assertEqual(len(bridge.ALLOWED),113)
+        self.assertIn('vehicle_rig_save',bridge.CONFIRM)
+        self.assertIn('view_set_lab',bridge.VIEW)
+        self.assertTrue({'vehicle_response','engineering_preview'}<=bridge.READ)
         self.assertIn('compute_tune',bridge.CONFIRM)
         self.assertTrue({'region_report','drag_report','suspension_replay','performance_options','performance_curve',
                          'performance_plan','performance_batch','diagnostics_replay','device_preflight',

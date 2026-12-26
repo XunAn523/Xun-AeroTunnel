@@ -1,6 +1,7 @@
 import * as T from 'three';
+import {liveFlow} from './live-flow.js';
 import {advect} from './gpu-particles.js';
-const kinds=['off','slice','speed','slow','reverse','curl','q','particles'];
+const kinds=['off','slice','speed','slow','reverse','curl','q','particles','tracers','smoke'];
 const fragmentShader=`
  precision highp sampler3D;
  uniform sampler3D velocity,aux;
@@ -74,11 +75,26 @@ function texture(a,dims,format,linear){
  tex.minFilter=tex.magFilter=linear?T.LinearFilter:T.NearestFilter;
  tex.unpackAlignment=1;tex.needsUpdate=true;return tex
 }
-export function fieldView(scene,renderer,invalidate,preview){
+export function fieldView(scene,renderer,invalidate,preview,stage,cam,geo){
+ let realtime,creating,disposeTimer;
+ const running=()=>['tracers','smoke'].includes(current);
+ function jet(x){
+    const [lo,hi]=meta.bounds,span=hi.map((n,i)=>n-lo[i]);
+    const p=x.origin||[.067,.5,.36];
+    if(x.anchor&&meta.body){
+      const [a,b]=meta.body,[front,rear]=meta.axles;
+      const world={nose:[a[0]-.12*meta.length_m,0,b[2]*.55],under:[a[0]-.07*meta.length_m,0,Math.max(.035,a[2]*.55)],
+        wheel:[front[0]-.6,front[1],front[2]],back:[rear[0],rear[1],rear[2]+.4],
+        wing:[b[0]-.23*meta.length_m,0,b[2]*1.05]}[x.anchor];
+      if(world)world.forEach((v,i)=>p[i]=(v-lo[i])/span[i])
+    }
+    return {...x,origin:lo.map((a,i)=>a+span[i]*Math.min(.99,Math.max(.01,p[i]))),
+       radius:x.radius||.25,decay:x.decay??1.8}
+ }
  const id=new URLSearchParams(location.search).get('id');
  let mesh,meta,velocity,particles,dispatch,loading,revision=0,current='off';
- async function load(){
-   const res=await fetch('/api/gpu/volume/'+encodeURIComponent(id));
+ async function load(live){
+   const res=await fetch('/api/gpu/volume/'+encodeURIComponent(id)+(live?'?cached=true':''));
    if(!res.ok)throw Error((await res.json()).detail||'缺少归档三维场');
    const m=JSON.parse(res.headers.get('X-Field'));
    const raw=new Float32Array(await res.arrayBuffer()),n=m.dims.reduce((a,b)=>a*b,1);
@@ -100,18 +116,45 @@ export function fieldView(scene,renderer,invalidate,preview){
    mesh.position.copy(lo).addScaledVector(size,.5);mesh.visible=false;scene.add(mesh);
    meta=m
  }
+ function releaseIdle(){
+   clearTimeout(disposeTimer);
+   if(realtime)disposeTimer=setTimeout(()=>{if(!running()){realtime?.dispose();realtime=creating=null}},30000);
+ }
  function hide(){
    revision++;current='off';
+   realtime?.hide();releaseIdle();
    if(mesh)mesh.visible=false;
    if(particles)particles.points.visible=false;
    invalidate()
  }
- async function show({mode,axis=0,position=.5,threshold=.75,opacity=.72,density=.45}){
+ async function show(options){
+   const {mode,axis=0,position=.5,threshold=.75,opacity=.72,density=.45}=options;
    hide();if(mode==='off')return '';
    if(!id||preview||!kinds.includes(mode)||document.querySelector('#viewport.live'))throw Error('请切换至已求解的车型和方案');
    const ticket=revision;
-   if(!meta)await (loading??=load().catch(e=>{loading=null;throw e}));
+   if(!meta)await (loading??=load(['smoke','tracers'].includes(mode)).catch(e=>{loading=null;throw e}));
    if(ticket!==revision)return '';
+   if(mode==='smoke'||mode==='tracers'){
+     if(!realtime)await (creating??=liveFlow(meta,velocity,stage,cam,geo).then(r=>{realtime=r;releaseIdle()}).catch(e=>{creating=null;throw e}));
+     if(ticket!==revision)return '';
+     const config=jet({...options,opacity});
+     const index=config.origin.map((p,i)=>Math.floor((p-meta.bounds[0][i])/(meta.bounds[1][i]-meta.bounds[0][i])*meta.dims[i]));
+     const offset=((index[2]*meta.dims[1]+index[1])*meta.dims[0]+index[0])*4;
+     const open=velocity[offset+3]>.997;
+     let filled=0,all=0;
+     const [x,y,z]=index;
+     for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+       const u=y+i,v=z+j;if(u<0||u>=meta.dims[1]||v<0||v>=meta.dims[2])continue;
+       all++;if(velocity[4*((v*meta.dims[1]+u)*meta.dims[0]+x)+3]>.997)filled++
+     }
+     const local=Math.hypot(...velocity.subarray(offset,offset+3));
+     clearTimeout(disposeTimer);
+     realtime.set(config);current=mode;invalidate();
+     const dz=(meta.bounds[1][2]-meta.bounds[0][2])/meta.dims[2];
+     return (config.anchor==='wing'&&!meta.wing?'未装尾翼，使用车尾上沿 · ':'')+
+       (config.anchor==='under'&&meta.body?.[0][2]<3*dz?'底部不足 3 层展示网格 · ':'')+
+       '邻域有效 '+Math.round(100*filled/all)+'% · 喷口 '+config.origin.map(n=>n.toFixed(2)).join(' / ')+' m'+(open?' · 近邻 '+local.toFixed(1)+' m/s':' · 中心落在无效区，请调整位置')
+   }
    if(mode==='particles'){
      if(!particles)await (dispatch??=advect(meta,velocity).then(p=>{
         particles=p;p.points.visible=false;scene.add(p.points)
@@ -127,5 +170,15 @@ export function fieldView(scene,renderer,invalidate,preview){
    const coord=meta.bounds[0][axis]*(1-position)+meta.bounds[1][axis]*position;
    return mode==='particles'?'WebGPU · 2,048 条种子轨迹 · 稳态场':(mode==='slice'?'XYZ'[axis]+' = '+coord.toFixed(2)+' m · ':'')+meta.dims.join(' × ')+' · 末步稳态场'
  }
- return {hide,show,bounds:()=>meta?.bounds,playing:()=>!!particles?.points.visible,frame(t,rate){if(particles?.points.visible)particles.update(t,rate)},state:()=>current}
+ return {hide,show,bounds:()=>meta?.bounds,playing:()=>!!particles?.points.visible||!!realtime?.playing(),
+   reset(){realtime?.reset();invalidate()},live:()=>realtime?.stats(),dynamic:running,
+   advance(t,input){if(running())return realtime?.frame(t,1,false,input)},
+   recover(){realtime?.dispose();realtime=creating=null;hide()},
+   frame(t,rate){if(particles?.points.visible)particles.update(t,rate);if(running())realtime?.frame(t,rate,realtime.external())},
+   snapshot:()=>realtime?.snapshot(),blend(canvas){
+     if(!running()||!realtime?.stats().running)return canvas;
+     realtime.snapshot();
+     const out=document.createElement('canvas');out.width=canvas.width;out.height=canvas.height;
+     const ctx=out.getContext('2d');ctx.drawImage(canvas,0,0);ctx.drawImage(realtime.canvas,0,0,out.width,out.height);return out
+   },state:()=>current}
 }
