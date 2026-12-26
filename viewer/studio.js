@@ -109,7 +109,7 @@ function setResultsOpen(open){
  b.setAttribute('aria-label',b.title);sizeDock()
 }
 $('toggleResults').onclick=()=>setResultsOpen(q('.results').classList.contains('folded'));
-function selectTab(t){const before=tab;if(t!==tab)roadLab.stop();tab=t;all('.tabs button[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===t);b.setAttribute('aria-pressed',String(b.dataset.tab===t))});all('.pane').forEach(b=>b.hidden=b.id!==t);
+function selectTab(t){const before=tab;if(t!==tab){roadLab.stop();roadLab.restorePair()}tab=t;all('.tabs button[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===t);b.setAttribute('aria-pressed',String(b.dataset.tab===t))});all('.pane').forEach(b=>b.hidden=b.id!==t);
  if(modern&&t!=='parts'&&liveEdit)showLiveEdit(null);
  if(before==='engineering'&&t!==before)engineeringUI.close();
  desk.layout(t);speedUI.tabChanged(before,t);workSession.schedule();
@@ -294,7 +294,7 @@ function draw(){
  const previous=windows().at(-1);
  camera=preset?null:previous?.tunnel.camera()||camera;
  markCamera();
- const scene=speedUI.scene();
+ const scene=roadLab.scene()||speedUI.scene();
  split=split&&(scene?scene.ids.length>1:ref!==active);
  if(previous&&camera?.position&&v.classList.contains('split')!==split&&v.clientHeight>0&&v.clientWidth>0){
     const fit=(width,height)=>Math.max(1,1.5*height/width);
@@ -340,6 +340,7 @@ window.frameReady=(w,id)=>{
 };
 let version=0;
 async function display(id,keepTab=true){
+ if(roadLab.scene()||roadLab.active()){roadLab.stop();roadLab.restorePair(false)}
  const n=++version;let next=isRun(id)?await loadResult(id):null;
  await loadResult(ref);
  let cmp=next&&id!==ref?await tool('comparison_create',{candidate:id,reference:ref}):null;

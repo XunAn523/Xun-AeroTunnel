@@ -9,16 +9,24 @@ export function roadScene(scene,surface,pieces,redraw,cam){
  proxy.setIndex(surface.index);
  const body=new T.Mesh(proxy,new T.MeshLambertMaterial({color:0xb4c3c9,side:T.DoubleSide,vertexColors:true}));
  group.add(body);
- const state={attitude:{value:new T.Vector4()},hubs:{value:new T.Vector4()}};
+ const marker=new T.Mesh(new T.SphereGeometry(.052,18,12),new T.MeshBasicMaterial({color:0xff7021,depthTest:false,transparent:true}));
+ marker.renderOrder=15;group.add(marker);marker.visible=false;
+ const state={ratio:{value:new T.Vector4(1,1,1,1)},attitude:{value:new T.Vector4()},hubs:{value:new T.Vector4()}};
  body.material.onBeforeCompile=s=>{
    Object.assign(s.uniforms,state);
-   s.vertexShader='attribute float hub;uniform vec4 attitude,hubs;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+   s.vertexShader='attribute float hub;uniform vec4 attitude,hubs,ratio;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       vec3 transformed=position;
       if(hub>=0.)transformed.z-=hubs[int(hub)];
       else{
          vec3 d=position-vec3(attitude.w,0.,0.);
          transformed.z-=attitude.x+d.x*attitude.y+d.y*attitude.z;
          transformed.xy+=d.zz*attitude.yz;
+      }
+   `).replace('#include <color_vertex>',`
+      #include <color_vertex>
+      if(hub>=0.){
+        float load=ratio[int(hub)];
+        vColor.rgb=load<.00001?vec3(1.,.05,.01):mix(vec3(.035,.095,.13),vec3(.06,.5,.49),clamp((load-.45)*.63,0.,1.));
       }
    `)
  };
@@ -70,9 +78,19 @@ export function roadScene(scene,surface,pieces,redraw,cam){
      a.setColor(force>0?0xf37b24:0x197faf);a.setLength(len,.108,.067);
      const stripe=stripes[i];
      stripe.visible=spec.speed_kmh>0&&(spec.scenario==='bump'||(spec.scenario==='left'&&!i));
-     stripe.position.set(f.centre_m,spec.wheels[i][1],.001);
+     const half=Math.max(...spec.body_bounds_m.map(v=>Math.abs(v[1])))+.16;
+     stripe.position.set(f.centre_m,(i?.5:-.5)*half,.001);stripe.scale.y=half/.55;
      stripe.scale.z=spec.settings.road_mm*.001*scale;
    });
+   const weight=spec.settings.mass_kg*9.81*.005;
+   state.ratio.value.fromArray(f.normal_N.map((v,i)=>v/(weight*(i<2?spec.settings.front_pct:100-spec.settings.front_pct))));
+   const m=f.focus;
+   marker.visible=!!m;
+   if(m?.point_m)marker.position.fromArray(m.point_m);
+   else if(m?.wheel!=null){
+     const [x,y,z,,w]=spec.wheels[m.wheel];
+     marker.position.set(x,y+Math.sign(y)*(w*.53),z-f.wheel_mm[m.wheel]*.001*scale)
+   }
    redraw()
  }
  function clearBeam(){

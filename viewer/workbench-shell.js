@@ -55,7 +55,7 @@ const desk=(()=>{
    columns.title='显示或收起 A、B 绝对值及气动功率列';selected(columns,false);
    const dataTabs=own('dataTabs');dataTabs.append(own('dataMenu'),columns,box('restoreStage','收起视图',toggleStage),$('toggleResults'));
    dock.prepend(grip,dataTabs);
-   dock.append(own('rgBottom'),own('deskInfo'),own('logSlot'),own('sheetSlot'),own('pointSlot'));
+   dock.append(own('rideDock'),own('rgBottom'),own('deskInfo'),own('logSlot'),own('sheetSlot'),own('pointSlot'));
    const footer=q('.right>footer'),status=btn('准备就绪',()=>showLog(),'taskState');
    footer.replaceChildren(status,own('deskProgress','progress'),btn('查看日志',()=>showLog(),'quickLog'),node('div',null,'space'),own('queueInfo','span'),$('computeButton'),box('resetPane','恢复布局',reset));
 
@@ -410,9 +410,10 @@ const desk=(()=>{
    }
    if(key==='logs')return showLog();
    dataKey=key;
-   const panel=['loads','under','history','rgBottom','logSlot','sheetSlot','pointSlot'].includes(key)?key:'deskInfo';
-   for(const id of ['loads','under','history','rgBottom','deskInfo','logSlot','sheetSlot','pointSlot'])$(id).hidden=panel!==id;
+   const panel=['rideDock','loads','under','history','rgBottom','logSlot','sheetSlot','pointSlot'].includes(key)?key:'deskInfo';
+   for(const id of ['rideDock','loads','under','history','rgBottom','deskInfo','logSlot','sheetSlot','pointSlot'])$(id).hidden=panel!==id;
    if(panel==='deskInfo')infoPanel();
+   if(panel==='rideDock')roadDock.draw();
    if(key==='history')renderHistory().catch(showError);
    for(const el of all('#dataMenu button'))selected(el,el.dataset.data===key||el.dataset.data==='logs'&&key==='logSlot');
    sizeDock()

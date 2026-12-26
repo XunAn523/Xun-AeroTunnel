@@ -36,3 +36,33 @@
 .unified .right.roadAnimating [data-mode]{pointer-events:none;opacity:.43}
 .unified .right #rapidSummary:not([hidden]){display:block;color:var(--accentInk);white-space:pre-line;background:var(--ui-tint);font-size:11.5px;padding:5px 8px;line-height:1.6;font-variant-numeric:tabular-nums}
 .unified .right .kitReport small.labLive{white-space:pre-line;color:var(--accentInk);font-size:11.5px;font-variant-numeric:tabular-nums;line-height:1.6}
+
+.unified .right .results #rideDock:not([hidden]){display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:auto;background:var(--ui-panel);color:var(--fg);font-size:12px;font-variant-numeric:tabular-nums;container-type:inline-size}
+#rideDock .motionNav{flex:none;display:flex;align-items:center;border-bottom:1px solid var(--edge);padding:3px 8px;gap:5px;overflow-x:auto;scrollbar-width:thin;min-height:34px}
+.unified .right #rideDock button,.unified .right #rideDock select{flex:none;font:inherit;min-height:25px;padding:3px 8px;white-space:nowrap}
+.unified .right #rideDock .motionNav button[aria-pressed=true]{color:var(--accentInk);background:var(--ui-tint);font-weight:600}
+#rideDock .motionNav button:last-child{margin-left:auto}
+#rideDock .motionBody{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(207px,29%);min-width:0;min-height:132px}
+#rideDock .motionChart{position:relative;min-width:0;margin:5px 12px 5px 14px;min-height:102px}
+#motionPlot{display:block;position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+#motionMark{position:absolute;top:6px;bottom:16px;width:1px;background:var(--accentInk);pointer-events:none}
+#rideDock .motionLegend{border-left:1px solid var(--edge);padding:6px 12px;line-height:1.55;min-width:0;overflow:auto}
+#rideDock .motionLegend>div{display:flex;gap:6px;justify-content:space-between;align-items:center}
+#rideDock .motionLegend b{padding-left:6px;font-weight:500}
+#rideDock .motionLegend span{font-size:11.5px;text-align:right}
+#rideDock small{display:block;color:var(--muted);font-size:11.5px}
+#rideDock .motionBody.motionList{display:flex;flex-direction:column;gap:0;overflow:auto;padding:2px 12px 6px;min-height:72px}
+.unified .right #rideDock .motionList>button,.unified .right #rideDock .motionList>div{padding:6px 4px;text-align:left;white-space:normal;border-bottom:1px solid var(--edge);overflow-wrap:anywhere;line-height:1.55}
+.unified .right #rideDock .motionList .motionJump{display:grid;grid-template-columns:22% minmax(0,1fr) 38%;gap:6px;align-items:center}
+#rideDock .motionJump span{color:var(--accentInk);text-align:right}
+#rideDock .motionJump b{font-weight:500}
+#rideDock .motionList button:hover{background:var(--ui-tint)}
+#rideDock .motionBody:not(.motionList){overflow:hidden}
+#motionAt,.unified .right #rideFocus{color:var(--accentInk);font-weight:600}
+.unified .right #rideValues{grid-template-columns:minmax(0,1fr) auto;overflow-wrap:anywhere}
+@container (max-width:540px){
+ #rideDock .motionBody:not(.motionList){grid-template-columns:1fr;min-height:224px;grid-template-rows:116px auto}
+ #rideDock .motionLegend{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;border-top:1px solid var(--edge);border-left:0;padding:4px 10px}
+ .unified .right #rideDock .motionNav button{font-size:11.5px;padding-inline:5px}
+}
+

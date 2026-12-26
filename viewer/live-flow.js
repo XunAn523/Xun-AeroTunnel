@@ -9,6 +9,10 @@ struct Frame {
 @group(0) @binding(0) var<uniform> f:Frame;
 @group(0) @binding(1) var vel:texture_3d<f32>;
 @group(0) @binding(2) var lin:sampler;
+fn blockId(b:vec3u,dim:vec3u)->u32{
+ let blocks=(dim+vec3u(7,3,3))/vec3u(8,4,4);
+ return b.x+blocks.x*(b.y+blocks.y*b.z);
+}
 fn uv(p:vec3f)->vec3f{return (p-f.lo.xyz)/f.span.xyz;}
 fn inside(p:vec3f)->bool{return all(p>=vec3f(0.))&&all(p<=vec3f(1.));}
 fn flow(p:vec3f)->vec4f{
@@ -93,6 +97,7 @@ struct Line {@builtin(position) pos:vec4f, @location(0) speed:f32, @location(1) 
 const transport=`
 @group(0) @binding(3) var before:texture_3d<f32>;
 @group(0) @binding(4) var after:texture_storage_3d<rgba16float,write>;
+@group(0) @binding(5) var<storage,read_write> filled:array<atomic<u32>>;
 @compute @workgroup_size(8,4,4)
 fn advect(@builtin(global_invocation_id) i:vec3u){
  let dim=textureDimensions(after);
@@ -124,10 +129,19 @@ fn advect(@builtin(global_invocation_id) i:vec3u){
  let jet=pulse*exp(-1.9*radius*radius)*smoothstep(0.,.7,1.-abs(rel.x)/max(1.45*cell.x,dt*f.params.y));
  a=select(0.,max(a,jet),v.w>.997);
  textureStore(after,i,vec4f(a,0.,0.,0.));
+ if(f.pixels.w>0. && a>.00085){
+   // Include the one-voxel interpolation halo even at block edges.
+   let mn=(max(i,vec3u(1))-vec3u(1))/vec3u(8,4,4);
+   let mx=min(i+vec3u(1),dim-vec3u(1))/vec3u(8,4,4);
+   for(var z=mn.z;z<=mx.z;z++){for(var y=mn.y;y<=mx.y;y++){for(var x=mn.x;x<=mx.x;x++){
+     atomicStore(&filled[blockId(vec3u(x,y,z),dim)],1u);
+   }}}
+ }
 }`;
 const fog=`
 @group(0) @binding(3) var smoke:texture_3d<f32>;
 @group(0) @binding(4) var wall:texture_depth_2d;
+@group(0) @binding(5) var<storage,read> filled:array<u32>;
 @vertex fn fullscreen(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
  return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
 }
@@ -142,11 +156,24 @@ const fog=`
  let stop=min(length(atDepth(xy,maxZ)-eye),min(m.x,min(m.y,m.z)));
  if(stop<=start){discard;}
  let step=max((stop-start)/180.,f.span.x/310.);
+ let stepSign=select(vec3f(0.),vec3f(1.),dir>vec3f(0.));
+ let blockSize=vec3f(8.,4.,4.)/vec3f(textureDimensions(smoke));
  var c=vec4f(0.);
  for(var j=0;j<182;j++){
     let s=start+(f32(j)+.5)*step;
     if(s>=stop||c.a>.98){break;}
     let q=uv(eye+s*dir);
+    if(f.pixels.w>0.){
+      let dim=textureDimensions(smoke);
+      let b=min(vec3u(max(q,vec3f(0.))*vec3f(dim)),dim-vec3u(1))/vec3u(8,4,4);
+      if(filled[blockId(b,dim)]==0u){
+        let boundary=(vec3f(b)+stepSign)*blockSize;
+        let delta=(boundary-q)*f.span.xyz/dir;
+        let jump=min(delta.x,min(delta.y,delta.z));
+        j+=i32(clamp(floor(jump/step)-1.,0.,180.));
+        continue;
+      }
+    }
     let rho=textureSampleLevel(smoke,lin,q,0.).x;
     if(rho<.001){continue;}
     let u=textureSampleLevel(vel,lin,q,0.);
@@ -163,7 +190,8 @@ export async function liveFlow(meta,velocity,stage,cam,geo){
  if(!navigator.gpu)throw Error('实时输运需要 WebGPU，可切换到静态流线');
  const ad=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
  if(!ad||ad.info?.isFallbackAdapter)throw Error('需要硬件 WebGPU 适配器');
- const device=await ad.requestDevice();
+ const timed=ad.features.has('timestamp-query');
+ const device=await ad.requestDevice({requiredFeatures:timed?['timestamp-query']:[]});
  const [nx,ny,nz]=meta.dims,[lo,hi]=meta.bounds,span=lo.map((x,i)=>hi[i]-x);
  const canvas=document.createElement('canvas');
  canvas.className='xaFlow';canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none';
@@ -188,7 +216,6 @@ export async function liveFlow(meta,velocity,stage,cam,geo){
  const packed=new Uint16Array(velocity.length);
  for(let i=0;i<velocity.length;i++)packed[i]=half(velocity[i]);
  queue.writeTexture({texture:vel},packed,{bytesPerRow:nx*8,rowsPerImage:ny},meta.dims);
- const smoke=[0,1].map(()=>tex(T.TEXTURE_BINDING|T.STORAGE_BINDING));
  const modules=new Map();
  const mod=code=>modules.get(code);
  for(const code of [tracers,transport,depthCode,streaks,fog]){
@@ -214,74 +241,166 @@ export async function liveFlow(meta,velocity,stage,cam,geo){
  catch(e){disposed=true;device.destroy();throw e}
  const group=(pipe,resources)=>device.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:resources.map((resource,binding)=>({resource,binding}))});
  const uniform={buffer:un},shared=[uniform,vel.createView(),linear];
- const body=group(car,[uniform]),cloud=[0,1].map(i=>group(advect,[...shared,smoke[i].createView(),smoke[1-i].createView()]));
- let fogGroups,depth,points,pointGroup,lineGroup,config,step=0,side=0,clock=0,last=0,quality=1,slow=0,good=0,count=0;
+ const body=group(car,[uniform]),slots=[],history=[];
+ const cells=nx*ny*nz,texBytes=8*cells;
+ let points,lineGroup,smoke=[],tiles,depth,fogGroups,lastMatrix,quality=1,step=0,clock=0,last=0,config;
+ let count=0,slow=0,good=0,dt=1/1200,rendered=0,redraws=0,carry=0,first,firstDelay=null;
  const values=new Float32Array(64),vp=new Matrix4(),inv=new Matrix4();
+ const frames=[],times={};let sampling=false,hangs=0,interval=0;
+ const timestamps=timed?device.createQuerySet({type:'timestamp',count:6}):null;
+ const resolved=timed?buffer(256,B.QUERY_RESOLVE|B.COPY_SRC):null;
+ const staging=timed?device.createBuffer({size:48,usage:B.COPY_DST|B.MAP_READ}):null;
+ const unit=.95*span[0]/nx/meta.speed;
+ const length=meta.length_m||span[0]/2.33;
  stage.append(canvas);
- function allocate(n){
-   if(!points||points.size!==n*32){
-     points?.destroy();points=buffer(n*32,B.STORAGE|B.COPY_SRC);
-     pointGroup=group(move,[...shared,{buffer:points}]);lineGroup=group(lines,[uniform,{buffer:points}])
-   }
- }
- function reset(){step=0;side=0;last=0;clock=0;slow=good=0}
+ function forget(){for(const h of history)h.data.destroy();history.length=0}
+ function reset(){forget();step=clock=last=carry=0;slow=good=0}
  function set(next){
    if(error)throw Error(error);
    if(!next.origin.every(Number.isFinite))throw Error('喷口坐标无效');
    const n=clamp(Math.round(next.count||131072),8192,1048576);
-   const key=JSON.stringify([next.mode,next.origin,next.radius,next.shape,n]);
-   if(key!==config?.key){reset();quality=1}
-   config={...next,key,count:n};
-   if(next.mode==='tracers')allocate(n);
-   else if(points){points.destroy();points=pointGroup=lineGroup=null}
-   running=true;canvas.style.display='block';
+   const key=JSON.stringify([next.mode,next.origin,next.radius,next.shape,n,next.decay,next.external]);
+   if(key!==config?.key){
+     reset();quality=1;rendered=redraws=hangs=0;frames.length=0;first=performance.now();firstDelay=null;
+     lastMatrix=null;for(const slot of slots)slot?.b.destroy();slots.length=0;
+     if(next.mode==='tracers'){
+       if(smoke.length){smoke.forEach(t=>t.destroy());tiles.destroy();tiles=null;smoke=[];fogGroups=null}
+       if(points?.size!==n*32){
+         points?.destroy();points=buffer(n*32,B.STORAGE|B.COPY_SRC);
+         lineGroup=group(lines,[uniform,{buffer:points}])
+       }
+     }else if(!smoke.length){
+       points?.destroy();points=lineGroup=null;
+       tiles=buffer(4*Math.ceil(nx/8)*Math.ceil(ny/4)*Math.ceil(nz/4),B.STORAGE|B.COPY_SRC);
+       smoke=[0,1].map(()=>tex(T.TEXTURE_BINDING|T.STORAGE_BINDING|T.COPY_SRC|T.COPY_DST));
+       fogGroups=null
+     }
+   }
+   config={...next,key,count:n};running=true;canvas.style.display='block';
  }
  function hide(){running=false;last=0;canvas.style.display='none'}
  function size(){
    const scale=Math.min(devicePixelRatio,1.35)*quality*(config.mode==='smoke'?.8:1);
    const w=Math.max(1,Math.round(stage.clientWidth*scale)),h=Math.max(1,Math.round(stage.clientHeight*scale));
-   if(depth&&w===canvas.width&&h===canvas.height)return;
-   canvas.width=w;canvas.height=h;depth?.destroy();
-   depth=device.createTexture({size:[w,h],format:'depth32float',usage:T.RENDER_ATTACHMENT|T.TEXTURE_BINDING});
-   fogGroups=smoke.map(t=>group(march,[...shared,t.createView(),depth.createView()]));
+   if(!depth||w!==canvas.width||h!==canvas.height){
+     canvas.width=w;canvas.height=h;depth?.destroy();
+     depth=device.createTexture({size:[w,h],format:'depth32float',usage:T.RENDER_ATTACHMENT|T.TEXTURE_BINDING});
+     fogGroups=lastMatrix=null
+   }
+   if(smoke.length&&!fogGroups)fogGroups=smoke.map(t=>group(march,[...shared,t.createView(),depth.createView(),{buffer:tiles}]))
  }
- function frame(t,rate,still=false){
+ // One uniform per dispatch within a submission. Queue writes precede all passes.
+ function bind(i,traces){
+   let slot=slots[i];
+   if(!slot){
+     const b=buffer(256,B.UNIFORM),base=[{buffer:b},shared[1],linear];
+     const groups=traces?[group(move,[...base,{buffer:points}])]:
+       [0,1].map(j=>group(advect,[...base,smoke[j].createView(),smoke[1-j].createView(),{buffer:tiles}]));
+     slots[i]=slot={b,groups}
+   }
+   queue.writeBuffer(slot.b,0,values);
+   return slot.groups[traces?0:step%2]
+ }
+ function save(enc,traces){
+   if(!step||step%120||history.some(x=>x.step===step)||points?.size>8*1024**2)return;
+   const old=history.length===2?history.shift():null;
+   const data=old?.data||(traces?buffer(points.size,B.COPY_SRC):tex(T.COPY_DST|T.COPY_SRC));
+   if(traces)enc.copyBufferToBuffer(points,0,data,0,points.size);
+   else enc.copyTextureToTexture({texture:smoke[step%2]},{texture:data},meta.dims);
+   history.push({step,data})
+ }
+ function rewind(enc,target,traces){
+   const best=history.filter(h=>h.step<=target).sort((a,b)=>b.step-a.step)[0];
+   step=best?.step||0;
+   if(best){
+     if(traces)enc.copyBufferToBuffer(best.data,0,points,0,points.size);
+     else enc.copyTextureToTexture({texture:best.data},{texture:smoke[step%2]},meta.dims)
+   }
+   clock=step*dt
+ }
+ function stats(){
+   const a=frames.slice().sort((a,b)=>a-b),at=q=>a[Math.floor(a.length*q)]||0;
+   const resident=texBytes+xyz.byteLength+idx.byteLength+(points?.size||0)+smoke.length*texBytes+
+     history.length*(points?.size||texBytes)+(tiles?.size||0)+canvas.width*canvas.height*4+slots.length*256;
+   return {running,error,step,clock,count,quality,rendered,redraws,dt,limit:unit,speed:meta.speed,length,
+     checkpoints:history.length,firstMs:firstDelay,p50:at(.5),p95:at(.95),p99:at(.99),hangs,
+     fps:a.length?1000*a.length/a.reduce((a,b)=>a+b,0):0,gpuMs:timed?{...times}:null,
+     bytes:resident,width:canvas.width,height:canvas.height,device:ad.info?.description||ad.info?.vendor}
+ }
+ function frame(t,rate,still=false,direct=null){
    if(!running||disposed||!stage.clientWidth||!stage.clientHeight)return;
-   const dtMs=last?t-last:16.67;if(!still)last=t;
-   if(!config.paused&&!still){
-     slow=dtMs>43?slow+1:0;good=dtMs<21?good+1:0;
-     if(slow>=12&&quality>.55){quality=Math.max(.55,quality-.15);slow=0}
-     if(good>=120&&quality<1){quality=Math.min(1,quality+.15);good=0}
+   const {origin,radius,opacity,shape,decay,mode,paused}=config;
+   const traces=mode==='tracers',active=!still&&(!paused||direct);
+   const dtMs=last?Math.max(0,t-last):1000/60;
+   if(active){
+     if(last&&dtMs>0){frames.push(dtMs);if(frames.length>360)frames.shift();if(dtMs>50)hangs++}
+     last=t;
+     if(!config.fixed&&!direct?.seeking){
+       slow=dtMs>43?slow+1:0;good=dtMs<21?good+1:0;
+       if(slow>=12&&quality>.55){quality=Math.max(.55,quality-.15);slow=0}
+       if(good>=120&&quality<1){quality=Math.min(1,quality+.15);good=0}
+     }
    }
    size();cam.updateMatrixWorld();
    vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);inv.copy(vp).invert();
-   const {origin,radius,opacity,shape,decay,mode,paused}=config;
-   const dt=Math.min(.95*span[0]/nx/meta.speed,clamp(dtMs,1,55)*(config.rate||rate)/20000);
-   const traces=mode==='tracers';
    count=traces?Math.floor(config.count*quality*quality):0;
-   values.set(vp.elements);values.set(inv.elements,16);
-   values.set([...cam.position.toArray(),clock,...lo,0,...span,0,...origin,radius,dt,meta.speed,step,step===0?1:0,
-      shape==='sheet'?1:shape==='rake'?2:0,opacity,decay,count,canvas.width,canvas.height,Math.max(1,1.25*quality),0],32);
-   queue.writeBuffer(un,0,values);
-   const enc=device.createCommandEncoder();
-   if((!paused&&!still)||!step){
-      const calc=enc.beginComputePass();
-      calc.setPipeline(traces?move:advect);calc.setBindGroup(0,traces?pointGroup:cloud[side]);
-      if(traces)calc.dispatchWorkgroups(Math.ceil(count/128));
-      else{calc.dispatchWorkgroups(Math.ceil(nx/8),Math.ceil(ny/4),Math.ceil(nz/4));side=1-side}
-      calc.end();step++;clock+=dt;
+   const quantum=direct?.dt||Math.min(unit,1/1200);
+   if(!still&&Math.abs(dt-quantum)>1e-10){reset();dt=quantum}
+   let target=step;
+   if(direct)target=direct.step;
+   else if(active&&!config.external){
+     carry+=Math.min(120,dtMs)*(config.rate||rate)/20000;
+     const n=Math.min(16,Math.floor(carry/dt+1e-6));target+=n;carry=Math.min(16*dt,carry-n*dt)
    }
-   const z=depth.createView(),pass=enc.beginRenderPass({colorAttachments:[],depthStencilAttachment:{view:z,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}});
-   pass.setPipeline(car);pass.setBindGroup(0,body);pass.setVertexBuffer(0,pos);pass.setIndexBuffer(index,'uint32');pass.drawIndexed(idx.length);pass.end();
-   const paint=enc.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}],
+   const enc=device.createCommandEncoder();
+   if(target<step)rewind(enc,target,traces);
+   const n=Math.min(16,target-step),sample=timed&&!sampling&&!still&&rendered%24===0;
+   const stamp=(idx)=>sample?{timestampWrites:{querySet:timestamps,beginningOfPassWriteIndex:idx,endOfPassWriteIndex:idx+1}}:{};
+   values.set(vp.elements);values.set(inv.elements,16);
+   values.set([...cam.position.toArray(),clock,...lo,0,...span,0,...origin,radius,dt,meta.speed,step,step?0:1,
+      shape==='sheet'?1:shape==='rake'?2:0,opacity,decay,count,canvas.width,canvas.height,Math.max(1,1.25*quality),0],32);
+   // Keep the full simulated population coherent across adaptive drawing and backward seeks.
+   for(let i=0;i<n;i++){
+     values[35]=clock;values[50]=step;values[51]=step?0:1;values[55]=traces?config.count:0;
+     if(!traces&&i===n-1)enc.clearBuffer(tiles);
+     values[59]=i===n-1&&config.skip!==false?1:0;
+     const calc=enc.beginComputePass(sample&&(i===0||i===n-1)?{timestampWrites:{querySet:timestamps,...(i===0?{beginningOfPassWriteIndex:0}:{}),...(i===n-1?{endOfPassWriteIndex:1}:{})}}:{});
+     calc.setPipeline(traces?move:advect);calc.setBindGroup(0,bind(i,traces));
+     if(traces)calc.dispatchWorkgroups(Math.ceil(config.count/128));
+     else calc.dispatchWorkgroups(Math.ceil(nx/8),Math.ceil(ny/4),Math.ceil(nz/4));
+     calc.end();step++;clock=step*dt;save(enc,traces)
+   }
+   values[35]=clock;values[55]=count;values[59]=n>0&&config.skip!==false?1:0;
+   queue.writeBuffer(un,0,values);
+   const z=depth.createView(),dirty=!lastMatrix||!vp.equals(lastMatrix);
+   if(dirty){
+      const pass=enc.beginRenderPass({...stamp(2),colorAttachments:[],depthStencilAttachment:{view:z,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}});
+      pass.setPipeline(car);pass.setBindGroup(0,body);pass.setVertexBuffer(0,pos);pass.setIndexBuffer(index,'uint32');pass.drawIndexed(idx.length);pass.end();
+      lastMatrix=vp.clone();redraws++;
+   }
+   const paint=enc.beginRenderPass({...stamp(4),colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}],
      depthStencilAttachment:traces?{view:z,depthLoadOp:'load',depthStoreOp:'store'}:undefined});
-   paint.setPipeline(traces?lines:march);paint.setBindGroup(0,traces?lineGroup:fogGroups[side]);
-   if(traces)paint.draw(4,count);else paint.draw(3);
-   paint.end();queue.submit([enc.finish()]);
+   if(step){
+     paint.setPipeline(traces?lines:march);paint.setBindGroup(0,traces?lineGroup:fogGroups[step%2]);
+     if(traces)paint.draw(4,count);else paint.draw(3)
+   }
+   paint.end();
+   if(sample){enc.resolveQuerySet(timestamps,0,6,resolved,0);enc.copyBufferToBuffer(resolved,0,staging,0,48)}
+   queue.submit([enc.finish()]);
+   if(sample){
+      sampling=true;
+      staging.mapAsync(GPUMapMode.READ).then(()=>{
+        const q=new BigUint64Array(staging.getMappedRange()),ms=i=>Number(q[i+1]-q[i])/1e6;
+        times.update=n>0?ms(0):0;times.depth=dirty?ms(2):0;times.draw=ms(4);staging.unmap()
+      }).catch(()=>{}).finally(()=>sampling=false)
+   }
+   if(!still){rendered++;if(firstDelay===null&&step)firstDelay=performance.now()-first}
+   return step
  }
  function dispose(){if(disposed)return;disposed=true;hide();window.removeEventListener('pagehide',dispose);canvas.remove();device.destroy()}
  window.addEventListener('pagehide',dispose,{once:true});
- return {frame,hide,set,reset,dispose,canvas,snapshot(){frame(performance.now(),1,true);return canvas},playing:()=>running&&!config?.paused,stats:()=>({running,error,step,clock,count,quality,device:ad.info?.description||ad.info?.vendor})}
+ return {frame,hide,set,reset,dispose,canvas,stats,external:()=>config?.external,
+   snapshot(){frame(performance.now(),1,true);return canvas},playing:()=>running&&!config?.external&&!config?.paused}
 }
 // Velocity range is small. Saturate finite values and preserve the fluid mask.
 const bits=new Float32Array(1),raw=new Uint32Array(bits.buffer);
