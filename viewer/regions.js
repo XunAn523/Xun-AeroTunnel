@@ -186,7 +186,7 @@ const regionUI=(()=>{
     function update(){
       summary.classList.remove('forceSummary');deck.classList.remove('loadView');
       const mode=state.mode,wake=mode==='wake',separation=mode==='separation',density=mode==='density';
-      metric.hidden=separation||wake;views.hidden=reset.hidden=wake;
+      metric.hidden=separation||wake;views.disabled=reset.disabled=wake;
       plane.hidden=arrows.hidden=!wake;diff.hidden=!wake||!pair;
       arrows.setAttribute('aria-pressed',String(vectors));diff.setAttribute('aria-pressed',String(difference));
       for(const el of tabs)el.setAttribute('aria-pressed',String(mode===el.dataset.regionMode));
@@ -198,7 +198,7 @@ const regionUI=(()=>{
       message.hidden=deck.hidden||ready;
       if(!failed&&!ready&&!deck.hidden)fetchGeometry();
       download.disabled=busy&&!deck.hidden;
-      if(deck.hidden)views.hidden=reset.hidden=true;
+      if(deck.hidden)views.disabled=reset.disabled=true;
       metric.hidden=metric.hidden||isLoad;
       loads.controls.hidden=!isLoad;
       grid.classList.toggle('efTable',isLoad);

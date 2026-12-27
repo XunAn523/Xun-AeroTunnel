@@ -1,0 +1,17 @@
+reference,modified,mode,step_a,step_b,skew_ms,inlet_diff_m,camera_error,quality
+cayman-qv8oi07i,cayman-3ll8nwwq,tracers,245,245,0,0,0,warning
+cayman-qv8oi07i,cayman-3ll8nwwq,smoke,183,183,0,0,0,warning
+cayman-qv8oi07i,cayman-l_k0qul9,tracers,182,182,0,0,0,warning
+cayman-qv8oi07i,cayman-l_k0qul9,smoke,184,184,0,0,0,warning
+cayman-qv8oi07i,cayman-zt4ns2ji,tracers,184,184,0,0,0,warning
+cayman-qv8oi07i,cayman-zt4ns2ji,smoke,183,183,0,0,0,warning
+cayman-qv8oi07i,cayman-xvfp60dq,tracers,183,183,0,0,0,warning
+cayman-qv8oi07i,cayman-xvfp60dq,smoke,184,184,0,0,0,warning
+cayman-qv8oi07i,cayman-gedr0024,tracers,184,184,0,0,0,warning
+cayman-qv8oi07i,cayman-gedr0024,smoke,183,183,0,0,0,warning
+cayman-qv8oi07i,cayman-dpnz8f04,tracers,183,183,0,0,0,warning
+cayman-qv8oi07i,cayman-dpnz8f04,smoke,182,182,0,0,0,warning
+flow-gr86-001,flow-15d8d05b19544c,tracers,230,230,0,0,0,warning
+flow-gr86-001,flow-15d8d05b19544c,smoke,183,183,0,0,0,warning
+flow-gr86-001,flow-36db9e0dc36e4e,tracers,184,184,0,0,0,warning
+flow-gr86-001,flow-36db9e0dc36e4e,smoke,182,182,0,0,0,warning

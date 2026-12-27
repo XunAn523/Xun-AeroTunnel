@@ -321,8 +321,18 @@ if PG:
 
     @op('列出已发布且载荷完整的可对比算例，含车型、速度与方案')
     def engineering_cases()->dict:
-        from app.fleet import directory
-        return dict(items=[{k:r[k] for k in ('vehicle_id','run_id','name','scheme','speed_kmh','backend','warning','baseline_id')} for r in directory()])
+        from app.fleet import directory,incompatibility
+        rows=directory()
+        stock={r['run_id']:r for r in rows if r['scheme_id']=='stock'}
+        items=[]
+        for r in rows:
+            item={k:r[k] for k in ('vehicle_id','run_id','name','scheme','speed_kmh','backend','warning','baseline_id')}
+            a=stock.get(r['baseline_id'])
+            matched=(a and r['scheme_id']!='stock' and a['vehicle_id']==r['vehicle_id']
+                     and a['speed_mps']==r['speed_mps'] and not incompatibility(a,r))
+            item['flow_baseline_id']=a['run_id'] if matched else None
+            items.append(item)
+        return dict(items=items)
 
     @op('查询所有车型仿真队列、依赖、阶段耗时和设备负载')
     def task_center(offset:int=0,limit:int=100,detail_id:str='')->dict:
@@ -547,11 +557,12 @@ def engineering_preview(vehicle_id:str,run_id:str='',parts:dict|None=None,speed_
     from app.road_lab import preview
     return preview(vehicle_id,run_id,parts,speed_kmh,settings)
 
-@op('七自由度垂向车辆响应，返回峰值与离地预检。可选 brake 制动、launch 加速、steady 匀速、bump 路面起伏、left 左侧起伏。settings 为质量、轮心刚度、阻尼等演示参数，frames=true 附 6 秒时间轴。')
+@op('四轮动态、零轮载与限位事件、同组多速度气动插值、逐步净空。strict 禁止外推，contact 可选 point 或 envelope。可选 brake 制动、launch 加速、steady 匀速、bump 路面起伏、left 左侧起伏。settings 为质量、轮心刚度、阻尼等演示参数，frames=true 附 6 秒时间轴。')
 def vehicle_response(vehicle_id:str,run_id:str='',parts:dict|None=None,speed_kmh:float|None=None,
-                     scenario:Literal['steady','brake','launch','bump','left']='brake',settings:dict|None=None,frames:bool=False)->dict:
+                     scenario:Literal['steady','brake','launch','bump','left']='brake',settings:dict|None=None,frames:bool=False,
+                     strict:bool=False,contact:Literal['point','envelope']='point',backend:Literal['auto','cuda','cpu']='auto')->dict:
     from app.road_lab import response
-    return response(vehicle_id,run_id,parts,speed_kmh,settings,scenario,frames)
+    return response(vehicle_id,run_id,parts,speed_kmh,settings,scenario,frames,strict=strict,contact=contact,backend=backend)
 
 @op('读取当前车型的车辆动态和尾翼材料参数档案。未保存时返回演示值。')
 def vehicle_rig_get(vehicle_id:str)->dict:

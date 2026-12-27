@@ -24,15 +24,15 @@ module.exports=async({p,click,go,wait,checks,visible,nav,forbidden,errs})=>{
      await p.waitForFunction(()=>windows().every(w=>w.tunnel.field.live()?.clock>.245));
      await snap('flow-panel');await click('#jetPause');
      await p.selectOption('#jetPreset','floor');await click('#jetReset');await wait(310);
-     await p.selectOption('#gpuField','tracers');await wait(580);
-     await p.waitForFunction(()=>windows().every(w=>w.tunnel.field.live()?.count>0));
+     await p.selectOption('#sourceDetail','steady');await wait(580);
+     await p.waitForFunction(()=>windows().every(w=>w.tunnel.field.live()?.source==='steady'&&w.tunnel.field.live().step>0));
      await p.selectOption('#gpuField','off');
    }
    await click('#roadMotion>summary');await visible('#ridePlay');await wait(125);
    await p.selectOption('#rideAction','brake');await click('#ridePlay');await wait(680);
    console.log(tag,await p.innerText('#rideSource'));
    await p.waitForFunction(()=>windows().every(w=>w.tunnel.isMoving()));
-   await visible('#rideTrace');
+   await visible('#rideTrace');await visible('#motionPlot');
    assert.equal(await p.getAttribute('#rideSource','data-run'),tag);
    assert.equal(+await p.inputValue('#rideSpeed'),row.kmh);
    assert.equal(+await p.inputValue('#rideSpeed'),await p.evaluate(()=>Math.round(windows().at(-1).tunnel.speedKmh*10)/10));
@@ -80,7 +80,7 @@ module.exports=async({p,click,go,wait,checks,visible,nav,forbidden,errs})=>{
      out.push([tag,row.vehicle,row.kmh,'brake',stats.changes,true,true,true,wing].join(','))
    }
  }
- if(full){assert.equal(out.length,16);fs.writeFileSync('docs/v2/p9-render.csv',out.join('\n')+'\n');return}
+ if(full){assert.equal(out.length,16);fs.writeFileSync(process.argv.includes('--p13-report')?'docs/v2/gpu-p13-workbench.csv':'docs/v2/p9-render.csv',out.join('\n')+'\n');return}
  await nav('parts');await visible('#roadFlex');
  await click('#roadFlex>summary');await wait(700);
  console.log('flex',await p.innerText('#flexSource'),await p.innerText('#flexValues'));
@@ -89,6 +89,13 @@ module.exports=async({p,click,go,wait,checks,visible,nav,forbidden,errs})=>{
  await p.fill('#fit-rear_wing-span_mm','1430');await wait(820);
  assert.match(await p.innerText('#flexSource'),/平板/);
  assert.match(await p.innerText('#rapidSummary'),/平板/);
+ if(process.argv.includes('--p13-report')){
+   await p.selectOption('#draftAction','bump');await click('#draftRide');
+   await p.waitForFunction(()=>!document.querySelector('#draftRide').disabled);
+   console.log('draft',await p.innerText('#draftState'),await p.innerText('#draftGaps'));
+   assert.match(await p.innerText('#draftGaps'),/轮胎/);assert.match(await p.innerText('#draftState'),/平板/);
+   await p.selectOption('#draftAction','brake');assert.equal(await p.innerText('#draftGaps'),'')
+ }
  await p.check('#flexCollision');
  await p.waitForFunction(()=>document.querySelector('#gpuFit output').innerText.includes('轮胎'),null,{timeout:25000});
  console.log('auto-fit',await p.innerText('#gpuFit output'));

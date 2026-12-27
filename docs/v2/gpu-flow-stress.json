@@ -1,0 +1,17 @@
+{
+  "switches": 30,
+  "first_pair": [
+    14491812,
+    15553188
+  ],
+  "last_pair": [
+    14491812,
+    15553188
+  ],
+  "visible": 328242,
+  "alpha_diff_gt1": 0,
+  "idle_released": true,
+  "recovered_once": true,
+  "repeat_loss_fallback": true,
+  "no_webgpu": true
+}

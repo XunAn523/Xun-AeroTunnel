@@ -234,18 +234,21 @@ export function software(){
         if(t-prev>49){
           if(prev)seconds+=Math.min(t-prev,100)*.00005*(Number($('playback')?.value)||1);
           prev=t;frames++;ctx.putImageData(backdrop,0,0);
-          ctx.fillStyle='#13486c';
+          ctx.save();ctx.strokeStyle='#13486c';ctx.lineWidth=1.3;
           anim.forEach(({line,ts},i)=>{
-            for(let k=0;k<3;k++){
-              const period=ts.at(-1);
-              if(!period)continue;
-              const f=(seconds/period+k/3+i*.618)%1*period;
-              let j=0,h=ts.length-1;
-              while(h-j>1){const mid=(j+h)>>1;if(ts[mid]<f)j=mid;else h=mid}
-              const pt=line[j];
-              if(pt){ctx.beginPath();ctx.arc(pt[0],pt[1],1.8,0,2*Math.PI);ctx.fill()}
+            const period=ts.at(-1);
+            if(!period)return;
+            // The fallback brightens continuous stretches of line, never isolated dots.
+            for(let j=1;j<line.length;j++){
+              const a=line[j-1],b=line[j];if(!a||!b)continue;
+              const phase=3*(.5*(ts[j-1]+ts[j])-seconds)/period+(i+1)*.618034;
+              const wave=.5+.5*Math.cos(2*Math.PI*phase);
+              if(wave<.18)continue;
+              ctx.globalAlpha=.54*wave*wave;
+              ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()
             }
           });
+          ctx.restore();
         }
         motionId=requestAnimationFrame(move);
       }
