@@ -56,7 +56,9 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_confirmation_is_frozen_and_single_use(self):
         original={'speeds_kmh':[90,108],'parts':{}}
-        with patch.object(runtime,'infer',return_value=choice('study_submit',original)):
+        # A model request checks vehicle mentions even before it produces a plan.
+        with patch('app.vehicles.vehicle_list',return_value={'items':[]}), \
+             patch.object(runtime,'infer',return_value=choice('study_submit',original)):
             await self.run_turn()
         self.assertEqual([n for n,d in self.s.calls],['study_plan'])
         self.c['messages'].append(self.m)
