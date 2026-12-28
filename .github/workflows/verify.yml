@@ -1,0 +1,49 @@
+name: Verify
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AERO_V2: 'off'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: viewer/package-lock.json
+      - name: Check repository content
+        run: python tools/git_policy.py tree
+      - name: Check pull request
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: python tools/git_policy.py pr "$GITHUB_BASE_REF" "$GITHUB_HEAD_REF" "$PR_TITLE"
+      - name: Offline Python tests
+        run: |
+          python -m pip install -r requirements-ci.txt
+          python -m compileall -q app migrations tests tools
+          python -m tests.offline_suite
+      - name: Check and build viewer
+        working-directory: viewer
+        run: |
+          npm ci --no-audit --no-fund
+          for file in *.js; do node --check "$file"; done
+          npm run build
+          test -s build/app.js

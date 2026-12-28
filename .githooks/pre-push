@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+# Origin starts with both branches already published. PR merges happen on GitHub.
+while read -r local_ref local_id remote_ref remote_id; do
+    case "$remote_ref" in
+        refs/heads/main)
+            echo "Update main through a pull request." >&2
+            exit 1
+            ;;
+        refs/heads/dev)
+            case "$local_id" in
+                *[!0]*) ;;
+                *) echo "Refusing to delete dev." >&2; exit 1 ;;
+            esac
+            case "$remote_id" in
+                *[!0]*) git merge-base --is-ancestor "$remote_id" "$local_id" || {
+                    echo "Fetch and integrate origin/dev before pushing." >&2
+                    exit 1
+                } ;;
+            esac
+            ;;
+    esac
+done

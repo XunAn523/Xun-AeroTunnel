@@ -1,5 +1,7 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[开发分支、提交规范与构建](CONTRIBUTING.md)　[历史重建与版本说明](CONTRIBUTING.md#历史来源)
+
 [Codex 对话改装与自动计算](docs/v2/agent-codex.md)　[打开 Cayman S 四片前风刃验收对话](http://127.0.0.1:18762/?chat=chat-735bca47891b4c)
 
 [瞬态 CFD 回放、WebGPU 尾流近似与双车同步](docs/v2/transient-wake.md)　[Cayman S 双车实时演示](http://127.0.0.1:18762/?run=cayman-dpnz8f04&tab=loads&flow=smoke&compare=stock)　[GPU 烟丝录像](work/smoke-transport/Cayman-wake.mp4)　[打开已有瞬态 CFD 回放](http://127.0.0.1:18762/?run=cayman-dpnz8f04&tab=loads&flow=smoke&compare=stock&source=replay)　[OpenFOAM 回放录像](work/smoke-transport/Cayman-OpenFOAM.mp4)
