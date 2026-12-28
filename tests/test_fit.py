@@ -49,9 +49,11 @@ class FitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'工况'):agent.run_submit(self.wing,r['revision_id'],profile_id='cayman-108-v1')
         with self.assertRaisesRegex(ValueError,'基线'):agent.run_submit(self.wing,r['revision_id'],baseline_id=BASE)
     def test_actions(self):
-        for text,mode in [('给GR86加尾翼计算下压力','solve'),('从原车加一片 6° 尾翼，仅预览','preview'),('给 GR86 添加尾翼和前风刃，试装','preview'),('从原车增加后扩散器，对比车底流速和后轴载荷。','solve')]:
+        for text,mode in [('给GR86加尾翼计算下压力','solve'),('从原车加一片 6° 尾翼，仅预览','preview'),('给 GR86 添加尾翼和前风刃，试装','preview'),('从原车增加后扩散器，计算并对比车底流速和后轴载荷。','solve')]:
             self.assertFalse(retrieval.answer(self.ctx,dict(text=text)))
             self.assertEqual(agent.parse(text,{},{})['mode'],mode)
+        with self.assertRaisesRegex(ValueError,'计算还是只预览'):
+            agent.parse('从原车增加后扩散器，对比车底流速和后轴载荷。')
         self.assertEqual(len(agent.parse('在 GR86 上装三件组合，计算下压力',{},{} )['parts']),3)
         for text in ['GR86 原车下压力是多少？','GR86 14° 尾翼相对原车的下压力是多少？','GR86 1600 mm 翼展的尾翼，阻力有多少？','GR86 车速 130 km/h 的下压力？']:
             q=dict(text=text)

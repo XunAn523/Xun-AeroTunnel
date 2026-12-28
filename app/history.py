@@ -21,6 +21,8 @@ def detail(c,key,limit=None,before=0):
     d['before_seq']=rows[-1][0] if rows else 0
     d['has_more']=d['before_seq']>1
     d['busy']=bool(rows and rows[0][4] in ('accepted','running'))
+    from app.agent_edit import reconcile
+    reconcile(c,d)
     return d
 def create(c,d):
     key=d['conversation_id'];msgs=d['messages']
@@ -56,7 +58,7 @@ def begin(c,key,m,expected):
     event('turn.accepted',key,{'id':key,'turn_id':rid},c)
 def finish(c,d,m,legacy=False):
     key=d['conversation_id'];tid=key+'.'+m['id'];mid=tid+'.a'
-    state='clarify' if d.get('clarification') else 'failed' if m.get('error') else 'completed'
+    state='clarify' if d.get('clarification') or m.get('edit_question') else 'failed' if m.get('error') else 'completed'
     det={k:v for k,v in m.items() if k not in ['text','reply','time','id','state']}
     cmp=d.get('comparison_id')
     dt=m['time'] if legacy else now()

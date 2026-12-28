@@ -21,6 +21,10 @@ class TestWorkbench(unittest.TestCase):
         self.assertEqual(parse('只看网格，暂时别算',WING)['action'],'mode')
 
     def test_chat_branches(self):
+        self.assertEqual(parse('增加两对前风刃')['mode'],'preview')
+        self.assertEqual(parse('增加两对前风刃')['parts']['front_canard']['count'],2)
+        self.assertEqual(parse('安装一对前风刃并计算')['mode'],'solve')
+        with self.assertRaises(ValueError):parse('把前风刃数量改为2')
         for behavior in ('不要求解','只预览','先不算','不计算','不用算','只建模'):
             self.assertEqual(parse('加个尾翼，'+behavior)['mode'],'preview')
         self.assertEqual(parse('攻角改成 8°，只建网，不求解',WING)['mode'],'mesh')
@@ -66,7 +70,15 @@ class TestWorkbench(unittest.TestCase):
 
     def test_evidence(self):
         self.assertTrue({'job_progress','job_log','study_plan','study_submit','study_list','study_get','study_control'}<=tools.OPS.keys())
-        self.assertEqual(len(tools.OPS),57)
+        additional={'compute_tune','engineering_preview','vehicle_response','vehicle_rig_get','vehicle_rig_save','view_set_lab'}
+        self.assertTrue(additional<=tools.OPS.keys())
+        self.assertEqual(len(tools.OPS.keys()-additional),57)
+        # Isolate report output from the live V2 comparison directory.
+        import shutil
+        self.addCleanup(setattr,results,'DATA',results.DATA)
+        tmp=store.DB.parent
+        shutil.copytree(results.DATA/'verified',tmp/'verified')
+        results.DATA=tmp
         self.assertTrue({'compute_get','dataset_get'}<=tools.OPS.keys())
         a=results.compare(BASE,BASE)
         self.assertTrue(all(n==0 for n in a['delta'].values()))

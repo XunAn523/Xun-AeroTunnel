@@ -125,10 +125,10 @@ const agentBridge=(()=>{
     const id=approval;approval='';
     if(!enabled)return {};
     const direct=message.startsWith('/mcp');
-    if(id)return {confirm_turn:id};
-    if(externalToken||provider!=='codex'&&!direct)return {};
-    const ctx={vehicle_id:vehicleOf(active).vehicle_id,run_id:((engineeringUI.scene()||fleetUI.scene())?null:speedUI.scene()?.ids.at(-1))||(isRun(active)?active:''),reference:ref,
-          study_id:tab==='speeds'?$('studyHistory')?.value:'',parts:parts()};
+    if(!id&&(externalToken||provider!=='codex'&&!direct))return {};
+    const ctx={vehicle_id:vehicleOf(active).vehicle_id,run_id:((engineeringUI.scene()||fleetUI.scene())?null:speedUI.scene()?.ids.at(-1))||(isRun(active)?active:''),reference:plannedReference.get(vehicleOf(active).vehicle_id)||ref,
+          study_id:tab==='speeds'?$('studyHistory')?.value:'',parts:structuredClone(draft),disabled:[...disabledParts]};
+    if(id)return {confirm_turn:id,agent_context:ctx};
     if(fleetUI.scene()||engineeringUI.scene()){
        ctx.inspected_run=speedUI.scene()?.ids.at(-1);
        if(speedUI.scene()?.ids.length===2)ctx.inspected_reference=speedUI.scene().ids[0]
