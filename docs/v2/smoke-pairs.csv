@@ -1,0 +1,9 @@
+reference,modified,mode,step_a,step_b,skew_ms,inlet_diff_m,camera_error,quality
+cayman-qv8oi07i,cayman-3ll8nwwq,smoke,229,229,0,0,0,warning
+cayman-qv8oi07i,cayman-l_k0qul9,smoke,228,228,0,0,0,warning
+cayman-qv8oi07i,cayman-zt4ns2ji,smoke,229,229,0,0,0,warning
+cayman-qv8oi07i,cayman-xvfp60dq,smoke,229,229,0,0,0,warning
+cayman-qv8oi07i,cayman-gedr0024,smoke,229,229,0,0,0,warning
+cayman-qv8oi07i,cayman-dpnz8f04,smoke,246,246,0,0,0,warning
+flow-gr86-001,flow-15d8d05b19544c,smoke,229,229,0,0,0,warning
+flow-gr86-001,flow-36db9e0dc36e4e,smoke,228,228,0,0,0,warning

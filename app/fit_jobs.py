@@ -11,7 +11,7 @@ def verified_assembly_run(vid,aid,base):
         require_evidence([row[0]])
         return row[0]
 
-def enqueue(aid,rid,mode,ref,key,force=False):
+def enqueue(aid,rid,mode,ref,key,force=False,reuse_only=False):
     if mode!='solve':raise ValueError('请选择预览装配或计算整车，导入车型暂不单独导出求解网格')
     assembly=get('assembly',aid);vid=assembly['vehicle_id']
     rid=rid or assembly['revision_id']
@@ -23,12 +23,13 @@ def enqueue(aid,rid,mode,ref,key,force=False):
     if res.summary(ref).get('vehicle_id')!=vid:raise ValueError('装配必须与同车型原车或同车历史版本对比')
     require_evidence([base,ref])
     cached=None if force else verified_assembly_run(vid,aid,base)
+    if reuse_only and not cached:raise ValueError('当前装配没有通过核验的同工况结果，未启动新求解。')
     if cached:comparison=res.compare(ref,cached)
     def submit(c):
         if stopping(c):raise ValueError('SERVICE_STOPPING')
         row=c.execute("""select payload from job where vehicle_id=%s and assembly_id=%s and compare_to=%s
             and state in ('queued','leased','running')""",(vid,aid,ref)).fetchone()
-        if row:return dict(row[0],deduplicated=True)
+        if row and not reuse_only:return dict(row[0],deduplicated=True)
         if cached:
             prev=c.execute("""select payload from job where run_id=%s and compare_to=%s and state='completed'
                             order by updated_at desc limit 1""",(cached,ref)).fetchone()
@@ -40,16 +41,17 @@ def enqueue(aid,rid,mode,ref,key,force=False):
                force_recompute=force)
         if cached:j.update(cached=True,stage='completed',run_id=cached,step=1000,comparison_id=comparison['comparison_id'],conclusion=comparison['explanation'])
         return put('job',jid,j,c)
-    job=once(key,['fitted',vid,base,aid,rid,mode,ref,force],submit)
+    job=once(key,['fitted',vid,base,aid,rid,mode,ref,force]+(['cached'] if reuse_only else []),submit)
     # A client retry should see the originally scheduled job's current state.
     if job['stage'] not in END:
         return dict(job,**get('job',job['job_id']))
     return job
 
-@op('按同一车型原车创建组合，选择启用的部件。预览或计算后自动生成相对原车或指定同车型算例的结论')
+@op('按同一车型原车创建组合，完整 parts 替换装配，preview 只预览，reuse_only 仅用已核验结果。108 km/h 零偏航，自动给出同车型对比')
 def configuration_apply(vehicle_id:str,parts:dict,disabled:list[str]|None=None,reference:str='',preview:bool=False,
-                        idempotency_key:str='',force_recompute:bool=False)->dict:
+                        idempotency_key:str='',force_recompute:bool=False,reuse_only:bool=False)->dict:
     from app.vehicles import vehicle_list
+    if reuse_only and force_recompute:raise ValueError('仅复用与强制重算不能同时选择')
     v=next((i for i in vehicle_list()['items'] if i['vehicle_id']==vehicle_id),None)
     if not v:raise ValueError('车型不存在')
     base=v['baseline_id']
@@ -64,7 +66,7 @@ def configuration_apply(vehicle_id:str,parts:dict,disabled:list[str]|None=None,r
     if imported_parts(enabled):
         from app.custom import ensure_all
         ensure_all(enabled)
-    identity=[vehicle_id,base,cfg,sorted(set(disabled or [])),ref,preview,force_recompute]
+    identity=[vehicle_id,base,cfg,sorted(set(disabled or [])),ref,preview,force_recompute]+(['cached'] if reuse_only else [])
     design_key='fit-'+digest(idempotency_key) if idempotency_key else ''
     if not enabled:
         if design_key:once(design_key,identity,lambda c:{'run_id':base})
@@ -87,7 +89,7 @@ def configuration_apply(vehicle_id:str,parts:dict,disabled:list[str]|None=None,r
     rev=once(design_key,identity,create)
     asm=prepare(rev['revision_id'])
     if preview:return dict(**asm,stage='preview',compare_to=ref,baseline_id=base)
-    j=queue(asm['assembly_id'],rev['revision_id'],'solve',ref,idempotency_key,force_recompute)
+    j=queue(asm['assembly_id'],rev['revision_id'],'solve',ref,idempotency_key,force_recompute,reuse_only)
     if j['stage']=='completed':
         cmp=res.compare(ref,j['run_id'])
         j=dict(j,conclusion=cmp['explanation'],values=cmp['B'],delta=cmp['delta'])

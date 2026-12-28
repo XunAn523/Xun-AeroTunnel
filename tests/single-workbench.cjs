@@ -47,6 +47,18 @@ await p.route('**/api/tool/conversation_*',r=>{
 });
 await p.route('**/api/tool/folder_list',r=>r.fulfill({json:{items:[]}}));
 const chatPick=async id=>{await click('[data-chat-id="sim-'+id+'"] .rowMain');await p.waitForFunction(id=>cid==='sim-'+id&&$('chatTitle').textContent===conversation.title,id);await wait(420)};
+if(process.argv.includes('--cayman-vortex')){
+ await require('./cayman-vortex.cjs')({p,click,go,wait,checks,visible,nav,forbidden,errs});return
+}
+if(process.argv.includes('--temporal')){
+ await require('./temporal.cjs')({p,click,go,wait,checks,visible,nav,forbidden,errs});return
+}
+if(process.argv.includes('--zones')){
+ await require('./flow-zones.cjs')({p,click,go,wait,checks,visible,nav,forbidden,errs});return
+}
+if(process.argv.includes('--right-scene')){
+ await require('./scene-navigation.cjs')({p,click,go,wait,checks,visible,nav,forbidden,errs});return
+}
 if(process.argv.includes('--flow-stress')){
  await require('./gpu-flow-stress.cjs')({p,click,go,wait,checks,visible,nav,forbidden,errs});return
 }
@@ -167,9 +179,9 @@ await click('#regionalNote button');
 await visible('#rgBottom .isPicked');
 await view('效率图');await visible('#regDialog .efChart');
 await view('轴荷平衡');await visible('#regDialog .efChart');
-await view('三维');await visible('#rgBottom .isPicked');
-await view('双车');assert.equal(await p.locator('.rgView:visible').count(),2);
-await view('三维');await click('#rgBottom .isPicked button');
+await click('#viewActions button:text-is("单车")');await visible('#rgBottom .isPicked');
+await click('#viewActions button:text-is("双车")');assert.equal(await p.locator('.rgView:visible').count(),2);
+await click('#viewActions button:text-is("单车")');await click('#rgBottom .isPicked button');
 for(const theme of ['light','dark']){
  if(await p.getAttribute('html','data-theme')!==theme)await click('#themeToggle');
  for(const tone of ['auto','dark','light']){
@@ -258,7 +270,7 @@ await p.locator('#contents button:text-is("确认计算")').waitFor({timeout:450
 await nav('vehicle');await click('#importCar');await visible('#deskStage #modal');await click('#exit');
 await nav('speeds');await click('#inspectTools button:text-is("性能曲线")');
 await visible('#pfAt');await visible('.pfCharts svg, .pfCharts canvas');
-await view('三维');await visible('#viewer');await click('#viewBar button:first-child');await visible('.pfCharts');
+await view('三维');await visible('#viewer');await view('车速曲线');await visible('.pfCharts');
 await nav('fleetLab');await visible('#inspectTools .flOptions');
 await click('#inspectTools button:text-is("压力与双车")');await visible('#sheetSlot table');await visible('#viewer.split');
 await nav('jobs');await click('#quickLog');await visible('#logBody');await p.waitForFunction(()=>$('logBody')?.textContent?.length>20);

@@ -1,5 +1,13 @@
 # XunAeroTunnel · 多车型数值风洞
 
+[Codex 对话改装与自动计算](docs/v2/agent-codex.md)　[打开 Cayman S 四片前风刃验收对话](http://127.0.0.1:18762/?chat=chat-735bca47891b4c)
+
+[瞬态 CFD 回放、WebGPU 尾流近似与双车同步](docs/v2/transient-wake.md)　[Cayman S 双车实时演示](http://127.0.0.1:18762/?run=cayman-dpnz8f04&tab=loads&flow=smoke&compare=stock)　[GPU 烟丝录像](work/smoke-transport/Cayman-wake.mp4)　[打开已有瞬态 CFD 回放](http://127.0.0.1:18762/?run=cayman-dpnz8f04&tab=loads&flow=smoke&compare=stock&source=replay)　[OpenFOAM 回放录像](work/smoke-transport/Cayman-OpenFOAM.mp4)
+
+[右侧三维视图、GPU 快捷操作与同级导航](docs/v2/workbench-right-scene.md)　[打开工作台](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=loads)
+
+[P11–P13 · 双车同步、四轮响应与改装件动态间隙](docs/v2/gpu-p11-p13-implementation.md)　[进入车辆动态](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=lines)　[动态复验](docs/v2/gpu-p1213-motion.csv)　[CPU 与 CUDA 对照](docs/v2/gpu-p1213-clearance.csv)
+
 [P8–P10 · WebGPU 烟雾、车辆动态与改装工程预览](docs/v2/p8910.md)　[打开流场与车辆动态](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=lines)　[打开改装工程预览](http://127.0.0.1:18762/?run=flow-15d8d05b19544c&tab=parts)　[75 组动态复验](docs/v2/p910-physics.csv)
 
 [CPU 与 GPU P5–P7 · 并行建网、异步 AmgX 与任务调度](docs/v2/p567.md)　[15 个算例实测](docs/v2/p56-solver.csv)　[批次对照](docs/v2/p7-batch.csv)
@@ -64,14 +72,14 @@
 
 点最左侧的侧栏图标展开历史，当前对话和输入框仍可使用。收起时保留 48 px 图标栏，可直接新建或搜索。点击会话后历史保持展开，刷新会记住开合状态。输入框的「＋」可导入 PDF、Markdown 或打开本地资料库。空间不足时点「返回风洞」恢复三维区。已打开的旧页面请按 Ctrl + F5 刷新。
 
-双击 [Open-Workbench.cmd](Open-Workbench.cmd)，或在服务已启动时[打开工作台](http://127.0.0.1:18762/)。在左侧输入下面的要求即可开始。
+双击 [Open-Workbench.cmd](Open-Workbench.cmd)，或在服务已启动时[打开工作台](http://127.0.0.1:18762/)。在左侧选择 Codex 后输入下面的要求即可开始。仅修改零件时默认显示装配预览。
 
-> 给原车加一片尾翼，翼展 1400 mm、弦长 300 mm、攻角 6°，比较前后轴下压力和阻力。
+> 给原车加一片尾翼，翼展 1400 mm、弦长 300 mm、攻角 6°，计算并与原车比较前后轴下压力和阻力。
 
 [使用说明](docs/workbench-guide.md)　[改装试算数据与限制](docs/workbench-results.md)　[验收与开发说明](docs/workbench-acceptance.md)　[改装报告总表](results/agent-plan/summary.html)　[打开单翼算例](http://127.0.0.1:18762/?run=cayman-dpnz8f04)
 
 - 2011 Cayman S 保留原基线，支持单独或组合装配尾翼、后扩散器、前风刃。新导入车型目前支持整车求解。
-- 本机 V2 注册 105 个 MCP 工具，其中 94 个可由对话 Agent 调用，另 11 个由工作台管理。预览、建网和求解相互区分。已核验的同装配同工况结果可复用。
+- 本机 V2 注册 124 个 MCP 工具，其中 113 个可由对话 Agent 调用，另 11 个由工作台管理。预览、建网和求解相互区分。已核验的同装配同工况结果可复用。
 - Cayman S 在 108 km/h 下，单片尾翼使整车升力减少 173.51 N，后轴增载 202.01 N，前轴减载 28.50 N，阻力增加 49.35 N。改装车仍有 170.61 N 净升力。**仅作试算趋势筛选，残差与网格检查有警告，未经实车验证。**
 
 [![单翼工作台](results/agent-plan/wing-mvp.png)](results/agent-plan/wing-comparison.png)

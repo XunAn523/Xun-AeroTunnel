@@ -1,12 +1,17 @@
-// GPU-resident tracers and a passive scalar transported by the archived velocity.
-// No velocity feedback. WebGPU draws against its own matching car depth prepass.
+// GPU transport and optical integration of smoke and its rotating filaments.
+import {predictInk,correctInk,curlDensity} from './smoke-curl.js';
+import {unsteady} from './unsteady.js';
 import {Matrix4} from 'three';
-const common=`
+const frameUniform=`
 struct Frame {
   vp:mat4x4f, inv:mat4x4f, eye:vec4f, lo:vec4f, span:vec4f,
-  jet:vec4f, params:vec4f, opts:vec4f, pixels:vec4f
+  jet:vec4f, params:vec4f, opts:vec4f, pixels:vec4f,
+  enabled:vec4f, limits:vec4f, style:vec4f,
+  fineLo:vec4f, fineSpan:vec4f, wingLo:vec4f, wingHi:vec4f
 }
 @group(0) @binding(0) var<uniform> f:Frame;
+`;
+const common=frameUniform+`
 @group(0) @binding(1) var vel:texture_3d<f32>;
 @group(0) @binding(2) var lin:sampler;
 fn blockId(b:vec3u,dim:vec3u)->u32{
@@ -28,76 +33,60 @@ fn atDepth(ndc:vec2f,z:f32)->vec3f{
  let h=f.inv*vec4f(ndc,2.*z-1.,1.);
  return h.xyz/h.w;
 }
+// Smooth partition of unity. No jet is created or removed by a checkbox.
+fn region(p:vec3f)->f32{
+ if(all(f.enabled==vec4f(1.))){return 1.;}
+ let size=f.style.x;
+ let dist=vec4f(p.xx,p.zz)-f.limits;
+ let feather=vec4f(.065,.05,.014,.042)*size;
+ let k=smoothstep(-feather,feather,dist);
+ let below=1.-k.z;
+ let upper=k.x*k.w;
+ return mix(mix(mix(f.enabled.x,f.enabled.z,upper),f.enabled.y,below),f.enabled.w,k.y);
+}
 fn tint(speed:f32)->vec3f{
+ if(speed<0.){return vec3f(.83,.055,.45);}
+ if(f.opts.x==3.){
+   let cool=mix(vec3f(.09,.17,.87),vec3f(.0,.57,.62),smoothstep(.28,.98,speed));
+   return mix(cool,vec3f(1.,.37,.035),smoothstep(1.,1.21,speed));
+ }
  let cool=mix(vec3f(.06,.28,.82),vec3f(.04,.68,.69),smoothstep(.2,.97,speed));
  return mix(cool,vec3f(1.,.37,.055),smoothstep(.98,1.24,speed));
 }
 `;
-const tracers=`
-struct Drop {p:vec4f, tail:vec4f}
-@group(0) @binding(3) var<storage,read_write> particles:array<Drop>;
-fn rnd(key:u32)->f32{
- var x=key*747796405u+2891336453u;
- x=((x>>((x>>28u)+4u))^x)*277803737u;
- return f32((x>>22u)^x)/4294967296.;
-}
-@compute @workgroup_size(128)
-fn transportDrops(@builtin(global_invocation_id) id:vec3u){
- let i=id.x;
- if(i>=u32(f.opts.w)){return;}
- let dt=f.params.x;
- let d=particles[i];
- let seed=i+u32(f.params.z)*108241u;
- let life=f.span.x/f.params.y;
- var age=d.p.w;
- var p=d.p.xyz;
- if(f.params.w>0.5||age<=0.||age>life*1.55){
-   let theta=rnd(seed+324u)*6.283185;
-   let disk=sqrt(rnd(seed+328u))*vec2f(cos(theta),sin(theta));
-   var source=f.jet.xyz;
-   if(f.opts.x==1.){
-     source.y+=f.jet.w*f.span.y*(rnd(seed+972u)-.5)*2.;
-     source.z+=f.jet.w*0.72*(rnd(seed+783u)-.5);
-   }else{source+=vec3f(0.,disk*f.jet.w);if(f.opts.x==2.){source.z+=(f32(i%5u)-2.)*f.span.z*.137;}}
-   if(f.params.w>0.5){
-     age=-rnd(i+721u)*life*.82;
-   }else if(age<0.){
-     age+=dt;
-   }else{age=dt;}
-   particles[i]=Drop(vec4f(source,age),vec4f(source,0.));
-   return;
- }
- let u=flow(p);
- let mid=flow(p+.5*dt*u.xyz);
- let next=p+dt*mid.xyz;
- if(min(min(u.w,mid.w),flow(next).w)<.997||length(mid.xyz)<.01){
-   particles[i]=Drop(vec4f(0.),vec4f(0.));return;
- }
- particles[i]=Drop(vec4f(next,age+dt),vec4f(p,length(mid.xyz)/f.params.y));
-}`;
-const streaks=`
-struct Drop {p:vec4f, tail:vec4f}
-@group(0) @binding(1) var<storage,read> particles:array<Drop>;
-struct Line {@builtin(position) pos:vec4f, @location(0) speed:f32, @location(1) fade:f32}
-@vertex fn streak(@builtin(vertex_index) k:u32,@builtin(instance_index) i:u32)->Line{
- let d=particles[i];
- if(d.p.w<=0. || d.tail.w<=0.){return Line(vec4f(2.,2.,2.,1.),0.,0.);}
- let h=clip(d.p.xyz);let t=clip(d.tail.xyz);
- let diff=(h.xy/h.w-t.xy/t.w)*f.pixels.xy;
- let normal=vec2f(-diff.y,diff.x)/max(.05,length(diff));
- let side=select(-1.,1.,(k&1u)==1u);
- let s=select(t,h,k>=2u);
- let offset=normal*side*f.pixels.z/f.pixels.xy*s.w;
- return Line(s+vec4f(offset,0.,0.),d.tail.w,select(.25,1.,k>=2u));
-}
-@fragment fn frag(in:Line)->@location(0) vec4f{
- let a=clamp(f.opts.y*in.fade*sqrt(52000./f.opts.w),0.,.92);
- return vec4f(tint(in.speed)*a,a);
-}`;
 const transport=`
 @group(0) @binding(3) var before:texture_3d<f32>;
 @group(0) @binding(4) var after:texture_storage_3d<rgba16float,write>;
 @group(0) @binding(5) var<storage,read_write> filled:array<atomic<u32>>;
+@group(0) @binding(6) var lastWake:texture_3d<f32>;
+@group(0) @binding(7) var nextWake:texture_storage_3d<rgba16float,write>;
+
+// The first three channels carry rotation direction weighted by strength.
+// The fourth is a short, convected average of dimensionless positive Q.
+fn transportWake(i:vec3u,cell:vec3f,prev:vec3f,dye:f32,fluidPath:bool)->vec4f{
+ let dim=textureDimensions(vel);
+ if(dye<.002||any(i==vec3u(0))||any(i+1u>=dim)){return vec4f(0.);}
+ let p=vec3i(i);
+ let x=vec3i(1,0,0);let y=vec3i(0,1,0);let z=vec3i(0,0,1);
+ let a=textureLoad(vel,p+x,0);let b=textureLoad(vel,p-x,0);
+ let c=textureLoad(vel,p+y,0);let d=textureLoad(vel,p-y,0);
+ let e=textureLoad(vel,p+z,0);let g=textureLoad(vel,p-z,0);
+ if(min(min(a.w,b.w),min(min(c.w,d.w),min(e.w,g.w)))<.997){return vec4f(0.);}
+ let dx=(a.xyz-b.xyz)*.5/cell.x;
+ let dy=(c.xyz-d.xyz)*.5/cell.y;
+ let dz=(e.xyz-g.xyz)*.5/cell.z;
+ let scale=f.style.x/f.params.y;
+ let Q=(dx.x*(dy.y+dz.z)+dy.y*dz.z-dx.y*dy.x-dx.z*dz.x-dy.z*dz.y)*scale*scale;
+ let spin=vec3f(dy.z-dz.y,dz.x-dx.z,dx.y-dy.x);
+ let axis=spin/max(.0001,length(spin));
+ let q=max(0.,Q);
+ let strength=q/(q+38.);
+ var old=vec4f(0.);
+ if(f.params.w<.5&&fluidPath){old=textureSampleLevel(lastWake,lin,uv(prev),0.);}
+ // Decay over a short convective distance. Avoid bridging counter-rotating structures.
+ let retain=exp(-f.params.x/(scale*.031))*smoothstep(-.65,.1,dot(axis,old.xyz));
+ return mix(vec4f(axis,1.)*strength,old,retain)*smoothstep(.002,.028,dye);
+}
 @compute @workgroup_size(8,4,4)
 fn advect(@builtin(global_invocation_id) i:vec3u){
  let dim=textureDimensions(after);
@@ -109,10 +98,17 @@ fn advect(@builtin(global_invocation_id) i:vec3u){
  let v=flow(p);
  let halfV=flow(p-.5*dt*v.xyz);
  let prev=p-dt*halfV.xyz;
- var a=0.;
- if(f.params.w<.5 && min(halfV.w,flow(prev).w)>.997){
-    a=textureSampleLevel(before,lin,uv(prev),0.).x*exp(-dt*f.opts.z);
+ var a=vec4f(0.);
+ let fluidPath=min(halfV.w,flow(prev).w)>.997;
+ if(f.params.w<.5 && fluidPath){
+    a=textureSampleLevel(before,lin,uv(prev),0.)*exp(-dt*f.opts.z);
  }
+ if(f.opts.x==3.){
+   // One full YZ boundary. Carry mass, mass-weighted inlet coordinates
+   // and travel time in vehicle lengths. No source terms behind the nose.
+   a.w+=a.x*dt*f.params.y/f.style.x;
+   if(i.x==0u&&v.x>0.){a=vec4f(1.,q.yz,0.);}
+ }else{
  let rel=p-f.jet.xyz;
  let r=max(f.jet.w,cell.z*.68);
  var radius=length(rel.yz)/r;
@@ -124,12 +120,15 @@ fn advect(@builtin(global_invocation_id) i:vec3u){
  if(f.opts.x==1.){
    radius=length(vec2f(rel.y/(f.jet.w*f.span.y),rel.z/max(.065,f.jet.w*.36)));
  }
- // Pulse the injected tracer concentration, leaving the archived velocity unmodified.
+ // A local dye source never modifies the engineering field.
  let pulse=.72+.28*cos(78.539816*f.eye.w);
  let jet=pulse*exp(-1.9*radius*radius)*smoothstep(0.,.7,1.-abs(rel.x)/max(1.45*cell.x,dt*f.params.y));
- a=select(0.,max(a,jet),v.w>.997);
- textureStore(after,i,vec4f(a,0.,0.,0.));
- if(f.pixels.w>0. && a>.00085){
+   a.x=max(a.x,jet);
+ }
+ if(v.w<=.997){a=vec4f(0.);}
+ textureStore(after,i,a);
+ textureStore(nextWake,i,transportWake(i,cell,prev,a.x,fluidPath));
+ if(f.pixels.w>0. && a.x>.0002){
    // Include the one-voxel interpolation halo even at block edges.
    let mn=(max(i,vec3u(1))-vec3u(1))/vec3u(8,4,4);
    let mx=min(i+vec3u(1),dim-vec3u(1))/vec3u(8,4,4);
@@ -142,6 +141,20 @@ const fog=`
 @group(0) @binding(3) var smoke:texture_3d<f32>;
 @group(0) @binding(4) var wall:texture_depth_2d;
 @group(0) @binding(5) var<storage,read> filled:array<u32>;
+@group(0) @binding(6) var grain:texture_3d<f32>;
+@group(0) @binding(7) var tile:sampler;
+${curlDensity}
+fn cloud(w:vec4f)->f32{
+ // Reconstruct the material coordinates of this parcel. The two scales
+ // of continuous dye detail move with the archived flow, not the camera.
+ let coords=w.yzw/max(.0001,w.x);
+ let phase=coords.z-f.eye.w*f.params.y/f.style.x;
+ let p=vec3f(phase,coords.xy*f.span.yz/f.style.x);
+ let broad=textureSampleLevel(grain,tile,p*vec3f(.27,.58,.58),0.).x;
+ let fine=textureSampleLevel(grain,tile,p.zxy*vec3f(1.63,.68,1.63),0.).x;
+ let filaments=textureSampleLevel(grain,tile,p.yzx*vec3f(3.3,4.4,.82)+vec3f(.089*broad,.068*fine,0.),0.).x;
+ return .055+2.72*smoothstep(.32,.81,.52*broad+.27*fine+.21*filaments);
+}
 @vertex fn fullscreen(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
  return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
 }
@@ -155,11 +168,11 @@ const fog=`
  let start=max(0.,max(n.x,max(n.y,n.z)));
  let stop=min(length(atDepth(xy,maxZ)-eye),min(m.x,min(m.y,m.z)));
  if(stop<=start){discard;}
- let step=max((stop-start)/180.,f.span.x/310.);
+ let step=max((stop-start)/350.,f.style.w);
  let stepSign=select(vec3f(0.),vec3f(1.),dir>vec3f(0.));
  let blockSize=vec3f(8.,4.,4.)/vec3f(textureDimensions(smoke));
  var c=vec4f(0.);
- for(var j=0;j<182;j++){
+ for(var j=0;j<352;j++){
     let s=start+(f32(j)+.5)*step;
     if(s>=stop||c.a>.98){break;}
     let q=uv(eye+s*dir);
@@ -174,12 +187,41 @@ const fog=`
         continue;
       }
     }
-    let rho=textureSampleLevel(smoke,lin,q,0.).x;
+    let dyeField=textureSampleLevel(smoke,lin,q,0.);
+    let zoned=f.opts.x==3.;
+    var rho=dyeField.x;
+    let visible=select(1.,region(eye+s*dir),zoned);
+    rho*=visible;
     if(rho<.001){continue;}
     let u=textureSampleLevel(vel,lin,q,0.);
     if(u.w<.997){continue;}
-    let alpha=1.-exp(-rho*f.opts.y*12.*step);
-    let dye=mix(tint(length(u.xyz)/f.params.y),vec3f(.78,.89,.96),.16);
+    let ratio=length(u.xyz)/f.params.y;
+    var k=12.;
+    if(zoned){
+      let edge=smoothstep(0.,.016,q.x)*(1.-smoothstep(.968,1.,q.x));
+      let turn=length(u.yz)/f.params.y;
+      let dev=smoothstep(.012,.31,abs(1.-ratio)+.75*turn);
+      // Scale extinction by the physical path length through this volume.
+      let path=1./length(dir/f.span.xyz);
+      k=(.50+2.68*dev)/path;
+      // For a low, isolated slab, compensate for the much shorter optical path.
+      if(f.style.z>1.){
+        let vertical=abs(dir.z);
+        k*=mix(1.,f.style.z,vertical*vertical);
+      }
+      rho*=edge*cloud(dyeField);
+    }
+    // Integrate the coefficients of the clear and rolling portions together.
+    let rot=textureSampleLevel(rotation,lin,q,0.);
+    let density=swirl(eye+s*dir,rot,dyeField);
+    let base=rho*k*select(.65,.76,zoned);
+    // Compress high optical densities where multiple compact folds overlap.
+    let accent=density/(1.+1.56*density)*visible*172./f.style.x;
+    let extinction=base+accent;
+    let alpha=1.-exp(-extinction*f.opts.y*step);
+    let color=mix(tint(select(ratio,-ratio,zoned&&u.x<0.)),vec3f(.78,.89,.96),.17);
+    let lavender=mix(vec3f(.37,.30,.69),vec3f(.52,.37,.80),.5+.5*rot.x);
+    let dye=mix(color,lavender,accent/max(.00001,extinction));
     c+=(1.-c.a)*vec4f(dye,1.)*alpha;
  }
  return c;
@@ -207,18 +249,61 @@ export async function liveFlow(meta,velocity,stage,cam,geo){
    if(data)queue.writeBuffer(b,0,data);
    return b
  }
- const un=buffer(64*4,B.UNIFORM);
+ // The fine grid spans the wake, including the underbody. Its domain comes
+ // from this vehicle's own geometry, never its comparison partner.
+ const values=new Float32Array(88);
+ const L=meta.length_m||span[0]/2.33,tail=meta.body?.[1]?.[0]??lo[0]+1.22*L;
+ const wing=meta.wing_bounds;
+ const begin=Math.max(lo[0],Math.min(tail-.23*L,(wing?.[0][0]??tail)-.06*L));
+ const end=Math.min(hi[0],tail+1.03*L);
+ const upper=Math.min(hi[2],Math.max(wing?.[1][2]??lo[2],meta.body?.[1][2]??hi[2])+.102*L);
+ const extent=[end-begin,span[1],upper-lo[2]];
+ const dims=extent.map((v,i)=>Math.ceil(clamp(v/L*[154,244,248][i],48,[208,200,128][i])/8)*8);
+ const fineBytes=8*dims[0]*dims[1]*dims[2];
+ values.set([begin,lo[1],lo[2],0,...extent,0],72);
+ if(wing)values.set([...wing[0],1,...wing[1],1],80);
+ const un=buffer(values.byteLength,B.UNIFORM);
  const xyz=geo.attributes.position.array,idx=geo.index.array;
  const pos=buffer(xyz.byteLength,B.VERTEX,xyz),index=buffer(idx.byteLength,B.INDEX,idx);
  const linear=device.createSampler({magFilter:'linear',minFilter:'linear'});
  const tex=usage=>device.createTexture({size:meta.dims,dimension:'3d',format:'rgba16float',usage});
- const vel=tex(T.TEXTURE_BINDING|T.COPY_DST);
+ const vel=tex(T.TEXTURE_BINDING|T.COPY_DST|T.STORAGE_BINDING|T.COPY_SRC);
+ let temporal,starting;
+ function prepareSource(){
+   return starting??=unsteady({device,vel,meta,tex,buffer,linear,packed,smoke})
+     .then(engine=>temporal=engine).catch(e=>{starting=null;throw e})
+ }
+ async function readTexture(texture,shape=meta.dims){
+   const [nx,ny,nz]=shape;
+   const row=Math.ceil(nx*8/256)*256;
+   const output=buffer(row*ny*nz,B.MAP_READ);
+   const enc=device.createCommandEncoder();
+   enc.copyTextureToBuffer({texture},{buffer:output,bytesPerRow:row,rowsPerImage:ny},shape);
+   queue.submit([enc.finish()]);
+   try{
+     await output.mapAsync(GPUMapMode.READ);
+     const data=new Uint16Array(output.getMappedRange()),result=new Uint16Array(nx*ny*nz*4);
+     for(let i=0;i<ny*nz;i++)result.set(data.subarray(i*row/2,i*row/2+nx*4),i*nx*4);
+     return result
+   }finally{output.destroy()}
+ }
  const packed=new Uint16Array(velocity.length);
  for(let i=0;i<velocity.length;i++)packed[i]=half(velocity[i]);
  queue.writeTexture({texture:vel},packed,{bytesPerRow:nx*8,rowsPerImage:ny},meta.dims);
+ // Small, deterministic, tileable dye texture shared by the two smoke buffers.
+ const grain=device.createTexture({dimension:'3d',size:[32,32,32],format:'r8unorm',usage:T.TEXTURE_BINDING|T.COPY_DST});
+ const noise=new Uint8Array(32**3);
+ let rng=0x151749;
+ for(let i=0;i<noise.length;i++){
+   rng^=rng<<13;rng^=rng>>>17;rng^=rng<<5;noise[i]=rng>>>24
+ }
+ queue.writeTexture({texture:grain},noise,{bytesPerRow:32,rowsPerImage:32},[32,32,32]);
+ const grainView=grain.createView();
+ const tile=device.createSampler({magFilter:'linear',minFilter:'linear',
+   addressModeU:'repeat',addressModeV:'repeat',addressModeW:'repeat'});
  const modules=new Map();
  const mod=code=>modules.get(code);
- for(const code of [tracers,transport,depthCode,streaks,fog]){
+ for(const code of [transport,depthCode,fog,predictInk,correctInk]){
    const module=device.createShaderModule({code:common+code});
    const info=await module.getCompilationInfo();
    const bad=info.messages.find(m=>m.type==='error');
@@ -231,106 +316,122 @@ export async function liveFlow(meta,velocity,stage,cam,geo){
    const module=mod(code);
    return device.createRenderPipelineAsync({layout:'auto',vertex:{module,entryPoint:vertex,
       buffers:!fragment?[{arrayStride:12,attributes:[{shaderLocation:0,format:'float32x3',offset:0}]}]:[]},
-      primitive:{topology:vertex==='streak'?'triangle-strip':'triangle-list'},
+      primitive:{topology:'triangle-list'},
       depthStencil:vertex==='fullscreen'?undefined:{format:'depth32float',depthWriteEnabled:!fragment,depthCompare:'less-equal'},
       fragment:fragment?{module,entryPoint:fragment,targets:[{format,blend:{color:blend,alpha:blend}}]}:undefined})
  }
- let move,advect,car,lines,march;
- try{[move,advect,car,lines,march]=await Promise.all([calc(tracers,'transportDrops'),calc(transport,'advect'),
-    paint(depthCode,'car'),paint(streaks,'streak','frag'),paint(fog,'fullscreen','shade')])}
+ let advect,car,march,predict,correct;
+ try{[advect,car,march,predict,correct]=await Promise.all([calc(transport,'advect'),
+    paint(depthCode,'car'),paint(fog,'fullscreen','shade'),calc(predictInk,'predictInk'),calc(correctInk,'correctInk')])}
  catch(e){disposed=true;device.destroy();throw e}
  const group=(pipe,resources)=>device.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:resources.map((resource,binding)=>({resource,binding}))});
  const uniform={buffer:un},shared=[uniform,vel.createView(),linear];
  const body=group(car,[uniform]),slots=[],history=[];
  const cells=nx*ny*nz,texBytes=8*cells;
- let points,lineGroup,smoke=[],tiles,depth,fogGroups,lastMatrix,quality=1,step=0,clock=0,last=0,config;
- let count=0,slow=0,good=0,dt=1/1200,rendered=0,redraws=0,carry=0,first,firstDelay=null;
- const values=new Float32Array(64),vp=new Matrix4(),inv=new Matrix4();
+ const pair=()=>[0,1].map(()=>tex(T.TEXTURE_BINDING|T.STORAGE_BINDING|T.COPY_SRC|T.COPY_DST));
+ const smoke=pair(),wake=pair();
+ const makeInk=(usage=T.COPY_DST|T.COPY_SRC|T.TEXTURE_BINDING|T.STORAGE_BINDING)=>
+   device.createTexture({size:dims,dimension:'3d',format:'rgba16float',usage});
+ const pigment=[makeInk(),makeInk()],predicted=makeInk(T.TEXTURE_BINDING|T.STORAGE_BINDING);
+ const tiles=buffer(4*Math.ceil(nx/8)*Math.ceil(ny/4)*Math.ceil(nz/4),B.STORAGE);
+ let lead=0,leadDt=0;
+ let depth,fogGroups,lastMatrix,quality=1,step=0,clock=0,last=0,config;
+ let slow=0,good=0,dt=1/1200,rendered=0,redraws=0,carry=0,first,firstDelay=null;
+ const vp=new Matrix4(),inv=new Matrix4();
  const frames=[],times={};let sampling=false,hangs=0,interval=0;
- const timestamps=timed?device.createQuerySet({type:'timestamp',count:6}):null;
+ const timestamps=timed?device.createQuerySet({type:'timestamp',count:8}):null;
  const resolved=timed?buffer(256,B.QUERY_RESOLVE|B.COPY_SRC):null;
- const staging=timed?device.createBuffer({size:48,usage:B.COPY_DST|B.MAP_READ}):null;
+ const staging=timed?device.createBuffer({size:64,usage:B.COPY_DST|B.MAP_READ}):null;
  const unit=.95*span[0]/nx/meta.speed;
- const length=meta.length_m||span[0]/2.33;
+ const length=L;
+ const center=meta.body?meta.body[0].map((v,i)=>(v+meta.body[1][i])*.5):lo;
+ const cellSize=Math.min(...span.map((s,i)=>s/meta.dims[i]));
  stage.append(canvas);
- function forget(){for(const h of history)h.data.destroy();history.length=0}
- function reset(){forget();step=clock=last=carry=0;slow=good=0}
+ function forget(){for(const h of history){h.flow?.destroy();h.data.destroy();h.wake.destroy();h.ink.destroy()}history.length=0}
+ function reset(){forget();step=clock=last=carry=lead=leadDt=0;slow=good=0}
  function set(next){
    if(error)throw Error(error);
    if(!next.origin.every(Number.isFinite))throw Error('喷口坐标无效');
-   const n=clamp(Math.round(next.count||131072),8192,1048576);
-   const key=JSON.stringify([next.mode,next.origin,next.radius,next.shape,n,next.decay,next.external]);
+   const key=JSON.stringify([next.source,next.mode,next.origin,next.radius,next.shape,next.decay,next.external]);
    if(key!==config?.key){
+     temporal?.configure(next.source||'steady',next.sequence);fogGroups=null;
      reset();quality=1;rendered=redraws=hangs=0;frames.length=0;first=performance.now();firstDelay=null;
      lastMatrix=null;for(const slot of slots)slot?.b.destroy();slots.length=0;
-     if(next.mode==='tracers'){
-       if(smoke.length){smoke.forEach(t=>t.destroy());tiles.destroy();tiles=null;smoke=[];fogGroups=null}
-       if(points?.size!==n*32){
-         points?.destroy();points=buffer(n*32,B.STORAGE|B.COPY_SRC);
-         lineGroup=group(lines,[uniform,{buffer:points}])
-       }
-     }else if(!smoke.length){
-       points?.destroy();points=lineGroup=null;
-       tiles=buffer(4*Math.ceil(nx/8)*Math.ceil(ny/4)*Math.ceil(nz/4),B.STORAGE|B.COPY_SRC);
-       smoke=[0,1].map(()=>tex(T.TEXTURE_BINDING|T.STORAGE_BINDING|T.COPY_SRC|T.COPY_DST));
-       fogGroups=null
-     }
    }
-   config={...next,key,count:n};running=true;canvas.style.display='block';
+   config={mask:[1,1,1,1],...next,key};running=true;canvas.style.display='block';
  }
  function hide(){running=false;last=0;canvas.style.display='none'}
  function size(){
-   const scale=Math.min(devicePixelRatio,1.35)*quality*(config.mode==='smoke'?.8:1);
+   const scale=Math.min(devicePixelRatio,1.35)*quality;
    const w=Math.max(1,Math.round(stage.clientWidth*scale)),h=Math.max(1,Math.round(stage.clientHeight*scale));
    if(!depth||w!==canvas.width||h!==canvas.height){
      canvas.width=w;canvas.height=h;depth?.destroy();
      depth=device.createTexture({size:[w,h],format:'depth32float',usage:T.RENDER_ATTACHMENT|T.TEXTURE_BINDING});
      fogGroups=lastMatrix=null
    }
-   if(smoke.length&&!fogGroups)fogGroups=smoke.map(t=>group(march,[...shared,t.createView(),depth.createView(),{buffer:tiles}]))
+   if(!fogGroups)fogGroups=smoke.map((t,j)=>group(march,[...shared,t.createView(),depth.createView(),{buffer:tiles},grainView,tile,wake[j].createView(),pigment[j].createView()]))
  }
  // One uniform per dispatch within a submission. Queue writes precede all passes.
- function bind(i,traces){
+ function bind(i){
    let slot=slots[i];
    if(!slot){
-     const b=buffer(256,B.UNIFORM),base=[{buffer:b},shared[1],linear];
-     const groups=traces?[group(move,[...base,{buffer:points}])]:
-       [0,1].map(j=>group(advect,[...base,smoke[j].createView(),smoke[1-j].createView(),{buffer:tiles}]));
-     slots[i]=slot={b,groups}
+     const b=buffer(values.byteLength,B.UNIFORM),base=[{buffer:b},shared[1],linear];
+     const groups=[0,1].map(j=>group(advect,[...base,smoke[j].createView(),smoke[1-j].createView(),
+        {buffer:tiles},wake[j].createView(),wake[1-j].createView()]));
+     const ink=[0,1].map(j=>{
+       const sources=[...base,pigment[j].createView()],input=smoke[1-j].createView();
+       return [group(predict,[...sources,predicted.createView(),input]),
+         group(correct,[...sources,pigment[1-j].createView(),predicted.createView(),input,wake[1-j].createView()])]
+     });
+     slots[i]=slot={b,groups,ink}
    }
    queue.writeBuffer(slot.b,0,values);
-   return slot.groups[traces?0:step%2]
+   return slot.groups[step%2]
  }
- function save(enc,traces){
-   if(!step||step%120||history.some(x=>x.step===step)||points?.size>8*1024**2)return;
+ function save(enc){
+   if(!step||(lead?step!==lead:step%120!==0)||history.some(x=>x.step===step))return;
    const old=history.length===2?history.shift():null;
-   const data=old?.data||(traces?buffer(points.size,B.COPY_SRC):tex(T.COPY_DST|T.COPY_SRC));
-   if(traces)enc.copyBufferToBuffer(points,0,data,0,points.size);
-   else enc.copyTextureToTexture({texture:smoke[step%2]},{texture:data},meta.dims);
-   history.push({step,data})
+   const data=old?.data||tex(T.COPY_DST|T.COPY_SRC);
+   const core=old?.wake||tex(T.COPY_DST|T.COPY_SRC);
+   enc.copyTextureToTexture({texture:smoke[step%2]},{texture:data},meta.dims);
+   enc.copyTextureToTexture({texture:wake[step%2]},{texture:core},meta.dims);
+   const ink=old?.ink||makeInk(T.COPY_DST|T.COPY_SRC);
+   enc.copyTextureToTexture({texture:pigment[step%2]},{texture:ink},dims);
+   let flow;
+   if(config.source==='gpu'){
+     flow=old?.flow||tex(T.COPY_DST|T.COPY_SRC);
+     enc.copyTextureToTexture({texture:vel},{texture:flow},meta.dims)
+   }
+   history.push({step,data,wake:core,flow,ink})
  }
- function rewind(enc,target,traces){
+ function rewind(enc,target){
    const best=history.filter(h=>h.step<=target).sort((a,b)=>b.step-a.step)[0];
    step=best?.step||0;
    if(best){
-     if(traces)enc.copyBufferToBuffer(best.data,0,points,0,points.size);
-     else enc.copyTextureToTexture({texture:best.data},{texture:smoke[step%2]},meta.dims)
+     enc.copyTextureToTexture({texture:best.ink},{texture:pigment[step%2]},dims);
+     if(best.flow)enc.copyTextureToTexture({texture:best.flow},{texture:vel},meta.dims);
+     enc.copyTextureToTexture({texture:best.data},{texture:smoke[step%2]},meta.dims);
+     enc.copyTextureToTexture({texture:best.wake},{texture:wake[step%2]},meta.dims)
    }
-   clock=step*dt
+   clock=Math.max(0,step-lead)*dt
  }
  function stats(){
    const a=frames.slice().sort((a,b)=>a-b),at=q=>a[Math.floor(a.length*q)]||0;
-   const resident=texBytes+xyz.byteLength+idx.byteLength+(points?.size||0)+smoke.length*texBytes+
-     history.length*(points?.size||texBytes)+(tiles?.size||0)+canvas.width*canvas.height*4+slots.length*256;
-   return {running,error,step,clock,count,quality,rendered,redraws,dt,limit:unit,speed:meta.speed,length,
+   const resident=(temporal?.bytes()||0)+(3+history.length)*fineBytes+(5+history.length*(config?.source==='gpu'?3:2))*texBytes+
+     noise.length+xyz.byteLength+idx.byteLength+tiles.size+canvas.width*canvas.height*4+(1+slots.length)*values.byteLength;
+   return {running,error,step:Math.max(0,step-lead),tick:step-lead,leading:step<lead,clock,source:config?.source||'steady',
+     duration:config?.sequence?.times.at(-1),frames:config?.sequence?.times.length,maxCo:config?.sequence?.maxCo,
+     zones:config?.shape==='zones'?config.mask:null,
+     inlet:config?.shape==='zones'?config.plan.inlet:null,
+     cuts:config?.shape==='zones'?config.plan.limits:null,quality,rendered,redraws,dt,limit:unit,speed:meta.speed,length,
      checkpoints:history.length,firstMs:firstDelay,p50:at(.5),p95:at(.95),p99:at(.99),hangs,
      fps:a.length?1000*a.length/a.reduce((a,b)=>a+b,0):0,gpuMs:timed?{...times}:null,
-     bytes:resident,width:canvas.width,height:canvas.height,device:ad.info?.description||ad.info?.vendor}
+     inkDims:dims,bytes:resident,width:canvas.width,height:canvas.height,device:ad.info?.description||ad.info?.vendor}
  }
  function frame(t,rate,still=false,direct=null){
    if(!running||disposed||!stage.clientWidth||!stage.clientHeight)return;
-   const {origin,radius,opacity,shape,decay,mode,paused}=config;
-   const traces=mode==='tracers',active=!still&&(!paused||direct);
+   const {origin,radius,opacity,shape,decay,paused}=config;
+   const active=!still&&(!paused||direct);
    const dtMs=last?Math.max(0,t-last):1000/60;
    if(active){
      if(last&&dtMs>0){frames.push(dtMs);if(frames.length>360)frames.shift();if(dtMs>50)hangs++}
@@ -343,34 +444,65 @@ export async function liveFlow(meta,velocity,stage,cam,geo){
    }
    size();cam.updateMatrixWorld();
    vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);inv.copy(vp).invert();
-   count=traces?Math.floor(config.count*quality*quality):0;
+   // Adaptive ray spacing never changes the flow state or the shared A/B clock.
+   const tunnel=shape==='zones';
+   const distance=Math.max(length*.18,Math.hypot(cam.position.x-center[0],cam.position.y-center[1],cam.position.z-center[2]));
+   const pixelsPerM=canvas.height*cam.projectionMatrix.elements[5]/(2*distance);
+   const mask=config.mask;
+   const floorOnly=tunnel&&mask[1]&&!mask[0]&&!mask[2]&&!mask[3];
+   const slab=floorOnly?clamp(span[2]/(config.plan.limits[2]-lo[2]),1,12):1;
+   const spacing=clamp(.9/pixelsPerM,.25*cellSize,.52*cellSize);
    const quantum=direct?.dt||Math.min(unit,1/1200);
    if(!still&&Math.abs(dt-quantum)>1e-10){reset();dt=quantum}
    let target=step;
-   if(direct)target=direct.step;
+   if(direct){
+     lead=config.sequence?direct.lead||0:0;leadDt=direct.leadDt||dt;
+     target=Math.max(0,direct.step+lead)
+   }
    else if(active&&!config.external){
      carry+=Math.min(120,dtMs)*(config.rate||rate)/20000;
      const n=Math.min(16,Math.floor(carry/dt+1e-6));target+=n;carry=Math.min(16*dt,carry-n*dt)
    }
    const enc=device.createCommandEncoder();
-   if(target<step)rewind(enc,target,traces);
+   if(config.sequence)target=Math.min(target,lead+Math.floor(config.sequence.times.at(-1)/dt+1e-6));
+   if(target<step)rewind(enc,target);
+   if(step<=lead&&config.source!=='steady')temporal?.restore(enc);
    const n=Math.min(16,target-step),sample=timed&&!sampling&&!still&&rendered%24===0;
    const stamp=(idx)=>sample?{timestampWrites:{querySet:timestamps,beginningOfPassWriteIndex:idx,endOfPassWriteIndex:idx+1}}:{};
    values.set(vp.elements);values.set(inv.elements,16);
    values.set([...cam.position.toArray(),clock,...lo,0,...span,0,...origin,radius,dt,meta.speed,step,step?0:1,
-      shape==='sheet'?1:shape==='rake'?2:0,opacity,decay,count,canvas.width,canvas.height,Math.max(1,1.25*quality),0],32);
-   // Keep the full simulated population coherent across adaptive drawing and backward seeks.
-   for(let i=0;i<n;i++){
-     values[35]=clock;values[50]=step;values[51]=step?0:1;values[55]=traces?config.count:0;
-     if(!traces&&i===n-1)enc.clearBuffer(tiles);
-     values[59]=i===n-1&&config.skip!==false?1:0;
-     const calc=enc.beginComputePass(sample&&(i===0||i===n-1)?{timestampWrites:{querySet:timestamps,...(i===0?{beginningOfPassWriteIndex:0}:{}),...(i===n-1?{endOfPassWriteIndex:1}:{})}}:{});
-     calc.setPipeline(traces?move:advect);calc.setBindGroup(0,bind(i,traces));
-     if(traces)calc.dispatchWorkgroups(Math.ceil(config.count/128));
-     else calc.dispatchWorkgroups(Math.ceil(nx/8),Math.ceil(ny/4),Math.ceil(nz/4));
-     calc.end();step++;clock=step*dt;save(enc,traces)
+      shape==='sheet'?1:shape==='rake'?2:shape==='zones'?3:0,opacity,decay,0,canvas.width,canvas.height,0,0],32);
+   values.set([length,tail,slab,spacing],68);
+   if(shape==='zones'){
+     values.set(config.mask,60);
+     values.set(config.plan.limits,64);
    }
-   values[35]=clock;values[55]=count;values[59]=n>0&&config.skip!==false?1:0;
+   // Negative ticks transport smoke using frozen U0. Only recorded times advance the CFD clock.
+   for(let i=0;i<n;i++){
+     const leading=step<lead;
+     values[35]=Math.min(step,lead)*leadDt+clock;
+     values[48]=leading?leadDt:dt;
+     values[50]=step;values[51]=step?0:1;
+     if(i===n-1)enc.clearBuffer(tiles);
+     values[59]=i===n-1&&config.skip!==false?1:0;
+     const temporalStamp=sample&&i===0&&config.source!=='steady'&&!leading;
+     if(!leading)temporal?.advance(enc,i,step-lead,dt,temporalStamp?
+       {timestampWrites:{querySet:timestamps,beginningOfPassWriteIndex:0}}:{});
+     const start=sample&&i===0&&!temporalStamp,finish=sample&&i===n-1;
+     const calc=enc.beginComputePass(start||finish?{timestampWrites:{querySet:timestamps,
+        ...(start?{beginningOfPassWriteIndex:0}:{}),...(finish?{endOfPassWriteIndex:1}:{})}}:{});
+     calc.setPipeline(advect);calc.setBindGroup(0,bind(i));
+     calc.dispatchWorkgroups(Math.ceil(nx/8),Math.ceil(ny/4),Math.ceil(nz/4));
+     calc.end();
+     const ink=slots[i].ink[step%2];
+     const tag=enc.beginComputePass(sample&&i===n-1?stamp(6):{});
+     tag.setPipeline(predict);tag.setBindGroup(0,ink[0]);
+     tag.dispatchWorkgroups(dims[0]/8,dims[1]/4,dims[2]/4);
+     tag.setPipeline(correct);tag.setBindGroup(0,ink[1]);
+     tag.dispatchWorkgroups(dims[0]/8,dims[1]/4,dims[2]/4);
+     tag.end();step++;clock=Math.max(0,step-lead)*dt;save(enc)
+   }
+   values[35]=Math.min(step,lead)*leadDt+clock;values[59]=n>0&&config.skip!==false?1:0;
    queue.writeBuffer(un,0,values);
    const z=depth.createView(),dirty=!lastMatrix||!vp.equals(lastMatrix);
    if(dirty){
@@ -378,28 +510,37 @@ export async function liveFlow(meta,velocity,stage,cam,geo){
       pass.setPipeline(car);pass.setBindGroup(0,body);pass.setVertexBuffer(0,pos);pass.setIndexBuffer(index,'uint32');pass.drawIndexed(idx.length);pass.end();
       lastMatrix=vp.clone();redraws++;
    }
-   const paint=enc.beginRenderPass({...stamp(4),colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}],
-     depthStencilAttachment:traces?{view:z,depthLoadOp:'load',depthStoreOp:'store'}:undefined});
-   if(step){
-     paint.setPipeline(traces?lines:march);paint.setBindGroup(0,traces?lineGroup:fogGroups[step%2]);
-     if(traces)paint.draw(4,count);else paint.draw(3)
-   }
+   const colorView=context.getCurrentTexture().createView();
+   const paint=enc.beginRenderPass({...stamp(4),colorAttachments:[
+     {view:colorView,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}]});
+   if(step){paint.setPipeline(march);paint.setBindGroup(0,fogGroups[step%2]);paint.draw(3)}
    paint.end();
-   if(sample){enc.resolveQuerySet(timestamps,0,6,resolved,0);enc.copyBufferToBuffer(resolved,0,staging,0,48)}
+   if(sample){enc.resolveQuerySet(timestamps,0,8,resolved,0);enc.copyBufferToBuffer(resolved,0,staging,0,64)}
    queue.submit([enc.finish()]);
    if(sample){
       sampling=true;
       staging.mapAsync(GPUMapMode.READ).then(()=>{
         const q=new BigUint64Array(staging.getMappedRange()),ms=i=>Number(q[i+1]-q[i])/1e6;
-        times.update=n>0?ms(0):0;times.depth=dirty?ms(2):0;times.draw=ms(4);staging.unmap()
+        times.curl=n>0?ms(6):0;times.update=(n>0?ms(0):0)+times.curl;times.depth=dirty?ms(2):0;times.draw=ms(4);staging.unmap()
       }).catch(()=>{}).finally(()=>sampling=false)
    }
    if(!still){rendered++;if(firstDelay===null&&step)firstDelay=performance.now()-first}
-   return step
+   return step-lead
  }
  function dispose(){if(disposed)return;disposed=true;hide();window.removeEventListener('pagehide',dispose);canvas.remove();device.destroy()}
  window.addEventListener('pagehide',dispose,{once:true});
- return {frame,hide,set,reset,dispose,canvas,stats,external:()=>config?.external,
+ return {frame,hide,set,reset,dispose,canvas,stats,prepareSource,velocitySnapshot:()=>readTexture(vel),
+   wakeSnapshot:async(fine=false)=>{
+      const phase=step%2;
+      const [dye,core,ink]=await Promise.all([readTexture(smoke[phase]),readTexture(wake[phase]),
+         fine?readTexture(pigment[phase],dims):undefined]);
+      return {dye,core,ink,coarseDims:meta.dims,dims,origin:[begin,lo[1],lo[2]],extent};
+   },external:()=>config?.external,
+   filter(mask){
+     if(!running||config.shape!=='zones')return;
+     config.mask=mask;
+     frame(performance.now(),1,true)
+   },
    snapshot(){frame(performance.now(),1,true);return canvas},playing:()=>running&&!config?.external&&!config?.paused}
 }
 // Velocity range is small. Saturate finite values and preserve the fluid mask.

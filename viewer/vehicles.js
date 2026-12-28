@@ -261,6 +261,7 @@ function showLiveEdit(request){
  }
  if(changed||switched)partsHeader(vehicleOf(active));
  if(changed||on||tab==='parts')connectDraft();
+ if(changed)gpuPanel.stripState();
 }
 function syncDraft(v,changed,keys){
  if(tab!=='parts'||vehicleOf(active)?.vehicle_id!==v.vehicle_id)return;
@@ -475,7 +476,7 @@ function revealPart(k){
  if(liveEdit)focusPart.click()
 }
 function editConfiguration(v){
- const root=$('parts'),prior=root.scrollTop,vid=v.vehicle_id,m=garageUI.state(v);
+ const root=$('parts'),prior=root.querySelector('.zoneBody')?.scrollTop||0,vid=v.vehicle_id,m=garageUI.state(v);
  m.closed??=new Set();m.folds??=new Set();root.className='pane assemblyEditor';
  const keys=[...Object.keys(templates),...Object.keys(draft).filter(k=>k.includes('__'))];
  const included=k=>k in draft&&!disabledParts.has(k);
@@ -589,9 +590,10 @@ function editConfiguration(v){
  footer.append(Object.assign(node('output'),{id:'rapidSummary',hidden:true}),add(node('label','参照方案'),refMenu),status,buttons);
  footer.querySelector('.zoneButtons').append(header.querySelector('#deviceOpen'));
  list.prepend(roadLab.mount(v),gpuPanel.fit(v));
- root.replaceChildren(list,add(node('div',null,'zoneTop'),header),footer);
+ const scroll=add(node('div',null,'zoneBody'),list,footer);
+ root.replaceChildren(add(node('div',null,'zoneTop'),header),scroll);
  $('partTools').replaceChildren(stl);
- root.scrollTop=prior;
+ scroll.scrollTop=prior;
  if(saving)for(const e of root.querySelectorAll('button,select,input'))e.disabled=true;
  update()
 }

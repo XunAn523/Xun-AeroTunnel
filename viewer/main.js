@@ -6,7 +6,6 @@ import {pressureSurface,frameStats,assemblyPicker} from './gpu-surface.js';
 import {roadScene} from './road-scene.js';
 import {fieldView} from './gpu-volume.js';
 import {streamMesh} from './gpu-streams.js';
-import {flowTrails} from './trails.js';
 import {software} from './software.js';
 import {$,text as set,data,m,array,scales,initialize,indicators,counts,chooseFlows,pressureProbe,sceneCondition} from './dashboard.js';
 initialize();
@@ -89,8 +88,6 @@ function boot(){
   const paths=streamMesh(flowList,m.speed_mps||30,stops.speed);
   scene.add(paths);
   $('density').max=flowList.length;
-  const trails=flowTrails(flowList,m.speed_mps||30,ren.getPixelRatio());
-  scene.add(trails.points);
   let maxFps=60,lastFrame=-100;
   // Live parts always start from the stock body, including when this frame
   // originally displayed a solved or sealed assembly with parts fused into it.
@@ -162,19 +159,18 @@ function boot(){
   function update(){
     original.visible=!assembly.visible&&!road.active();
     if(road.active()){
-      paths.visible=dimensions.visible=false;trails.show(0,0,false);
+      dimensions.visible=false;paths.show(0,0,false);
       $('tip').style.display='none';$('scale').style.visibility='hidden';
       set('caption','车辆响应预览 · 示意参数');invalidate();return
     }
     $('scale').style.visibility='';
     if(assembly.visible){
-      paths.visible=dimensions.visible=false;trails.show(0,0,false);
+      dimensions.visible=false;paths.show(0,0,false);
       invalidate();return;
     }
     wire.visible=mode==='mesh';wall.material=wire.visible?dark:cpMat;
     const [upper,low]=counts();
     paths.show(upper,low,$('motion').checked);
-    trails.show(upper,low,$('motion').checked);
     dimensions.visible=$('measure').checked;
     indicators(mode,selected);
     set('caption',selected==='base'?'底盘气流　·　车头朝左':sceneCondition());
@@ -250,14 +246,14 @@ function boot(){
     // should leave even the stored camera coordinates unchanged.
     if(spin||damping){damping=false;control.update()}
     floor.visible=$('floor').checked&&cam.position.z>0;
-    if((!field.dynamic()&&trails.points.visible)||field.playing()){
+    if((!field.dynamic()&&paths.playing())||field.playing()){
       if(!damping&&!spin&&!pointer&&t-lastFrame<1000/maxFps-1){invalidate();return}
-      lastFrame=t;trails.frame(t,Number($('playback')?.value)||1);
+      lastFrame=t;paths.frame(t,Number($('playback')?.value)||1);
     }
     if(pointer&&!road.active()&&!assembly.visible&&mode=='cp')probe();
-    if(field.dynamic()){paths.visible=false;trails.points.visible=false;paths.userData.muted=true}
+    if(field.dynamic()){paths.show(0,0,false);paths.userData.muted=true}
     else if(paths.userData.muted){paths.userData.muted=false;update()}
-    road.view();field.frame(t,Number($('playback')?.value)||1);ren.render(scene,cam);stats.tick(t);guide();if(spin||trails.points.visible||field.playing())invalidate();
+    road.view();field.frame(t,Number($('playback')?.value)||1);ren.render(scene,cam);stats.tick(t);guide();if(spin||paths.playing()||field.playing())invalidate();
   }
   control.addEventListener('change',()=>{damping=true;invalidate()});
   function resize(){
@@ -283,7 +279,7 @@ function boot(){
     if(spec&&assembly.visible)throw Error('请先切回已计算方案');
     if(spec&&!prior)field.hide();
     road.pose(spec,sample,scale);if(prior!==road.active())update()
-  },isMoving:road.active,stats:stats.read,configurePressure,difference,renderAssembly,airflow:()=>({...trails.info(),maxFps}),budget:fps=>{maxFps=fps===30?30:60},
+  },isMoving:road.active,stats:stats.read,configurePressure,difference,renderAssembly,airflow:()=>({...paths.info(),maxFps}),budget:fps=>{maxFps=fps===30?30:60},
     framePart:({target,direction,width,height})=>{
       const dist=Math.max(height,width/cam.aspect)*.5/Math.tan(cam.fov*Math.PI/360);
       const eye=new V(...direction).normalize().multiplyScalar(dist).add(new V(...target));

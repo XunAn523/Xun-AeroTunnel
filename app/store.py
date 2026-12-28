@@ -162,10 +162,10 @@ def link_case(tag):
                             stage='completed',mode='solve',created=now(),updated=now(),cached=True,source='reference_test',
                             comparison_id=BASE+'--'+tag,step=1000),c)
         put('import',tag,{'revision_id':rid,'run_id':tag},c)
-def queue(asm,rid,mode,compare_to,key,force=False):
+def queue(asm,rid,mode,compare_to,key,force=False,reuse_only=False):
     if PG and get('assembly',asm).get('vehicle_id'):
         from app.fit_jobs import enqueue
-        return enqueue(asm,rid,mode,compare_to,key,force)
+        return enqueue(asm,rid,mode,compare_to,key,force,reuse_only)
     if res.imported(compare_to):raise ValueError('装配对比请选择同车型的参照')
     if mode not in ['solve','mesh']:raise ValueError('INVALID_MODE')
     res.summary(compare_to)
@@ -184,13 +184,14 @@ def queue(asm,rid,mode,compare_to,key,force=False):
         cert=decode(DATA/'verified'/(matched+'.json'))
         if cert.get('recipe')!=recipe():matched=None
     else:matched=None
+    if reuse_only and not matched:raise ValueError('当前装配没有通过核验的同工况结果，未启动新求解。')
     def insert(c):
         if stopping(c):raise ValueError('SERVICE_STOPPING')
-        if PG:
+        if PG and not reuse_only:
             existing=c.execute("""select payload from job where state in ('queued','leased','running') and kind=%s
                                    and assembly_id=%s and compare_to=%s limit 1""",(mode,asm,compare_to)).fetchone()
             if existing:return {**existing[0],'deduplicated':True}
-        else:
+        elif not PG:
             for j in all_of('job',c):
                 if j['stage'] not in END and j['assembly_id']==asm and j['mode']==mode and j['compare_to']==compare_to:
                     return {**j,'deduplicated':True}
@@ -200,7 +201,7 @@ def queue(asm,rid,mode,compare_to,key,force=False):
         if matched:
             job.update(cached=True,cache_key=res.verify(matched)['cache_key'],stage='completed',run_id=matched,comparison_id=comp['comparison_id'],step=1000)
         return put('job',jid,job,c)
-    return once(key,['run',asm,rid,mode,compare_to,force],insert)
+    return once(key,['run',asm,rid,mode,compare_to,force]+(['cached'] if reuse_only else []),insert)
 def job_update(jid,**fields):
     with sql(True) as c:
         d=get('job',jid,c)

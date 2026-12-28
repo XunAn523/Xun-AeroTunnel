@@ -29,10 +29,11 @@ body.unified{
 .unified main{height:100%;width:100%;min-height:0;max-width:none;overflow:hidden;display:grid;grid-template-columns:var(--left,30%) minmax(0,1fr)}
 .unified main.closed{grid-template-columns:minmax(0,1fr)}
 .unified main.closed #left{display:none!important}
-.unified .right,.unified .right:has(#viewer.split){
+/* A split scene must never override the narrow or collapsed workbench grid. */
+.unified .right{
  --prop:290px;--rail:clamp(64px,4.2vw,70px);--ins:var(--prop);--data:clamp(148px,24.5dvh,340px);--status:clamp(30px,3.35dvh,36px);
  display:grid!important;position:relative;min-width:0;min-height:0;width:100%;height:100%;overflow:hidden;
- grid-template-columns:minmax(0,1fr) var(--rail) var(--ins)!important;
+ grid-template-columns:var(--rail) var(--ins) minmax(0,1fr)!important;
  grid-template-rows:var(--band) minmax(0,1fr) auto var(--status)!important;
  grid-template-areas:none!important;container:tunnel / inline-size;background:var(--paper);
  --line:var(--edge);--rule:var(--edge);--ink:var(--fg);--sub:var(--muted);--warm:var(--accentInk);
@@ -40,10 +41,12 @@ body.unified{
 }
 .unified .right.sideOff{--ins:0px}
 .unified .right.sideOff #inspector,.unified .right.stageOff #deskStage{display:none}
-.unified .right.stageOff:not(.narrow) .results{grid-area:2/1/4/2!important;height:100%!important}
+.unified .right.stageOff:not(.narrow) .results{grid-area:2/3/4/4!important;height:100%!important}
 .unified .right.stageOff #workRail,.unified .right.stageOff #inspector{grid-row:2/4}
-.unified .right.expanded #deskStage{grid-area:2/1/4/-1}
-.unified .right.expanded :is(#workRail,#inspector,.results){display:none!important}
+.unified .right.expanded{--ins:0px}
+.unified .right.expanded #deskStage{grid-area:2/2/4/-1}
+.unified .right.expanded #workRail{grid-row:2/4}
+.unified .right.expanded :is(#inspector,.results){display:none!important}
 .unified .right button,.unified .right input,.unified .right select{border-radius:0!important;color:var(--fg);font:inherit;font-size:var(--control-size);min-width:0;max-width:100%}
 .unified .right button{cursor:pointer;min-height:28px;line-height:1.3;white-space:normal;padding:5px 9px;background:transparent}
 .unified .right :is(input:not([type=checkbox],[type=range]),select){background:var(--paper);border:1px solid var(--inputEdge);height:32px;padding:4px 7px}
@@ -60,7 +63,7 @@ body.unified{
 .unified .right #toggleChat{display:inline-flex;padding:3px;flex:none}
 .unified .right #toggleChat span{display:none}
 .unified main:not(.closed) .right #toggleChat{display:none}
-#deskStage{grid-area:2/1/3/2;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--canvas);overflow:hidden}
+#deskStage{grid-area:2/3/3/4;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--canvas);overflow:hidden}
 #workBody{flex:1;min-height:0;min-width:0;display:flex;position:relative}
 #workBody>*,#scenePane{width:100%;min-width:0;min-height:0;flex:1}
 #workBody>.pane,#workBody>#emptyAnalysis{height:100%;max-height:none;overflow:auto;background:var(--paper);padding:12px}
@@ -80,14 +83,14 @@ body.unified{
 .unified #deskStage #assemblyMode button{border:0}
 .unified #deskStage select:is(#cameraPick,#canvasTone){flex:none;max-width:135px;background:transparent;border:0;font-size:12px;height:31px}
 .unified #deskStage #cameraPick{display:none}
-#workRail{grid-area:2/2/3/3;overflow:auto;scrollbar-width:thin;min-height:0;gap:0;flex-direction:column;background:var(--tools);border-inline:1px solid var(--edge)}
+#workRail{grid-area:2/1/3/2;overflow:auto;scrollbar-width:thin;min-height:0;gap:0;flex-direction:column;background:var(--tools);border-inline:1px solid var(--edge)}
 .unified #workRail button{flex:none;display:flex;align-items:center;justify-content:center;flex-direction:column;width:100%;gap:6px;padding:0;height:clamp(49px,7.2dvh,75px);font-size:12px;white-space:nowrap;border:0;color:var(--muted)}
 .unified #workRail svg{width:19px;height:19px;display:block;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linejoin:round;stroke-linecap:round}
 .unified #workRail button[aria-pressed=true]{box-shadow:inset 3px 0 var(--accentInk);background:var(--wash);font-weight:600;color:var(--fg)}
 .unified #workRail button[aria-pressed=true] svg{color:var(--accentInk)}
 .unified #workRail #foldParam{margin-top:auto;font-size:21px;height:36px}
-#inspector{grid-area:2/3/3/4;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;overflow:visible;background:var(--paper)}
-#sideGrip{position:absolute;left:-4px;top:0;bottom:0;width:7px;cursor:col-resize;touch-action:none;z-index:3}
+#inspector{grid-area:2/2/3/3;border-right:1px solid var(--edge);min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;overflow:visible;background:var(--paper)}
+#sideGrip{position:absolute;right:-4px;top:0;bottom:0;width:7px;cursor:col-resize;touch-action:none;z-index:3}
 #sideGrip:is(:hover,:focus-visible){background:var(--accentInk);opacity:.45}
 #sideHead{height:42px;flex:none;padding-inline:16px 6px;border-bottom:1px solid var(--edge)}
 #sideClose{font-size:20px}
@@ -125,7 +128,7 @@ body.unified{
 #deskProgress{width:90px;accent-color:var(--accentInk);height:6px}
 #taskState{max-width:42%;overflow:hidden;text-overflow:ellipsis}
 /* Body, report and editor panes occupy grid cells, never the browser top layer. */
-.unified #deskStage.reading>:not(#modal){display:none!important}
+.unified #deskStage.reading>#workBody{display:none!important}
 .unified #modal,.unified #regDialog,.unified #inspector #computePanel,.unified #left #editor{
  display:flex;position:static;inset:auto;float:none;transform:none;flex-direction:column;border:none;
  background:var(--paper);color:var(--fg);height:auto;width:100%;max-width:100%;min-height:0;max-height:100%;
@@ -313,7 +316,7 @@ body.unified{
  .unified .right #deskStage .modes button.brief .ico{display:block}
  .unified .right #deskStage .tools{height:35px}
 }
-.unified .right.narrow:not(.expanded){
+.unified .right.narrow{
  --rail:100%;--band:44px;--status:29px;--data:clamp(112px,25dvh,280px);
  grid-template-columns:minmax(0,1fr)!important;
  grid-template-rows:var(--band) auto minmax(0,1fr) auto auto var(--status)!important
@@ -332,9 +335,8 @@ body.unified{
 .unified .right.narrow>footer{grid-area:6/1/7/2}
 .unified .right.narrow.stageOff:not(.expanded)>.results{grid-area:3/1/4/2!important;height:100%!important;max-height:none}
 .unified .right.narrow.stageOff #inspector{height:42dvh}
-.unified .right.narrow.expanded #deskStage{grid-area:2/1/4/-1}
-.unified .right.narrow.expanded #workRail{display:none!important}
-.unified .right.narrow.expanded>footer{grid-area:4/1/5/-1}
+.unified .right.narrow.expanded #workRail{grid-row:2/3}
+.unified .right.narrow.expanded #deskStage{grid-area:3/1/6/-1}
 .unified .right.narrow #dataMenu button,.unified .right.narrow #viewBar button{font-size:12px;padding-inline:6px}
 .unified .right.narrow .top #deskRun{min-width:48px;padding:4px 6px}
 .unified .right.narrow #rgBottom .rgTable{overflow:auto}
@@ -405,7 +407,7 @@ body.unified{
 .unified #studyForm .speedForm{flex-flow:column nowrap;align-items:stretch}
 .unified #studyForm .speedForm>:is(.sweepLine,.sweepCmd){flex-basis:auto}
 .unified #studyForm .sweepLine .refLabel{margin:0}
-.unified #inspector.checking>:not(#sideGrip,#modal){display:none!important}
+.unified #inspector.checking>:not(#sideGrip,#modal,#modePeers,#sideHead,#analysisNav){display:none!important}
 .unified #inspector.checking #modal{display:flex;min-width:0;max-width:100%;width:100%;min-height:0;flex:1;}
 .unified #inspector.checking #modal #contents{line-height:1.65}
 .unified #inspector.checking #contents button{display:block;width:100%;height:auto;margin:8px 0}
@@ -437,7 +439,7 @@ body.unified{
 .unified #studyForm .rideLive canvas{width:100%;height:auto}
 .unified #studyForm .ridePanel textarea{width:100%}
 
-.unified .right:not(.narrow) #viewBar #swapPhone{display:none}
+.unified .right:not(.narrow) #viewActions #swapPhone{display:none}
 .unified .right.narrow #regDialog .rgDeck.pairView:not(.onlyB){grid-template-columns:minmax(0,1fr)}
 .unified .right.narrow #regDialog .rgDeck.pairView:not(.onlyB):not(.phoneA) .rgView:first-child,
 .unified .right.narrow #regDialog .rgDeck.pairView:not(.onlyB).phoneA .rgView:last-child{display:none}
@@ -445,12 +447,12 @@ body.unified{
 .unified #emptyAnalysis button{display:block;border:1px solid var(--edge);margin:8px 0}
 .unified .right>footer .space{display:block!important;margin-left:auto}
 .unified #viewBar #swapPhone{font-size:11px}
-.unified .right.narrow #viewBar:has(#swapPhone:not([hidden]))>button:nth-child(2){display:none}
+
 
 .unified #inspector:not([data-panel=parts]) #partTools{display:none}
 .unified #partTools button{border:0;font-size:13px}
-.unified .right[data-work=parts] #scenePane .tools,.unified .right[data-work=parts] #scenePane .modes button[data-mode]{display:none}
-.unified .right[data-work=parts] #deskStage #cameraPick{display:inline-flex}
+
+
 .unified .right[data-work=parts] #deskStage .modes{gap:4px}
 .unified .right[data-work=parts] #deskStage .modes #assemblyMode .chosen{box-shadow:inset 0 -2px var(--accentInk);height:100%}
 .unified .right[data-work=parts] #deskStage #detailPart{color:var(--fg);font-weight:500}
@@ -549,7 +551,7 @@ body.unified{
 .unified #rgOptions .efControls{gap:0;display:grid;grid-template-columns:minmax(0,1fr);margin:0;padding:0}
 .unified #rgOptions .forceFields :is(.rgActions,.efControls){display:contents}
 .unified #rgOptions .forceFields .fieldType{float:left;width:44%}
-.unified #rgOptions .forceFields .efControls label:first-child{margin-left:calc(44% + 10px)}
+.unified #rgOptions .forceFields .efControls label:first-child{margin-left:0}
 .unified #rgOptions #rangeNote{font-size:var(--small-size);line-height:1.65}
 .unified #rgOptions .foldGroup button{margin-top:6px}
 .unified .right:not(.narrow) #deskStage .forceSummary{
@@ -1465,3 +1467,217 @@ body.scene #viewport:not(.live) #stage::after{
 .unified .right #speeds .pfPage .pfPlot{display:flex;flex-direction:column;justify-content:space-evenly}
 .unified .right #speeds .pfPage .pfPlot[hidden]{display:none}
 .unified .right .results:has(#pointSlot:not([hidden])){--data:clamp(177px,calc(166px + 5dvh),243px)}
+
+/* Fixed navigation at each level. The resizable tool column precedes the render surface. */
+.unified #deskStage{container:deskArea / inline-size}
+.unified .right #workRail{scrollbar-width:none}
+.unified .right:not(.narrow) #workRail button[data-work]{height:clamp(36px,min(7.2dvh,calc((100% - 38px)/7)),75px)}
+.unified .right:not(.narrow) #sideGrip{right:-4px;left:auto}
+.unified .right #deskStage #viewBar{gap:clamp(1px,1cqw,10px);min-height:32px;scrollbar-width:thin}
+.unified .right #deskStage #viewBar:empty,.unified .right #viewActions:empty{display:none!important}
+.unified .right #viewActions,.unified #renderStrip{display:flex;flex:none;min-width:0;align-items:center;padding:0 12px;gap:5px;height:36px;border-bottom:1px solid var(--edge);background:var(--paper);overflow-x:auto;scrollbar-width:thin}
+.unified #viewActions .space{flex:1}
+.unified .right #viewActions :is(button,select),.unified .right #renderStrip button{flex:none;white-space:nowrap;padding:0 7px;background:transparent;border:0;font-size:var(--small-size);min-height:26px;height:100%}
+.unified .right #viewActions select{width:auto;max-width:118px}
+.unified .right #viewActions #analysisField{border-left:1px solid var(--edge);height:24px;padding-left:10px}
+.unified .right #viewActions button[aria-pressed=true],.unified #inspector #compareModes button[aria-pressed=true]{color:var(--accentInk);box-shadow:inset 0 -2px currentColor;font-weight:600}
+.unified #inspector #compareModes{display:flex;align-items:stretch;gap:5px}
+.unified #inspector #compareModes button{flex:1;justify-content:center;border:0;padding-inline:2px;white-space:nowrap}
+.unified .right #renderStrip{background:var(--tools);border-top:1px solid var(--edge);border-bottom:0;height:34px;font-size:var(--small-size);gap:8px;padding-inline:12px;overflow:hidden}
+.unified .right #renderStrip #rendererTag{font:600 12px/1 var(--font-ui);display:flex;align-items:center;gap:7px;letter-spacing:.15px;white-space:nowrap}
+#rendererTag:before{content:"";width:7px;height:7px;display:inline-block;background:var(--muted)}
+#renderStrip[data-engine=gl] #rendererTag:before{background:#299289}
+#renderStrip[data-engine=webgpu] #rendererTag:before{background:var(--accentInk)}
+#renderStrip .renderModes{display:flex;height:100%;align-items:center}
+.unified .right #renderStrip button[aria-pressed=true]:not(#renderPause){background:var(--wash);box-shadow:inset 0 -2px var(--accentInk);color:var(--accentInk)}
+.unified .right #renderStrip button:hover:not(:disabled),.unified .right #viewActions button:hover:not(:disabled){background:var(--wash)}
+.unified .right #renderStrip button:disabled{opacity:.47;cursor:default}
+.unified .right #renderStrip #renderPause{border-left:1px solid var(--edge);height:19px;min-height:19px;line-height:18px}
+#renderLive{min-width:0;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.unified .right #workRail button:focus-visible,.unified .right :is(#viewActions,#viewBar,#renderStrip,#dataMenu) button:focus-visible{outline:1px solid var(--accentInk);outline-offset:-3px}
+.unified .right #inspectTools:has(#studyModes)>.controlGroup:first-child{position:sticky;top:0;z-index:2;background:var(--paper)}
+@container deskArea (max-width:560px){
+ .unified .right #deskStage #viewBar{padding:0 3px;gap:0;justify-content:space-between}
+ .unified .right #deskStage #viewBar button{padding-inline:4px!important;font-size:12px!important}
+ .unified .right #viewActions,.unified .right #renderStrip{gap:2px;padding-inline:5px;height:32px}
+ .unified .right #viewActions :is(button,select),.unified .right #renderStrip button{padding-inline:5px;font-size:12px}
+ .unified .right #renderStrip #rendererTag{font-size:11px;gap:4px}
+ .unified .right #deskStage #scenePane .modes{padding:0 4px;gap:2px}
+ .unified .right #deskStage #scenePane .modes button{padding-inline:5px;font-size:12px}
+ .unified .right #deskStage #scenePane .modes .ico:not(.brief .ico){display:none}
+ .unified .right #deskStage #scenePane .modes #assemblyMode{margin-right:0}
+}
+@container deskArea (max-width:465px){
+ .unified .right #deskStage #scenePane .modes:has(#detailPart:not([hidden])){height:auto;min-height:32px;flex-wrap:wrap;row-gap:0}
+ .unified .right #deskStage #scenePane .modes:has(#detailPart:not([hidden])) :is(button,#assemblyMode){height:31px}
+ .unified .right #renderLive{font-size:11px}
+ .unified .right #viewActions #canvasTone{max-width:70px}
+}
+@container deskArea (max-width:370px){
+ .unified .right #deskStage #viewBar button,.unified .right #deskStage #scenePane .modes button{padding-inline:3px!important;font-size:11px!important}
+ .unified .right #renderStrip button{font-size:11px;padding-inline:4px}
+}
+
+
+.unified #analysisNav{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:7px 9px;gap:3px 4px;border-bottom:1px solid var(--edge);background:var(--paper)}
+.unified #analysisNav button,.unified #modePeers button{padding:0 2px;min-width:0;min-height:29px;font-size:clamp(11px,.85vw,13px);line-height:1.25;border:0;background:transparent;color:var(--muted);white-space:nowrap}
+.unified #analysisNav button:hover{background:var(--tools);color:var(--fg)}
+.unified #analysisNav button[aria-pressed=true]{color:var(--accentInk);background:var(--wash);box-shadow:inset 0 -2px var(--accentInk);font-weight:600}
+.unified #analysisNav[hidden],.unified #modePeers:empty{display:none!important}
+.unified #modePeers{padding:4px 9px;border-bottom:1px solid var(--edge)}
+.unified #modePeers #studyModes{display:flex;justify-content:space-around;gap:2px}
+.unified #renderDevice{font-size:var(--control-size);color:var(--fg);font-weight:500;overflow-wrap:anywhere;line-height:1.5}
+.unified #renderFacts{font-size:var(--small-size);row-gap:9px}
+.unified .right.narrow #analysisNav{padding:3px 6px;gap:1px}
+.unified .right.narrow #analysisNav button{min-height:25px}
+.unified .right.narrow.short #analysisNav{display:flex;overflow-x:auto;scrollbar-width:thin}
+.unified .right.narrow.short #analysisNav button{flex:none;padding-inline:6px}
+.unified #inspector:has(#analysisNav:not([hidden])) #sideHead{border-bottom:1px solid var(--edge)}
+
+
+.unified .right #inspector #parts:not([hidden]){display:flex;flex-direction:column;overflow:hidden}
+.unified .right #parts .zoneTop{flex:none}
+.unified #parts .zoneBody{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;flex:1;min-height:0;min-width:0}
+
+
+/* In phone landscape the three horizontal control bands need more than one column. */
+.unified .right.narrow.landscape{--compact:clamp(182px,34%,224px);grid-template-columns:var(--compact) minmax(0,1fr)!important}
+.unified .right.narrow.landscape:is(.sideOff,.expanded){--compact:0px}
+.unified .right.narrow.landscape #workRail{grid-column:1/-1;height:32px}
+.unified .right.narrow.short.landscape:not(.sideOff) #inspector{grid-area:3/1/5/2;height:auto;min-height:0}
+.unified .right.narrow.landscape:not(.stageOff)>.results{max-height:30px!important;overflow:hidden}
+.unified .right.narrow.landscape:not(.stageOff)>.results>:not(#dataTabs){display:none!important}
+.unified .right.narrow.landscape #deskStage{grid-area:3/2/5/-1}
+.unified .right.narrow.landscape.expanded #deskStage{grid-area:3/2/6/-1}
+.unified .right.narrow.landscape>.results,.unified .right.narrow.landscape>footer{grid-column:1/-1!important}
+.unified .right.narrow.landscape.stageOff:not(.expanded)>.results{grid-area:3/2/6/-1!important}
+.unified .right.narrow.landscape #analysisNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-inline:2px;gap:0}
+.unified .right.narrow.landscape #analysisNav[hidden]{display:none}
+.unified .right.narrow.landscape #analysisNav button{font-size:10px;padding-inline:0;min-height:19px;height:19px}
+.unified .right.narrow.landscape #deskStage :is(#viewActions,#viewBar,.modes,.tools,#renderStrip){min-height:24px;height:24px}
+.unified .right.narrow.landscape #deskStage :is(#viewActions,#viewBar,.modes,.tools,#renderStrip) button{min-height:21px}
+.unified .right.narrow.landscape #inspector #sideHead{min-height:26px;height:26px;padding-inline:6px;font-size:12px}
+.unified .right.narrow.landscape #inspector #lines{padding:6px;gap:5px}
+.unified .right.narrow.landscape #layerChecks{font-size:11px}
+
+
+@container deskArea (max-width:490px){
+ .unified .right #viewActions{padding-inline:3px;gap:1px}
+ .unified .right #viewActions button{padding-inline:4px;font-size:11px}
+ .unified .right #viewActions select{min-width:0;flex:1 1 auto;padding-inline:1px;font-size:11px}
+ .unified .right #viewActions #analysisField{padding-inline:1px;max-width:72px}
+ .unified .right #viewActions #canvasTone{max-width:64px}
+ .unified .right #viewActions #rgCamera{max-width:48px}
+ .unified .right #viewActions .space{display:none}
+ .unified .right #viewActions #swapPhone{padding-inline:2px}
+}
+
+
+/* Live archived flow stays in the existing scene, above camera controls. */
+.unified .right #flowZones:not([hidden]){
+  display:flex;align-items:center;flex:none;gap:clamp(8px,2cqw,18px);padding:0 12px;
+  background:var(--paper);border-top:1px solid var(--edge);height:32px;
+  font-size:var(--small-size);white-space:nowrap;overflow-x:auto;scrollbar-width:thin
+}
+.unified .right #flowZones label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;height:100%;margin:0;color:var(--muted);font-size:inherit}
+.unified .right #flowZones label:has(:checked){color:var(--fg)}
+.unified .right #flowZones input{margin:0;width:13px;height:13px;accent-color:var(--accentInk);cursor:pointer}
+.unified .right #scenePane :is(#flowFocus,#flowPair){
+  flex:none;min-height:23px;height:23px;border:0;border-left:1px solid var(--edge);background-color:transparent;
+  color:inherit;font-size:var(--small-size);padding:0 2px 0 8px;cursor:pointer
+}
+.unified .right #scenePane #flowFocus{width:64px}
+.unified .right #scenePane #flowPair{width:106px}
+.unified .right #scenePane #flowPair:disabled{color:var(--muted);cursor:default}
+.unified .right #scenePane #flowPair:has(option:checked:not([value=""])){color:var(--accentInk)}
+.flowColors{display:flex;align-items:center;gap:6px;margin-left:auto;color:var(--muted);font-size:11px}
+.flowColors i{width:clamp(42px,9cqw,96px);height:5px;background:linear-gradient(90deg,#172bde,#00919e 65%,#ff5e09)}
+.flowColors b{width:7px;height:7px;background:#d40e73;margin-left:7px}
+@container sceneTools (max-width:535px){
+  .unified .right #scenePane #flowZones{padding-inline:6px;gap:10px;font-size:12px}
+  .unified .right #flowZones label{gap:3px}
+  .unified .right #scenePane :is(#flowFocus,#flowPair){font-size:12px;padding-left:4px}
+  .unified .right #scenePane #flowZones .flowColors{display:none}
+  .unified .right #scenePane #flowPair{width:98px}
+}
+@container sceneTools (max-width:380px){
+  .unified .right #scenePane #flowZones{gap:6px;font-size:11px;padding-inline:4px}
+  .unified .right #scenePane #flowFocus{width:48px}
+  .unified .right #scenePane #flowPair{width:85px;font-size:11px}
+  .unified .right #scenePane #renderStrip{overflow-x:auto}
+}
+.unified .right.narrow.landscape #deskStage #scenePane #flowZones{height:24px}
+.unified #deskStage #viewer.split.flowStack{flex-direction:column}
+.unified #deskStage #viewer.split.flowStack iframe{flex:1 1 0;width:100%;height:0}
+.unified #deskStage #viewer.split.flowStack iframe+iframe{border-top:1px solid var(--edge);box-shadow:none}
+
+/* Keep the pressure key above the underfloor when a split pane is very short. */
+@media(max-height:180px){
+ :root[data-theme] body.scene #viewport:not(.live):has(#stage.liveZones) .water{right:53%;gap:4px;left:5px}
+ :root[data-theme] body.scene #viewport:has(#stage.liveZones) .water #caption{display:none!important}
+ :root[data-theme] body.scene #viewport:not(.live):has(#stage.liveZones) #scale{
+   inset:0 0 auto auto;width:52%;padding:3px 12px 0 0;gap:10px;justify-content:flex-end;
+   background:none;font-size:10px;line-height:1
+ }
+ body.scene #stage.liveZones~#scale .ramp{width:25vw;height:4px;max-width:136px}
+ body.scene #stage.liveZones~#scale .ramp span{font-size:9px}
+ body.scene #stage.liveZones~#scale .ramp span:not(.zero,:first-child,:nth-last-child(2)){display:none}
+}
+@media(max-height:180px) and (max-width:290px){
+ body.scene #stage.liveZones~#scale.cpScale b{font-size:0}
+ body.scene #stage.liveZones~#scale.cpScale b:after{content:'Cp';font-size:10px}
+}
+.unified .right #flowZones #wholeFlow{
+  height:100%;min-height:0;flex:none;padding:0 5px;border:0;color:var(--muted);font-size:inherit;background:none
+}
+.unified .right #flowZones #wholeFlow:is(:hover,[aria-pressed=true]){
+  color:var(--accentInk);background:var(--wash);box-shadow:inset 0 -2px var(--accentInk)
+}
+@container sceneTools (max-width:350px){
+  .unified .right #scenePane #flowZones{gap:4px}
+  .unified .right #flowZones #wholeFlow{padding-inline:2px}
+}
+/* Use the existing two flow strips. Time and source stay next to the viewport. */
+.unified .right #scenePane #flowSource{
+ flex:none;height:23px;min-height:0;width:86px;padding:0 3px;border:0;border-right:1px solid var(--edge);
+ background:transparent;color:var(--fg);font-size:inherit;cursor:pointer
+}
+.unified .right #scenePane #flowSource:not(:has(option[value=steady]:checked)){color:var(--accentInk)}
+.unified .right #scenePane #replayScrub{width:clamp(65px,18cqw,220px);min-width:50px;margin:0 3px;accent-color:var(--accentInk)}
+.unified .right #scenePane #flowSource option{background:var(--paper);color:var(--fg)}
+@container sceneTools (max-width:690px){
+ .unified .right #scenePane #flowZones .flowColors{display:none}
+ .unified .right #scenePane #flowZones{gap:9px;padding-inline:6px}
+}
+@container sceneTools (max-width:500px){
+ .unified .right #scenePane #flowZones{gap:5px;padding-inline:4px;font-size:11px}
+ .unified .right #scenePane #flowSource{width:70px;padding-inline:1px}
+ .unified .right #scenePane #replayScrub{display:none}
+ .unified .right #scenePane #flowZones #wholeFlow{padding-inline:2px}
+}
+@container sceneTools (max-width:390px){
+ .unified .right #scenePane #flowZones{gap:3px;padding-inline:2px}
+ .unified .right #scenePane #flowZones label{gap:1px}
+ .unified .right #scenePane #flowFocus{width:48px;padding-left:2px}
+ .unified .right #scenePane #flowSource{width:64px}
+}
+.flowColors em{width:8px;height:7px;background:linear-gradient(145deg,#bc90ff,#6123b3);margin-left:5px}
+@container sceneTools (max-width:772px){
+ .unified .right #scenePane #flowZones .flowColors{display:none}
+}
+@container sceneTools (max-width:610px){
+ .unified .right #scenePane #renderStrip{gap:3px;padding-inline:5px}
+ .unified .right #scenePane #renderStrip button{padding-inline:4px;font-size:12px}
+}
+@container sceneTools (max-width:440px){
+ .unified .right #scenePane #renderStrip{gap:2px;padding-inline:3px}
+ .unified .right #scenePane #renderStrip button{padding-inline:3px;font-size:11px}
+ .unified .right #scenePane #renderStrip #rendererTag{font-size:0;gap:0}
+ .unified .right #scenePane #renderStrip #rendererTag:before{width:6px;height:6px}
+ .unified .right #scenePane #renderLive{font-size:11px}
+ .unified .right #scenePane #flowPair{width:82px;font-size:11px}
+}
+#replayNote{white-space:nowrap;color:var(--accentInk);font-size:11px;font-variant-numeric:tabular-nums}
+@container sceneTools (max-width:680px){
+ .unified .right #scenePane #replayNote{display:none}
+}

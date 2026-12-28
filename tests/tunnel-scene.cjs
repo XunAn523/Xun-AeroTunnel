@@ -80,7 +80,7 @@ module.exports=async function testScene({p,webgl,click,go,wait,checks,visible}){
    assert.ok(!/NaN|Infinity/.test(await p.innerText('.pfRead')));
    assert.equal(await p.locator('.pfPlot:visible .pfMark').evaluateAll(items=>new Set(items.map(x=>x.getAttribute('x1'))).size),1);
    await view('三维');await visible('#viewer');
-   await click('#viewBar button:first-child');await visible('.pfCharts');
+   await view('车速曲线');await visible('.pfCharts');
    await fitLayout()
  }
  await go('engineering');await ready(2);await click('#engDiff');

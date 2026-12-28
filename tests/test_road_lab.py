@@ -27,7 +27,8 @@ class RoadLab(unittest.TestCase):
         self.assertEqual(d['source'],'unavailable')
         self.assertIsNone(d['values'])
         self.assertFalse(d['submitted'] or d['training_eligible'])
-        self.assertAlmostEqual(d['min_body_gap_mm'],min(f['gap_mm'] for f in d['frames']))
+        self.assertLessEqual(d['min_body_gap_mm'],min(f['gap_mm'] for f in d['frames']))
+        self.assertAlmostEqual(d['min_body_gap_mm'],min(f['gap_mm'] for f in [*d['frames'],*d['keyframes'].values()]))
         self.assertLess(d['frames'][90]['pitch_deg'],0.)
         self.assertTrue(d['events'])
     def test_stopped_vehicle(self):
@@ -100,9 +101,15 @@ class RoadLab(unittest.TestCase):
     def test_view_control(self):
         from app import views
         with patch.object(views,'send',return_value={}) as send:
-            for kwargs in [dict(origin=[0.,1.]),dict(radius_m=-.2),dict(count=100),dict(speed_kmh=400)]:
-                with self.assertRaises(ValueError):views.view_set_lab('tracers',**kwargs)
+            for kwargs in [dict(origin=[0.,1.]),dict(radius_m=-.2),dict(radius_m=1),dict(speed_kmh=400)]:
+                with self.assertRaises(ValueError):views.view_set_lab('smoke',**kwargs)
             send.assert_not_called()
+            with self.assertRaises(ValueError):views.view_set_lab('tracers',view_id='desk')
+            views.view_set_lab('smoke',view_id='desk')
+            self.assertEqual(send.call_args.args[2]['source'],'gpu')
+            self.assertEqual(send.call_args.args[2]['emitter'],'tunnel')
+            views.view_set_lab('smoke',origin=[.1,.5,.3],view_id='desk')
+            self.assertEqual(send.call_args.args[2]['emitter'],'point')
             views.view_set_lab('smoke',emitter='floor',paused=True,view_id='desk')
             self.assertEqual(send.call_args.args[:2],('desk','lab'))
             self.assertTrue(send.call_args.args[2]['paused'])

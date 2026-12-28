@@ -31,7 +31,8 @@ def parse(text,active=None,advice=None):
     if re.search(r'偏航|侧风|逆风|地板高度|底盘高度|车身高度',t):raise ValueError('当前保留原车底盘与零偏航，车速在「车速曲线」中设置。')
     preview=bool(re.search('预览|暂时|别算|先不算|只看|不(?:用|要|再|必)?(?:计算|求解|算|跑|建网)|只建模|只装|试装|看下造型|看看样子|先看看|别跑|别求解',t))
     mesh=bool(re.search('建网|求解网格|生成网格|划分网格',t)) and not re.search('不(?:用|要|必)?建网',t)
-    mode='mesh' if mesh else 'preview' if preview else 'solve'
+    from app.agent_edit import mode as request_mode,needs_decision
+    mode='mesh' if mesh else 'preview' if preview or request_mode(t)!='solve' else 'solve'
     grouped=bool(re.search('三件|全套|三个都|套件组合',t))
     hits=sorted((m.start(),k) for k,expr in ALIASES.items() if (m:=re.search(expr,t)))
     keys=list(ALIASES) if grouped else [k for _,k in hits]
@@ -55,6 +56,7 @@ def parse(text,active=None,advice=None):
         raise ValueError('模型建议使用'+ '、'.join(TEMPLATES[k]['name'] for k in advice['parts'])+'。请用模板名称说明安装位置或数量。')
     if not keys:raise ValueError('可输入“加尾翼，翼展 1400 mm，攻角 6°”“查看车底”或“比较结果”。')
     if re.search(r'寸|英尺|inch|°\s*到|[0-9]\s*到\s*[0-9]|(?:加大|减小|增大|减少|增加)\s*\d+\s*°',t):raise ValueError('请给出单个公制尺寸或目标角度，避免单位或范围歧义')
+    if not mesh and needs_decision(t):raise ValueError('请明确要开始计算还是只预览装配。')
     remove=bool(re.search('去掉|拆|移除|删除|取消尾翼',t))
     params={k:{} for k in keys}
     if len(keys)>1 and remove and re.search('加|装|改',t):raise ValueError('请分两次说明移除和增加的部件。')
@@ -85,10 +87,8 @@ def parse(text,active=None,advice=None):
             if '端板' in line:
                 params[k]['endplates']=not bool(re.search('无端板|去掉端板|移除端板|关闭端板|不要端板',line));remove=False
         if k=='front_canard':
-            if '左侧' in line or '左边' in line:params[k]['side']='left'
-            if '右侧' in line or '右边' in line:params[k]['side']='right'
-            if '一对' in line or '左右' in line or '两侧' in line:params[k]['side']='both'
-            if re.search('每侧两片|每侧2片|各两片|各2片',line):params[k]['count']=2
+            from app.agent_edit import quantity
+            if not remove:params[k].update(quantity(line,active.get(k,{})))
         angle='geometric_angle_deg' if k=='rear_wing' else 'angle_deg'
         deg=re.search(r'([+-]?\d+\.?\d*)\s*°',line)
         if deg:

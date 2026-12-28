@@ -284,27 +284,30 @@ function stepZoom(factor){
  setCamera(state)
 }
 function setCamera(state){
+ if(!state.flowView)gpuPanel.manualCamera();
  preset=state.preset||'';spin=!!state.spin;camera=state.position||state.yaw!==undefined?state:null;
  markCamera();
  for(const w of windows())w.applyAction('camera',state);
  if(preset==='base'||preset==='home')setLayers({flow:preset==='home',lowFlow:true});
 }
-function draw(){
+function draw(flowPair=null){
+ gpuPanel.beginDraw(flowPair);
  const v=$('viewer');++sceneNo;let count=sceneNo;
  const previous=windows().at(-1);
  camera=preset?null:previous?.tunnel.camera()||camera;
  markCamera();
- const scene=roadLab.scene()||speedUI.scene();
- split=split&&(scene?scene.ids.length>1:ref!==active);
- if(previous&&camera?.position&&v.classList.contains('split')!==split&&v.clientHeight>0&&v.clientWidth>0){
+ const scene=flowPair||roadLab.scene()||speedUI.scene();
+ if(!flowPair)split=split&&(scene?scene.ids.length>1:ref!==active);
+ const divided=!!flowPair||split;
+ if(previous&&camera?.position&&v.classList.contains('split')!==divided&&v.clientHeight>0&&v.clientWidth>0){
     const fit=(width,height)=>Math.max(1,1.5*height/width);
-    const stacked=matchMedia('(max-width:640px)').matches;
-    const cols=split&&!stacked?2:1,rows=split&&stacked?2:1;
+    const stacked=flowPair?v.classList.contains('flowStack'):matchMedia('(max-width:640px)').matches;
+    const cols=divided&&!stacked?2:1,rows=divided&&stacked?2:1;
     let factor=fit(v.clientWidth/cols,v.clientHeight/rows)/fit(previous.innerWidth,previous.innerHeight);
     camera.position=camera.position.map((x,i)=>camera.target[i]+(x-camera.target[i])*factor)
  }
- v.replaceChildren();v.classList.toggle('split',split);$('dual').classList.toggle('active',split);$('dual').setAttribute('aria-pressed',String(split));sizeDock();
- for(const id of scene?(split?scene.ids:[scene.ids.at(-1)]):split?[ref,active]:[active]){
+ v.replaceChildren();v.classList.toggle('split',divided);$('dual').classList.toggle('active',divided);$('dual').setAttribute('aria-pressed',String(divided));sizeDock();
+ for(const id of scene?(divided?scene.ids:[scene.ids.at(-1)]):split?[ref,active]:[active]){
     const f=node('iframe');f.title=scene?.labels[id]||title(id);f.dataset.id=id;
     f.src='/ui/scene.html?'+new URLSearchParams({id,label:scene?.labels[id]||((split?id===ref?'A · ':'B · ':'')+(id===BASE?'Cayman S':title(id)))});
     f.onload=()=>{if(count!==sceneNo)return};v.appendChild(f)
@@ -322,14 +325,14 @@ window.frameReady=(w,id)=>{
     if(queued)return;
     queued=requestAnimationFrame(()=>{
         queued=0;if(!windows().includes(w))return;
-        camera=w.tunnel.camera();preset=w.tunnel.preset?.()||'';spin=camera.spin;markCamera();workSession.schedule();
-        if(!preset&&split&&engineeringUI.linked())for(let other of windows())if(other!==w)other.tunnel.setCamera(camera);
+        gpuPanel.manualCamera();camera=w.tunnel.camera();preset=w.tunnel.preset?.()||'';spin=camera.spin;markCamera();workSession.schedule();
+        if(!preset&&(gpuPanel.paired()||split&&engineeringUI.linked()))for(let other of windows())if(other!==w)other.tunnel.setCamera(camera);
     })
  }
  for(const name of ['pointermove','wheel','pointerup'])doc.addEventListener(name,e=>{if(e.buttons||name!=='pointermove'){propagate();if(name!=='pointermove')setTimeout(propagate,480)}});
  doc.addEventListener('dblclick',()=>setCamera({preset:'home'}));
  if(modern&&tab==='parts')connectDraft(w);
- if(split){
+ if(split||gpuPanel.paired()){
     const [a,b]=windows().map(view=>view.tunnel);
     if(a&&b&&a.unit===b.unit){
       a.fitWith?.(b.fitGeometry);b.fitWith?.(a.fitGeometry)
@@ -374,7 +377,7 @@ $('reference').onchange=e=>{
  if(modern)plannedReference.delete(vehicleOf(active).vehicle_id);
  ref=e.target.value;display(active).then(()=>{if(!chatting)transcript()}).catch(showError)
 };
-$('dual').onclick=()=>{split=!split;draw()};
+$('dual').onclick=()=>{split=gpuPanel.paired()?false:!split;draw()};
 all('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
 all('[data-tab]').forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
 all('[data-view]').forEach(b=>b.onclick=()=>setCamera({preset:b.dataset.view}));
@@ -476,7 +479,48 @@ async function manual(kind){
    }
  }finally{saving=false;renderParts();txt('topState',jobs.some(j=>!end(j))?jobLabel(jobs.find(j=>!end(j))):'工程试算')}
 }
-async function selectRevision(rid,preview=false,ticket){
+// An agent result belongs to one immutable revision and one reference. Do
+// not use the first matching assembly from another run or a later draft.
+function unchangedAssembly(d,parts=draft,off=disabledParts){
+ return signature(parts)===signature(d.parts)&&signature(parts,off)===signature(d.active)
+}
+async function showAgentAssembly(flow,ticket=chatSelection){
+ const d=flow.revision_id?await tool('design_get',{revision_id:flow.revision_id}):null;
+ if(ticket!==chatSelection)return;
+ if(d&&d.assembly_id!==flow.assembly_id)throw Error('任务装配与保存的版本不一致。');
+ const done=flow.stage==='completed',tag=done?flow.run_id:flow.assembly_id;
+ if(!tag||done&&!runs.some(r=>r.run_id===tag&&r.vehicle_id===flow.vehicle_id&&(!d||r.assembly_id===flow.assembly_id)))throw Error('等待本车型的结果发布。');
+ ref=flow.reference;current=d;disabledParts=new Set(d?.disabled||[]);draft=structuredClone(d?.parts||{});
+ plannedReference.delete(flow.vehicle_id);
+ if(ref===tag||!done)split=false;
+ mode=done?'cp':'mesh';
+ await display(tag);
+ if(ticket!==chatSelection)return;
+ selectTab(flow.stage==='preview'?'parts':'loads');
+ workSession.schedule()
+}
+let settlingJob='';
+async function settleAssembly(){
+ const flow=conversation?.assembly_flow;
+ if(!flow?.job_id||!cid||chatting||settlingJob||['completed','failed','cancelled','interrupted'].includes(flow.stage))return;
+ const job=jobs.find(j=>j.job_id===flow.job_id);
+ if(!job||!end(job))return;
+ const ticket=chatSelection,id=cid;settlingJob=flow.job_id;
+ try{
+    const next=await tool('conversation_messages',{conversation_id:id,limit:40});
+    if(ticket!==chatSelection||id!==cid||chatting||next.version<conversation.version)return;
+    conversation=next;
+    const f=next.assembly_flow;
+    if(f?.job_id===job.job_id&&f.stage==='completed'&&f.run_id===job.run_id&&
+       current?.revision_id===f.revision_id&&active===f.assembly_id&&ref===f.reference&&
+       unchangedAssembly(current)&&!speedUI.scene()&&!engineeringUI.scene()&&!fleetUI.scene()){
+       mode='cp';await display(f.run_id,false);workSession.schedule()
+    }
+    if(ticket===chatSelection)transcript()
+ }finally{settlingJob=''}
+}
+async function selectRevision(rid,preview=false,ticket,flow){
+ if(flow&&flow.revision_id===rid)return showAgentAssembly(flow,ticket);
  const d=await tool('design_get',{revision_id:rid});if(ticket&&ticket!==chatSelection)return;current=d;disabledParts=new Set(d.disabled);draft=structuredClone(d.parts);
  if(modern&&vehicleOf(ref)?.vehicle_id!==(d.vehicle_id||stockID))ref=d.baseline||BASE;
  if(!Object.keys(d.active).length)return display(d.baseline||BASE);
@@ -726,7 +770,7 @@ function transcript(){
    }
    agentBridge.trace(turn,t);
    if(t.revision_id){
-      turn.append(add(node('div',null,'chattools'),action('查看该版本',async()=>{await selectRevision(t.revision_id,t.plan?.mode==='preview');selectTab('parts')})));
+      turn.append(add(node('div',null,'chattools'),action('查看该版本',async()=>{await selectRevision(t.revision_id,t.plan?.mode==='preview',chatSelection,t.workflow);if(!t.workflow)selectTab('parts')})));
    }
    if(t.reply&&!pending){
      const at=Number.isFinite(t.time)?new Date(1000*t.time):null;
@@ -780,27 +824,38 @@ async function openChat(id){
  if($('left').classList.contains('onlyHistory'))await setHistory(false);
  if(modern&&location.search){
     const url=new URL(location.href);
-    for(const k of ['run','tab','reference','split','device','proof','study','project','version'])url.searchParams.delete(k);
+    for(const k of ['run','tab','reference','split','device','proof','study','project','version','chat'])url.searchParams.delete(k);
     window.history.replaceState(window.history.state,'',url)
  }
  try{
- const [d,session]=await Promise.all([tool(modern?'conversation_messages':'conversation_get',{conversation_id:id}),modern?workSession.load(id,ticket):null]);
+ const [d,savedSession]=await Promise.all([tool(modern?'conversation_messages':'conversation_get',{conversation_id:id}),modern?workSession.load(id,ticket):null]);
  if(ticket!==chatSelection)return;
  const previousRef=ref;
+ const f=d.assembly_flow;
+ let session=savedSession;
+ const follow=f&&f.revision_id===d.active_revision_id&&(!session||session.revision===f.revision_id&&session.active===f.assembly_id||
+    session.version<d.version&&d.messages.at(-1)?.id===f.turn_id);
  leaveDraft();draftFolder='';blankChat=false;externalToken='';conversation=d;cid=id;restoreDraft();localStorage.setItem('chatId',id);
  await choosePanel('dialogue');
  ref=conversation.comparison_id?.split('--')[0]||jobs.find(j=>j.job_id===conversation.jobs.at(-1))?.compare_to||conversation.baseline||BASE;
- if(session?.ref&&runs.some(r=>r.run_id===session.ref))ref=session.ref;
+ if(follow){
+    await showAgentAssembly(f,ticket);
+    if(ticket!==chatSelection)return;
+    if(session?.revision===f.revision_id&&current){
+       session={...session,active,ref,mode,tool:f.stage==='completed'&&unchangedAssembly(current,session.draft,session.disabled)?'analysis':session.tool};
+    }else session=null
+ }
+ if(!follow&&session?.ref&&runs.some(r=>r.run_id===session.ref))ref=session.ref;
  const validSnapshot=session&&runs.some(r=>r.run_id===session.active&&vehicleOf(r.run_id)?.vehicle_id===session.vehicle);
- if(session&&!validSnapshot&&!session.revision&&session.active!==session.vehicle){
+ if(!follow&&session&&!validSnapshot&&!session.revision&&session.active!==session.vehicle){
     workSession.block(id);current=null;comparison=null;result=null;disabledParts.clear();draft={};$('viewer').replaceChildren();transcript();desk.missing(session);return
  }
- if(validSnapshot){
+ if(!follow&&validSnapshot){
     current=null;disabledParts.clear();draft=structuredClone(runs.find(r=>r.run_id===session.active)?.parameters||{});
     mode=session.mode;await display(session.active)
  }
- else if(conversation.active_revision_id)await selectRevision(conversation.active_revision_id,conversation.preview_only&&conversation.messages.findLast(t=>t.plan?.mode)?.plan.mode==='preview',ticket);
- else {
+ else if(!follow&&conversation.active_revision_id)await selectRevision(conversation.active_revision_id,conversation.preview_only&&conversation.messages.findLast(t=>t.plan?.mode)?.plan.mode==='preview',ticket);
+ else if(!follow){
     const target=d.run_id||d.vehicle_id;
     const sameScene=result&&target===active&&ref===previousRef&&!current&&$('viewer').childElementCount;
     current=null;disabledParts.clear();draft=structuredClone(runs.find(r=>r.run_id===d.run_id)?.parameters||{});
@@ -809,7 +864,7 @@ async function openChat(id){
     }else{mode='cp';await display(target)}
  }
  if(ticket===chatSelection){
-    await workSession.restore(session,ticket);
+    if(!follow||session)await workSession.restore(session,ticket);
     if(ticket===chatSelection){
        transcript();
        if(session?.ref&&session.ref!==ref&&!runs.some(r=>r.run_id===session.ref))showError(Error('参照版本 '+session.ref+' 已缺失，请在分析对象中重新选择。'))
@@ -846,7 +901,7 @@ $('prompt').onsubmit=async e=>{
       window.history.replaceState(window.history.state,'',url);
     }
     const chat=$('chat');if(!conversation.messages.length)chat.replaceChildren();chat.append(messageQuestion(message),node('div','正在保存…','notice'));chat.scrollTop=chat.scrollHeight;
-    const rid=crypto.randomUUID();
+    const rid=crypto.randomUUID(),sentDraft=modern?[signature(draft),signature(draft,disabledParts)]:[];
     const opts=modern?{expected_version:conversation.version,wait:false,external_token:externalToken,...agentBridge.options(message)}:{};
     externalToken='';
     let out=await tool('conversation_send',{conversation_id:requested,text:message,view_id:viewId,request_id:rid,...opts});
@@ -865,7 +920,12 @@ $('prompt').onsubmit=async e=>{
     conversation=out.conversation;await refresh();if(requested!==cid)return;
     if(!out.turn.error){
        const p=out.turn.plan||{};
-       if(['add','update','remove','resume','undo','base'].includes(p.action)){
+       if(out.turn.workflow){
+          const f=out.turn.workflow;
+          if(sentDraft[0]===signature(draft)&&sentDraft[1]===signature(draft,disabledParts)){
+             await showAgentAssembly(f);if(requested!==cid)return;
+          }
+       }else if(['add','update','remove','resume','undo','base'].includes(p.action)){
           const rid=conversation.active_revision_id;
           ref=jobs.find(j=>j.job_id===conversation.jobs.at(-1))?.compare_to||conversation.baseline||BASE;
           if(rid)await selectRevision(rid,p.mode==='preview');else{current=null;disabledParts.clear();draft={};mode='cp';await display(conversation.run_id)}
@@ -878,7 +938,7 @@ $('prompt').onsubmit=async e=>{
     }
     transcript()
  }catch(err){if(requested!==cid&&!accepted&&requested&&!drafts.has(requested))drafts.set(requested,message);if(requested===cid){if(!accepted&&!$('sentence').value)$('sentence').value=message;if(cid&&modern)await syncMessages().catch(()=>{});transcript()}showError(err)}
- finally{chatting=false;externalToken='';chatHeading()}
+ finally{chatting=false;externalToken='';chatHeading();if(modern)settleAssembly().catch(showError)}
 };
 
 
@@ -927,7 +987,7 @@ const paths={
  surface:'M3 6l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',mesh:'M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18',camera:'M2 6h6l2-3h5l2 3h5v14H2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',full:'M3 9V3h6 M15 3h6v6 M3 15v6h6 M15 21h6v-6',spin:'M3 8a10 10 0 0 1 17 1M15 9h5V4 M21 16A10 10 0 0 1 4 15 M9 15H4v5'};
 for(let b of all('[data-icon]'))b.insertAdjacentHTML('afterbegin','<svg class="ico" viewBox="0 0 24 24"><path d="'+paths[b.dataset.icon]+'"/></svg>');
 async function updateJob(j){
- if(end(j)){await refresh();desk.done(j);if(tab==='jobs')renderJobs();if(conversation?.jobs.includes(j.job_id)&&!chatting)transcript();return}
+ if(end(j)){await refresh();await settleAssembly();desk.done(j);if(tab==='jobs')renderJobs();if(conversation?.jobs.includes(j.job_id)&&!chatting)transcript();return}
  if(j.device_key){await refresh();if(tab==='jobs')renderJobs();return}
  if(j.speed_key){speedUI.change(j);return}
  const chained=!j.assembly_id&&stockPlans.has(j.vehicle_id);
@@ -944,7 +1004,8 @@ async function init(){
    setInterval(async()=>{try{const h=await fetch('/health').then(r=>r.json());storageOK=h.storage; if(!storageOK)txt('topState','原件服务不可用')}catch{txt('topState','工作台连接中断')}},15000)
  }
  templates=garageUI.registry(await tool('template_list'));await refresh();await loadResult(BASE);
- const id=new URLSearchParams(location.search).get('run'),saved=localStorage.getItem('chatId');
+ const params=new URLSearchParams(location.search),id=params.get('run'),thread=params.get('chat');
+ const saved=/^chat-[a-z0-9_-]{6,48}$/.test(thread||'')?thread:localStorage.getItem('chatId');
  if(id&&runs.some(r=>r.run_id===id)){
     const run=runs.find(r=>r.run_id===id);
     if(modern){
@@ -989,11 +1050,11 @@ async function init(){
  stream.addEventListener('viewCommand',e=>receive(JSON.parse(e.data)).catch(showError));
  stream.addEventListener('job',e=>updateJob(JSON.parse(e.data)).catch(showError));
  stream.addEventListener('import',()=>refresh());
- stream.onopen=async()=>{await refresh();announce();if(modern&&cid&&!chatting&&conversation.busy)await syncMessages();
+ stream.onopen=async()=>{await refresh();await settleAssembly();announce();if(modern&&cid&&!chatting&&conversation.busy)await syncMessages();
     const j=jobs.find(j=>j.revision_id===current?.revision_id&&j.job_id===conversation?.jobs.at(-1));
     if(j&&active.startsWith('asm-')&&conversation.messages.at(-1)?.plan?.mode!=='preview')await updateJob(j)
  };
  setInterval(()=>announce(),4500);
- setInterval(()=>{if(document.visibilityState==='visible')refresh().catch(()=>{})},20000)
+ setInterval(()=>{if(document.visibilityState==='visible')refresh().then(settleAssembly).catch(()=>{})},20000)
 }
 desk.mount();workSession.install();init().catch(showError);

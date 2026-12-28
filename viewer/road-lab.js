@@ -112,6 +112,7 @@ const roadLab=(()=>{
    rapid('');
    ++seq;clearTimeout(timer);clearTimeout(fitTimer);session=null;estimate=null;pause();elapsed=0;
    for(const w of windows()){w.tunnel.pose?.(null);w.tunnel.beam?.(null)}
+   gpuPanel.stripState();
    by('rideSource').removeAttribute('data-run');
    by('rideSeek').value=0;by('rideTime').textContent='0.00 s';by('rideTrace').hidden=true;
    for(const id of ['rideValues','rideSource','rideWarnings'])by(id).replaceChildren()
@@ -266,7 +267,7 @@ const roadLab=(()=>{
      by('rideWarnings').textContent=[...new Set(items.flatMap(([,r])=>r.events))].join(' · ');
      document.querySelector('.right').classList.add('roadAnimating');
      session={items,compatible,ids:list.map(w=>w.frameElement.dataset.id).join()};
-     align();seek(0);if(autoplay)play()
+     align();seek(0);gpuPanel.stripState();if(autoplay)play()
    }catch(e){if(seq===token){stop();out.textContent=e.message}}
  }
  function draftParts(){
